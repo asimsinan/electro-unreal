@@ -5,3 +5,5 @@ DerivedDataCache/
 *.xcworkspace
 .vscode/
 Content/Generated/
+Import/
+Content/City/

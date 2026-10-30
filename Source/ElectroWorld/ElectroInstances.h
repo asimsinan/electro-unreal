@@ -1,0 +1,36 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ElectroInstances.generated.h"
+
+// One kind of prop (a tree, a lamp, a water tank) and where it stands.
+USTRUCT(BlueprintType)
+struct FElectroInstanceSet
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) TObjectPtr<UStaticMesh> Mesh;
+	UPROPERTY(EditAnywhere) TArray<FTransform> Transforms;
+};
+
+// The city's props, drawn instanced (one hierarchical instanced component per kind): the import script
+// (Tools/import_city.py) fills Sets from the exported index; the components are rebuilt on construction.
+UCLASS()
+class ELECTROWORLD_API AElectroInstances : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AElectroInstances();
+	virtual void OnConstruction(const FTransform& Transform) override;
+	virtual void BeginPlay() override;
+
+private:
+	void Build();
+
+public:
+
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<FElectroInstanceSet> Sets;
+	UPROPERTY(EditAnywhere, Category = "Electro") float CullDistance = 60000.f;  // cm: props further away are not drawn
+};

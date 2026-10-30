@@ -51,4 +51,4 @@ cube.get_component_by_class(unreal.StaticMeshComponent).set_static_mesh(unreal.l
 cube.set_actor_scale3d(unreal.Vector(20, 20, 30))
 spawn(unreal.PlayerStart, (-6000, -6000, 300), (0, 0, 45), "Start")
 les.save_current_level()
-unreal.log("make_level: saved " + MAP)
+unreal.log_warning("make_level: saved " + MAP)
