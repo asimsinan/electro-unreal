@@ -7,6 +7,7 @@
 #include "Animation/AnimationAsset.h"
 #include "Engine/SkeletalMesh.h"
 #include "GameFramework/FloatingPawnMovement.h"
+#include "ElectroFleet.h"
 #include "ElectroHUD.h"
 #include "ElectroStreet.h"
 #include "EngineUtils.h"
@@ -96,6 +97,11 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AElectroFlyPawn::ToggleWalk);
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &AElectroFlyPawn::ToggleView);
 	PlayerInputComponent->BindKey(EKeys::H, IE_Pressed, this, &AElectroFlyPawn::ToggleHelp);
+	PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &AElectroFlyPawn::FleetPlay);
+	PlayerInputComponent->BindKey(EKeys::Period, IE_Pressed, this, &AElectroFlyPawn::FleetFaster);
+	PlayerInputComponent->BindKey(EKeys::Comma, IE_Pressed, this, &AElectroFlyPawn::FleetSlower);
+	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AElectroFlyPawn::FleetRestart);
+	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AElectroFlyPawn::FollowNext);
 	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AElectroFlyPawn::LookSlower);
 	PlayerInputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &AElectroFlyPawn::LookFaster);
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AElectroFlyPawn::MapPress);
@@ -128,6 +134,65 @@ void AElectroFlyPawn::Slower()
 	}
 	Speed = FMath::Max(Speed / 1.5f, 500.f);
 	ShowSpeed();
+}
+
+AElectroFleet* AElectroFlyPawn::Fleet() const
+{
+	TActorIterator<AElectroFleet> It(GetWorld());
+	return It ? *It : nullptr;
+}
+
+void AElectroFlyPawn::FleetPlay()
+{
+	if (AElectroFleet* F = Fleet())
+	{
+		F->TogglePlay();
+		Say(6, F->IsPlaying() ? TEXT("Filo oynuyor") : TEXT("Filo durdu"));
+	}
+}
+
+void AElectroFlyPawn::FleetFaster()
+{
+	if (AElectroFleet* F = Fleet())
+	{
+		F->Faster();
+		Say(6, FString::Printf(TEXT("Filo hızı: %g plan dakikası / sn"), F->Rate));
+	}
+}
+
+void AElectroFlyPawn::FleetSlower()
+{
+	if (AElectroFleet* F = Fleet())
+	{
+		F->Slower();
+		Say(6, FString::Printf(TEXT("Filo hızı: %g plan dakikası / sn"), F->Rate));
+	}
+}
+
+void AElectroFlyPawn::FleetRestart()
+{
+	if (AElectroFleet* F = Fleet())
+	{
+		F->Restart();
+		F->bClock = true;
+		Say(6, TEXT("Gün baştan: 07:25, araçlar depoda"));
+	}
+}
+
+void AElectroFlyPawn::FollowNext()
+{
+	AElectroFleet* F = Fleet();
+	if (!F || F->Vehicles().Num() == 0)
+	{
+		return;
+	}
+	FollowVi = FollowVi + 1 < F->Vehicles().Num() ? FollowVi + 1 : -1;
+	if (FollowVi >= 0 && bWalk)
+	{
+		bWalk = false;
+		UpdateView();
+	}
+	Say(6, FollowVi >= 0 ? FString::Printf(TEXT("%s izleniyor (Tab: sıradaki)"), *F->Vehicles()[FollowVi].Id) : FString(TEXT("Serbest kamera")));
 }
 
 void AElectroFlyPawn::ToggleHelp()
@@ -206,6 +271,10 @@ void AElectroFlyPawn::BirdsEye()
 
 void AElectroFlyPawn::StepTime(float Hours)
 {
+	if (AElectroFleet* F = Fleet())
+	{
+		F->bClock = false;  // the hour by hand: the sun no longer follows the plan (R gives it back)
+	}
 	for (TActorIterator<AElectroDayNight> It(GetWorld()); It; ++It)
 	{
 		It->Step(Hours);
@@ -214,6 +283,10 @@ void AElectroFlyPawn::StepTime(float Hours)
 
 void AElectroFlyPawn::RunTime()
 {
+	if (AElectroFleet* F = Fleet())
+	{
+		F->bClock = false;
+	}
 	for (TActorIterator<AElectroDayNight> It(GetWorld()); It; ++It)
 	{
 		It->ToggleRun();
@@ -223,6 +296,10 @@ void AElectroFlyPawn::RunTime()
 
 void AElectroFlyPawn::DayOrNight()
 {
+	if (AElectroFleet* F = Fleet())
+	{
+		F->bClock = false;
+	}
 	for (TActorIterator<AElectroDayNight> It(GetWorld()); It; ++It)
 	{
 		const bool bNight = It->Hour < 7.f || It->Hour > 18.5f;
@@ -369,6 +446,14 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		Move->Acceleration = V * 4.f;  // up to speed in a quarter second, stops as quickly
 		Move->Deceleration = V * 8.f;
 	}
+	// -Follow=N: the camera behind vehicle N from the start (as Tab N times)
+	static int32 FollowFirst = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("-Follow="), N); return N; }();
+	if (FollowFirst > 0 && GetWorld()->GetTimeSeconds() > 2.f)
+	{
+		FollowVi = FollowFirst - 2;
+		FollowFirst = 0;
+		FollowNext();
+	}
 	// on foot from the start (İstiklal at Taksim, the level's PlayerStart); the unattended shots fly unless -StartWalk
 	static bool bStartWalk = FParse::Param(FCommandLine::Get(), TEXT("StartWalk")) || !FString(FCommandLine::Get()).Contains(TEXT("-AutoShotCam="));
 	if (bStartWalk && GetWorld()->GetTimeSeconds() > 1.f)
@@ -400,6 +485,26 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 	if (bWalk && bThird && Body->GetSkeletalMeshAsset())  // hidden while a wall brings the camera into the head
 	{
 		Body->SetVisibility(FVector::Dist(Cam->GetComponentLocation(), GetActorLocation()) > 90.f);
+	}
+	if (FollowVi >= 0)  // following a vehicle: 14 m behind it, 7 m up, looking at it; moving the camera lets it go
+	{
+		AElectroFleet* F = Fleet();
+		if (!F || !F->Vehicles().IsValidIndex(FollowVi) || GetLastMovementInputVector().SizeSquared() > 0.f)
+		{
+			FollowVi = -1;
+		}
+		else
+		{
+			const AElectroFleet::FVehicle& V = F->Vehicles()[FollowVi];
+			const FVector Back = FRotator(0.f, V.Yaw, 0.f).Vector();
+			const FVector Want = V.Pos - Back * 1400.f + FVector(0, 0, 700.f);
+			SetActorLocation(FMath::VInterpTo(GetActorLocation(), Want, DeltaSeconds, 3.f));
+			if (Controller)
+			{
+				const FRotator Aim = (V.Pos + FVector(0, 0, 150.f) - GetActorLocation()).Rotation();
+				Controller->SetControlRotation(FMath::RInterpTo(Controller->GetControlRotation(), Aim, DeltaSeconds, 4.f));
+			}
+		}
 	}
 	if (Body->IsVisible())  // the body turns to where it goes and walks, runs or stands
 	{

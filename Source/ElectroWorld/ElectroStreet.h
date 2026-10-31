@@ -143,6 +143,16 @@ public:
 	void Step(float Hours) { Hour = FMath::Fmod(Hour + Hours + 24.f, 24.f); Apply(); }
 	void ToggleRun() { DayMinutes = DayMinutes > 0.f ? 0.f : 4.f; }
 	bool IsRunning() const { return DayMinutes > 0.f; }
+	void SetHour(float H)  // from the fleet's clock: applied when it moved over half a minute
+	{
+		H = FMath::Fmod(H + 24.f, 24.f);
+		if (FMath::Abs(H - Hour) > 1.f / 120.f)
+		{
+			Hour = H;
+			DayMinutes = 0.f;
+			Apply();
+		}
+	}
 
 	UPROPERTY(EditAnywhere, Category = "Electro") float Hour = 10.5f;
 	UPROPERTY(EditAnywhere, Category = "Electro") float DayMinutes = 0.f;  // real minutes for 24 hours; 0: the time stands

@@ -27,6 +27,7 @@ public:
 	void Release();
 	void Toast(const FString& Text, float Seconds = 2.5f) { Note = Text; NoteUntil = GetWorld()->GetTimeSeconds() + Seconds; }
 	void ToggleHelp() { bHelp = !bHelp; }
+	bool IsLoading() const { return bLoading; }  // the loading screen still covers the world
 
 private:
 	FVector2D ToScreen(const FVector2D& World) const;  // full map
@@ -35,6 +36,11 @@ private:
 	void DrawMinimap();
 	void DrawFullMap();
 	void DrawHelp();
+	// the ELECTRO fleet (AElectroFleet): its panel, its pins and labels in the city, its routes on a map
+	class AElectroFleet* Fleet() const;
+	void DrawFleetPanel();
+	void DrawFleetWorld();
+	void DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap, const FBox2D& Clip, float Dot);
 	bool DrawLoading();  // true while it covers the screen
 	int32 Pending(FString& What) const;
 

@@ -1,0 +1,79 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ElectroFleet.generated.h"
+
+class UStaticMeshComponent;
+class UInstancedStaticMeshComponent;
+class UMaterialInterface;
+
+// U50.3: ELECTRO's plan on the city: the electric vehicles of istanbul120 (Content/Data/istanbul120.json, its road
+// geometry istanbul120.geo.json; the web's cityplay.js on the desktop) driving their routes by the timetable: from
+// each stop's departure to the next one's arrival along the real road (densified every 8 m, its height traced on the
+// city), in the right-hand lane 1.6 m off the centre line, hidden in tunnels; standing at the kerb while they serve,
+// wait or charge. Plan minute 0 is 08:00. The routes are ribbons on the streets in each vehicle's colour; the HUD
+// draws the panel, the pins and the routes on the maps from what this actor tells it.
+UCLASS()
+class ELECTROWORLD_API AElectroFleet : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AElectroFleet();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> TruckMeshes;  // one per vehicle, in its colour
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> RouteMaterial;  // the route paint, "Color"
+	UPROPERTY(EditAnywhere, Category = "Electro") float Rate = 2.f;  // plan minutes a second
+	UPROPERTY(EditAnywhere, Category = "Electro") bool bClock = true;  // the time of day follows the plan's clock
+
+	struct FStop { FString Node; float Arr = 0.f, Start = 0.f, Dep = 0.f, Soc = 0.f, SocDep = 0.f, Load = 0.f; };
+	struct FNode { FString Id, Name; TCHAR Kind = 'c'; FVector Pos = FVector::ZeroVector; FVector Kerb = FVector::ZeroVector; float Ready = 0.f, Due = 0.f; };
+	struct FSample { float T; FVector P; float Yaw; bool bUnder; };
+	struct FVehicle
+	{
+		FString Id;
+		FLinearColor Colour;
+		TArray<FStop> Stops;
+		TArray<FSample> Samples;
+		TArray<FVector2D> MapLine;  // the route in world cm (x, y), every ~40 m, for the maps
+		float Km = 0.f;
+		TObjectPtr<UStaticMeshComponent> Comp;
+		FVector Pos = FVector::ZeroVector;
+		float Yaw = 0.f;
+		bool bUnder = false;
+	};
+	struct FState { FString Status; float Soc = 0.f; float Load = 0.f; const FStop* Next = nullptr; const FStop* Here = nullptr; };
+
+	// for the HUD and the camera
+	const TArray<FVehicle>& Vehicles() const { return Fleet; }
+	const TMap<FString, FNode>& Nodes() const { return NodeById; }
+	FState StateOf(int32 Vi, float M) const;
+	float Minute() const { return Min; }
+	bool IsPlaying() const { return bPlaying; }
+	float Battery() const { return BatteryKwh; }
+	int32 Served(float M) const;  // customers whose service has ended by minute M
+	int32 CustomerCount() const { return Customers; }
+	TCHAR CustomerState(const FString& Id, float M) const;  // 'w' waiting, 's' being served, 'd' delivered
+	bool IsCharging(const FString& Id, float M) const;
+	void TogglePlay() { bPlaying = !bPlaying; }
+	void Faster();
+	void Slower();
+	void Restart() { Min = Begin; bPlaying = true; }
+	FString Clock(float M) const;
+
+private:
+	bool Load();
+	float Ground(const FVector2D& XY, float Last) const;
+
+	TArray<FVehicle> Fleet;
+	TMap<FString, FNode> NodeById;
+	TMap<FString, TArray<FVector4f>> ServiceOf;  // customer -> (vehicle, arrival, start, departure)
+	TMap<FString, TArray<FVector4f>> ChargeOf;  // station -> (vehicle, arrival, start, departure)
+	float BatteryKwh = 41.3f;
+	int32 Customers = 0;
+	float Begin = -35.f, End = 480.f, Min = -35.f;
+	bool bPlaying = true;
+};

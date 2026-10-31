@@ -1,0 +1,490 @@
+#include "ElectroFleet.h"
+#include "ElectroHUD.h"
+#include "ElectroInstances.h"
+#include "ElectroStreet.h"
+#include "ElectroWorld.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Dom/JsonObject.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+const double LON0 = 28.95, LAT0 = 41.05;
+const double KY = 6371000.0 * PI / 180.0;
+const double KX = KY * FMath::Cos(FMath::DegreesToRadians(LAT0));
+FVector2D ToWorld(double Lon, double Lat) { return FVector2D((Lon - LON0) * KX * 100.0, -(Lat - LAT0) * KY * 100.0); }
+
+const FLinearColor Colours[] = {FColor(0x2c, 0x4e, 0xe0), FColor(0xe8, 0x59, 0x0c), FColor(0x0e, 0x9f, 0x6e), FColor(0xc2, 0x25, 0x5c),
+	FColor(0x70, 0x48, 0xe8), FColor(0xf5, 0x9f, 0x00)};  // cityplay.js's COLORS
+
+// Google's polyline at 1e-6 (the city builder's decode6): (lon, lat)
+TArray<FVector2D> Decode6(const FString& S)
+{
+	TArray<FVector2D> Out;
+	int32 i = 0;
+	int64 Lat = 0, Lon = 0;
+	while (i < S.Len())
+	{
+		for (int32 k = 0; k < 2; ++k)
+		{
+			int64 R = 0;
+			int32 Sh = 0, B;
+			do
+			{
+				B = int32(S[i++]) - 63;
+				R |= int64(B & 31) << Sh;
+				Sh += 5;
+			} while (B >= 32 && i < S.Len());
+			const int64 D = (R & 1) ? ~(R >> 1) : (R >> 1);
+			(k ? Lon : Lat) += D;
+		}
+		Out.Add(FVector2D(Lon / 1e6, Lat / 1e6));
+	}
+	return Out;
+}
+
+TSharedPtr<FJsonObject> ReadJson(const FString& Name)
+{
+	FString Text;
+	TSharedPtr<FJsonObject> J;
+	if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data") / Name)))
+	{
+		FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J);
+	}
+	return J;
+}
+}
+
+AElectroFleet::AElectroFleet()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+float AElectroFleet::Ground(const FVector2D& XY, float Last) const
+{
+	// the road's surface under a route point: traced on the city's triangles from 300 m up, past the trees, lamps and
+	// clutter (the instanced props) and never the sea's plane
+	FCollisionQueryParams Q(TEXT("ElectroFleet"), true, this);
+	for (TActorIterator<AElectroInstances> It(GetWorld()); It; ++It)
+	{
+		Q.AddIgnoredActor(*It);
+	}
+	FHitResult Hit;
+	if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(XY, 30000.f), FVector(XY, -1000.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f)
+	{
+		return Hit.ImpactPoint.Z;
+	}
+	return Last;
+}
+
+bool AElectroFleet::Load()
+{
+	const TSharedPtr<FJsonObject> D = ReadJson(TEXT("istanbul120.json")), G = ReadJson(TEXT("istanbul120.geo.json"));
+	if (!D.IsValid() || !G.IsValid())
+	{
+		UE_LOG(LogElectro, Warning, TEXT("Fleet: Content/Data/istanbul120(.geo).json missing"));
+		return false;
+	}
+	BatteryKwh = D->GetNumberField(TEXT("battery"));
+	for (const TSharedPtr<FJsonValue>& V : D->GetArrayField(TEXT("nodes")))
+	{
+		const TSharedPtr<FJsonObject> O = V->AsObject();
+		FNode N;
+		N.Id = O->GetStringField(TEXT("id"));
+		N.Kind = O->GetStringField(TEXT("k"))[0];
+		O->TryGetStringField(TEXT("name"), N.Name);
+		const FVector2D P = ToWorld(O->GetNumberField(TEXT("lon")), O->GetNumberField(TEXT("lat")));
+		N.Pos = FVector(P, 0.f);
+		N.Kerb = N.Pos;
+		N.Ready = O->GetNumberField(TEXT("ready"));
+		N.Due = O->GetNumberField(TEXT("due"));
+		Customers += N.Kind == 'c';
+		NodeById.Add(N.Id, N);
+	}
+	const TSharedPtr<FJsonObject> Plan = D->GetArrayField(TEXT("plans"))[0]->AsObject();
+	const TArray<TSharedPtr<FJsonValue>>& Legs = G->GetArrayField(TEXT("full"));
+	const TArray<TSharedPtr<FJsonValue>>* Tunnels = nullptr;
+	G->TryGetArrayField(TEXT("tunnel"), Tunnels);
+	const TArray<TSharedPtr<FJsonValue>>& Vs = Plan->GetArrayField(TEXT("vehicles"));
+	for (int32 vi = 0; vi < Vs.Num(); ++vi)
+	{
+		const TSharedPtr<FJsonObject> VO = Vs[vi]->AsObject();
+		FVehicle V;
+		V.Id = VO->GetStringField(TEXT("id"));
+		V.Colour = Colours[vi % UE_ARRAY_COUNT(Colours)];
+		VO->TryGetNumberField(TEXT("distance"), V.Km);
+		for (const TSharedPtr<FJsonValue>& SV : VO->GetArrayField(TEXT("stops")))
+		{
+			const TSharedPtr<FJsonObject> S = SV->AsObject();
+			FStop St;
+			St.Node = S->GetStringField(TEXT("n"));
+			St.Arr = S->GetNumberField(TEXT("arr"));
+			St.Start = S->GetNumberField(TEXT("start"));
+			St.Dep = S->GetNumberField(TEXT("dep"));
+			St.Soc = S->GetNumberField(TEXT("soc"));
+			St.SocDep = S->GetNumberField(TEXT("socDep"));
+			St.Load = S->GetNumberField(TEXT("load"));
+			V.Stops.Add(St);
+		}
+		// the legs: the decoded road line (or a straight line), every 8 m, flagged under ground inside a tunnel's run
+		float LastZ = 8000.f;
+		const TArray<TSharedPtr<FJsonValue>> VLegs = Legs.IsValidIndex(vi) ? Legs[vi]->AsArray() : TArray<TSharedPtr<FJsonValue>>();
+		for (int32 k = 0; k < V.Stops.Num(); ++k)
+		{
+			const FStop& S = V.Stops[k];
+			const FNode* N = NodeById.Find(S.Node);
+			if (k == 0)
+			{
+				const FVector2D P(N ? N->Pos.X : 0.0, N ? N->Pos.Y : 0.0);
+				LastZ = Ground(P, LastZ);
+				V.Samples.Add({S.Dep - .01f, FVector(P, LastZ), 0.f, false});
+				continue;
+			}
+			const FStop& Prev = V.Stops[k - 1];
+			TArray<FVector2D> Line;
+			TArray<uint8> Seg;
+			FString Enc;
+			if (VLegs.IsValidIndex(k - 1) && VLegs[k - 1]->TryGetString(Enc) && !Enc.IsEmpty())
+			{
+				for (const FVector2D& LL : Decode6(Enc))
+				{
+					Line.Add(ToWorld(LL.X, LL.Y));
+				}
+				Seg.Init(0, FMath::Max(Line.Num() - 1, 0));
+				if (Tunnels && Tunnels->IsValidIndex(vi))
+				{
+					const TArray<TSharedPtr<FJsonValue>> TV = (*Tunnels)[vi]->AsArray();
+					if (TV.IsValidIndex(k - 1))
+					{
+						for (const TSharedPtr<FJsonValue>& Run : TV[k - 1]->AsArray())
+						{
+							const TArray<TSharedPtr<FJsonValue>> AB = Run->AsArray();
+							for (int32 i = int32(AB[0]->AsNumber()); i < int32(AB[1]->AsNumber()) && i < Seg.Num(); ++i)
+							{
+								Seg[i] = 1;
+							}
+						}
+					}
+				}
+			}
+			else if (const FNode* A = NodeById.Find(Prev.Node))
+			{
+				Line = {FVector2D(A->Pos), FVector2D(N ? N->Pos : A->Pos)};
+				Seg.Init(0, 1);
+			}
+			// densified, heights traced, distance along
+			TArray<FVector> P;
+			TArray<uint8> Ug;
+			for (int32 i = 0; i < Line.Num(); ++i)
+			{
+				if (i == 0)
+				{
+					LastZ = Ground(Line[0], LastZ);
+					P.Add(FVector(Line[0], LastZ));
+					Ug.Add(0);
+					continue;
+				}
+				const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Line[i - 1], Line[i]) / 800.f));
+				for (int32 s = 1; s <= Steps; ++s)
+				{
+					const FVector2D Q = FMath::Lerp(Line[i - 1], Line[i], float(s) / Steps);
+					const bool bUg = s < Steps ? Seg[i - 1] : (Seg[i - 1] && (Seg.IsValidIndex(i) ? Seg[i] : 0));
+					if (!bUg)
+					{
+						LastZ = Ground(Q, LastZ);
+					}
+					P.Add(FVector(Q, LastZ));
+					Ug.Add(bUg);
+				}
+			}
+			TArray<float> Cum = {0.f};
+			for (int32 i = 1; i < P.Num(); ++i)
+			{
+				Cum.Add(Cum.Last() + FVector::Dist(P[i - 1], P[i]));
+			}
+			const float L = FMath::Max(Cum.Last(), 1.f), A = Prev.Dep, B = S.Arr;
+			float Yaw = V.Samples.Num() ? V.Samples.Last().Yaw : 0.f;
+			for (int32 i = 0; i < P.Num(); ++i)
+			{
+				if (i + 1 < P.Num() && Cum[i + 1] - Cum[i] > 50.f)
+				{
+					Yaw = FMath::RadiansToDegrees(FMath::Atan2(P[i + 1].Y - P[i].Y, P[i + 1].X - P[i].X));
+				}
+				V.Samples.Add({A + (B - A) * Cum[i] / L, P[i], Yaw, Ug[i] != 0});
+				if (i % 5 == 0)
+				{
+					V.MapLine.Add(FVector2D(P[i]));
+				}
+			}
+			if (P.Num())
+			{
+				V.Samples.Add({S.Dep, P.Last(), Yaw, false});  // standing at the kerb (service, waiting, charging)
+				if (FNode* NN = NodeById.Find(S.Node))
+				{
+					NN->Kerb = P.Last();
+				}
+			}
+			if (N && N->Kind == 'c')
+			{
+				ServiceOf.FindOrAdd(S.Node).Add(FVector4f(vi, S.Arr, S.Start, S.Dep));
+			}
+			else if (N && N->Kind == 's')
+			{
+				ChargeOf.FindOrAdd(S.Node).Add(FVector4f(vi, S.Arr, S.Start, S.Dep));
+			}
+		}
+		End = FMath::Max(End, V.Stops.Num() ? V.Stops.Last().Arr + 15.f : End);
+		Begin = FMath::Min(Begin, V.Stops.Num() ? V.Stops[0].Dep - 5.f : Begin);
+		Fleet.Add(MoveTemp(V));
+	}
+	// the stations and the depot that no route reaches stand on the ground at their place
+	for (TPair<FString, FNode>& N : NodeById)
+	{
+		if (N.Value.Kerb.Z == 0.f)
+		{
+			N.Value.Kerb.Z = Ground(FVector2D(N.Value.Pos), 8000.f);
+		}
+	}
+	Min = Begin;
+	return Fleet.Num() > 0;
+}
+
+void AElectroFleet::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!Load())
+	{
+		return;
+	}
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	for (int32 vi = 0; vi < Fleet.Num(); ++vi)
+	{
+		FVehicle& V = Fleet[vi];
+		V.Comp = NewObject<UStaticMeshComponent>(this);
+		V.Comp->SetStaticMesh(TruckMeshes.IsValidIndex(vi) ? TruckMeshes[vi].Get() : Cube);
+		if (!TruckMeshes.IsValidIndex(vi))
+		{
+			V.Comp->SetWorldScale3D(FVector(4.8f, 2.f, 2.2f));  // no model: a box of a van's size
+		}
+		V.Comp->SetupAttachment(RootComponent);
+		V.Comp->SetMobility(EComponentMobility::Movable);
+		V.Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		V.Comp->RegisterComponent();
+		// the route: a ribbon of thin boxes 60 cm wide along the street, 15 cm over it, in the vehicle's colour (not in
+		// the tunnels)
+		if (Cube && RouteMaterial)
+		{
+			UInstancedStaticMeshComponent* R = NewObject<UInstancedStaticMeshComponent>(this);
+			R->SetStaticMesh(Cube);
+			UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(RouteMaterial, this);
+			M->SetVectorParameterValue(TEXT("Color"), V.Colour);
+			R->SetMaterial(0, M);
+			R->SetupAttachment(RootComponent);
+			R->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			R->SetCastShadow(false);
+			R->bAffectDistanceFieldLighting = false;
+			R->RegisterComponent();
+			TArray<FTransform> Xf;
+			for (int32 i = 1; i < V.Samples.Num(); ++i)
+			{
+				const FSample& A = V.Samples[i - 1];
+				const FSample& B = V.Samples[i];
+				const float Len = FVector::Dist(A.P, B.P);
+				if (A.bUnder || B.bUnder || Len < 1.f || Len > 3000.f)
+				{
+					continue;
+				}
+				const FVector Mid = (A.P + B.P) * .5f + FVector(0, 0, 15.f);
+				Xf.Add(FTransform((B.P - A.P).Rotation(), Mid, FVector(Len / 100.f, .6f, .04f)));
+			}
+			R->AddInstances(Xf, false, true);
+		}
+	}
+	UE_LOG(LogElectro, Display, TEXT("Fleet: %d vehicles, %d nodes, minutes %.0f to %.0f"), Fleet.Num(), NodeById.Num(), Begin, End);
+}
+
+void AElectroFleet::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	const AElectroHUD* Hud = PC ? Cast<AElectroHUD>(PC->GetHUD()) : nullptr;
+	if (bPlaying && !(Hud && Hud->IsLoading()))  // the day starts when the loading screen lifts
+	{
+		Min += DeltaSeconds * Rate;
+		if (Min > End)
+		{
+			Min = Begin;  // the day again
+		}
+	}
+	if (bClock)  // the sun follows the plan: minute 0 is 08:00
+	{
+		for (TActorIterator<AElectroDayNight> It(GetWorld()); It; ++It)
+		{
+			It->SetHour(8.f + Min / 60.f);
+		}
+	}
+	for (FVehicle& V : Fleet)
+	{
+		const TArray<FSample>& S = V.Samples;
+		if (S.Num() == 0 || !V.Comp)
+		{
+			continue;
+		}
+		int32 Lo = 0, Hi = S.Num() - 1;
+		if (Min <= S[0].T)
+		{
+			Hi = 0;
+		}
+		else if (Min >= S.Last().T)
+		{
+			Lo = Hi;
+		}
+		else
+		{
+			while (Hi - Lo > 1)
+			{
+				const int32 Mid = (Lo + Hi) / 2;
+				(S[Mid].T <= Min ? Lo : Hi) = Mid;
+			}
+		}
+		const FSample& A = S[Lo];
+		const FSample& B = S[Hi];
+		const float F = Hi > Lo ? FMath::Clamp((Min - A.T) / FMath::Max(B.T - A.T, 1e-6f), 0.f, 1.f) : 0.f;
+		V.Pos = FMath::Lerp(A.P, B.P, F);
+		V.Yaw = B.T > A.T && FVector::Dist2D(A.P, B.P) > 1.f ? A.Yaw : (Lo > 0 ? A.Yaw : B.Yaw);
+		V.bUnder = A.bUnder && B.bUnder;
+		const FVector Right = FRotator(0.f, V.Yaw + 90.f, 0.f).Vector();  // the right-hand lane: 1.6 m off the line
+		V.Comp->SetWorldLocationAndRotation(V.Pos + Right * 160.f, FRotator(0.f, V.Yaw, 0.f));
+		V.Comp->SetVisibility(!V.bUnder);
+	}
+}
+
+AElectroFleet::FState AElectroFleet::StateOf(int32 Vi, float M) const
+{
+	// cityplay.js's state(): at plan minute M, the vehicle's status, battery (kWh), load (kg), next stop
+	FState R;
+	const TArray<FStop>& S = Fleet[Vi].Stops;
+	if (S.Num() < 2)
+	{
+		return R;
+	}
+	if (M <= S[0].Dep)
+	{
+		return {TEXT("depoda"), S[0].Soc, S[0].Load, &S[1], nullptr};
+	}
+	if (M >= S.Last().Arr)
+	{
+		return {TEXT("döndü"), S.Last().Soc, 0.f, nullptr, nullptr};
+	}
+	for (int32 k = 1; k < S.Num(); ++k)
+	{
+		const FStop& P = S[k - 1];
+		const FStop& St = S[k];
+		const FNode* N = NodeById.Find(St.Node);
+		if (M < St.Arr)
+		{
+			const float F = (M - P.Dep) / FMath::Max(St.Arr - P.Dep, 1e-6f);
+			return {TEXT("yolda"), P.SocDep + (St.Soc - P.SocDep) * F, P.Load, &St, nullptr};
+		}
+		if (M < St.Dep)
+		{
+			const FStop* Next = S.IsValidIndex(k + 1) ? &S[k + 1] : nullptr;
+			if (N && N->Kind == 's')
+			{
+				const float F = FMath::Max(0.f, (M - St.Start) / FMath::Max(St.Dep - St.Start, 1e-6f));
+				return {M < St.Start ? TEXT("bekliyor") : TEXT("şarjda"), St.Soc + (St.SocDep - St.Soc) * F, St.Load, Next, &St};
+			}
+			return {M < St.Start ? TEXT("bekliyor") : TEXT("teslimatta"), St.Soc, N && N->Kind == 'c' && M < St.Start ? P.Load : St.Load, Next, &St};
+		}
+	}
+	return R;
+}
+
+int32 AElectroFleet::Served(float M) const
+{
+	int32 N = 0;
+	for (const TPair<FString, TArray<FVector4f>>& S : ServiceOf)
+	{
+		for (const FVector4f& V : S.Value)
+		{
+			N += V.W <= M;
+		}
+	}
+	return N;
+}
+
+TCHAR AElectroFleet::CustomerState(const FString& Id, float M) const
+{
+	if (const TArray<FVector4f>* S = ServiceOf.Find(Id))
+	{
+		for (const FVector4f& V : *S)
+		{
+			if (M >= V.W)
+			{
+				return 'd';
+			}
+			if (M >= V.Z)
+			{
+				return 's';
+			}
+		}
+	}
+	return 'w';
+}
+
+bool AElectroFleet::IsCharging(const FString& Id, float M) const
+{
+	if (const TArray<FVector4f>* S = ChargeOf.Find(Id))
+	{
+		for (const FVector4f& V : *S)
+		{
+			if (M >= V.Z && M < V.W)
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void AElectroFleet::Faster()
+{
+	static const float Rates[] = {.5f, 1.f, 2.f, 6.f, 20.f, 60.f};
+	for (float R : Rates)
+	{
+		if (R > Rate + .01f)
+		{
+			Rate = R;
+			return;
+		}
+	}
+}
+
+void AElectroFleet::Slower()
+{
+	static const float Rates[] = {60.f, 20.f, 6.f, 2.f, 1.f, .5f};
+	for (float R : Rates)
+	{
+		if (R < Rate - .01f)
+		{
+			Rate = R;
+			return;
+		}
+	}
+}
+
+FString AElectroFleet::Clock(float M) const
+{
+	const int32 T = FMath::RoundToInt(480.f + M);  // plan minute 0 is 08:00
+	return FString::Printf(TEXT("%02d:%02d"), FMath::FloorToInt(T / 60.f), ((T % 60) + 60) % 60);
+}

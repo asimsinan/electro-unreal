@@ -13,6 +13,8 @@
 // 1.4 m/s (Shift runs, 5 m/s), up and down the streets, not through walls; seen from behind (third person, the
 // player's body walking, running or standing) or through the eyes, C between the two. The mouse turns at a third of the engine's
 // rate ([ and ] change it). T and G move the time an hour on or back, N goes between day and night, P lets it run.
+// The fleet (AElectroFleet): Space plays or stops it, comma and full stop slow or speed it, R starts the day again,
+// Tab follows the next vehicle from behind and above (after the last, free again).
 UCLASS()
 class ELECTROWORLD_API AElectroFlyPawn : public ADefaultPawn
 {
@@ -34,6 +36,12 @@ private:
 	void Slower();
 	void ToggleMap();
 	void ToggleHelp();
+	void FleetPlay();
+	void FleetFaster();
+	void FleetSlower();
+	void FleetRestart();
+	void FollowNext();
+	class AElectroFleet* Fleet() const;
 	void MapPress();
 	void MapRelease();
 	class AElectroHUD* Hud() const;
@@ -62,6 +70,7 @@ private:
 	FVector Before;  // where V was pressed
 	FRotator BeforeRot;
 	bool bWalk = false;
+	int32 FollowVi = -1;  // following a vehicle of the fleet (Tab), -1 not
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
 	bool bThird = true;  // walking: from behind
 	float FaceYaw = 0.f;  // the body's heading

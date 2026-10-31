@@ -1,5 +1,6 @@
 #include "ElectroHUD.h"
 #include "CanvasItem.h"
+#include "ElectroFleet.h"
 #include "ContentStreaming.h"
 #include "DistanceFieldAtlas.h"
 #include "MeshCardBuild.h"
@@ -73,6 +74,8 @@ void AElectroHUD::DrawMinimap()
 	const float U = (L.X - Width / 2 - X0) / Span, V = (L.Y - Width / 2 - Y0) / Span, UL = Width / Span;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .7f), Origin.X - 4.f, Origin.Y - 4.f, Side + 8.f, Side + 8.f);
 	DrawTexture(Map, Origin.X, Origin.Y, Side, Side, U, V, UL, UL, FLinearColor::White, BLEND_Opaque);
+	const FVector2D Corner(L.X - Width / 2, L.Y - Width / 2);
+	DrawFleetOnMap([&](const FVector2D& W) { return Origin + (W - Corner) / Width * Side; }, FBox2D(Origin, Origin + FVector2D(Side, Side)), 4.f);
 	const APlayerController* PC = GetOwningPlayerController();
 	DrawArrow(Origin + FVector2D(Side, Side) * .5f, PC ? PC->GetControlRotation().Yaw : 0.f, Side * .05f);
 	DrawText(TEXT("K"), FLinearColor::White, Origin.X + Side * .5f - 5.f, Origin.Y + 4.f, nullptr, 1.1f);  // north (Kuzey)
@@ -118,6 +121,7 @@ void AElectroHUD::DrawFullMap()
 	}
 	if (const APawn* P = GetOwningPawn())
 	{
+		DrawFleetOnMap([&](const FVector2D& W) { return ToScreen(W); }, FBox2D(FVector2D(0, 34), FVector2D(Canvas->ClipX, Canvas->ClipY)), 7.f);
 		const FVector L = P->GetActorLocation();
 		DrawArrow(ToScreen(FVector2D(L.X, L.Y)), PC ? PC->GetControlRotation().Yaw : 0.f, 14.f);
 	}
@@ -207,6 +211,7 @@ bool AElectroHUD::DrawLoading()
 		TEXT("V: kuşbakışı  ·  tekerlek: hız"),
 		TEXT("N: gece ya da gündüz  ·  P: zaman aksın"),
 		TEXT("H: bütün tuşlar ve kaynaklar"),
+		TEXT("Tab: ELECTRO kamyonlarını izle  ·  Boşluk: filoyu durdur"),
 	};
 	const FString Tip = Tips[int32(Now / 4.f) % UE_ARRAY_COUNT(Tips)];
 	float TW, TH;
@@ -234,6 +239,11 @@ void AElectroHUD::DrawHUD()
 		bAsked = false;
 		ToggleMap();
 	}
+	if (!bMap)
+	{
+		DrawFleetWorld();
+	}
+	DrawFleetPanel();
 	if (TActorIterator<AElectroDayNight> It(GetWorld()); It)  // the clock, upper right
 	{
 		const int32 H = FMath::FloorToInt(It->Hour), Min = FMath::FloorToInt((It->Hour - H) * 60.f);
@@ -275,6 +285,7 @@ void AElectroHUD::DrawHelp()
 		TEXT("Tekerlek veya + / -: hız   ·   Shift: hızlı (yürürken koş)"),
 		TEXT("F: yürü / uç   ·   C: arkadan / gözden   ·   V: kuşbakışı   ·   M: harita (tıkla: oraya uç)"),
 		TEXT("N: gece / gündüz   ·   T / G: saat ileri / geri   ·   P: zaman aksın   ·   [ ]: fare hassasiyeti"),
+		TEXT("ELECTRO filosu: Boşluk oynat / durdur   ·   , . hız   ·   Tab: kamyonu izle   ·   R: gün baştan"),
 		TEXT(""),
 		TEXT("Kaynaklar"),
 		TEXT("Şehir, yollar, binalar, tramvay hattı: © OpenStreetMap katkıcıları (ODbL 1.0)"),
@@ -282,6 +293,8 @@ void AElectroHUD::DrawHelp()
 		TEXT("\"Galata Kulesi\": Bar0nline, Sketchfab (CC BY 4.0)"),
 		TEXT("\"Maiden's Tower, Istanbul (night lit)\": Dimiter, Sketchfab (CC BY 4.0)"),
 		TEXT("Yayalar: Quaternius (CC0)   ·   Dokular: ambientCG (CC0)   ·   Yazı: Roboto (Apache 2.0)"),
+		TEXT("Kat dağılımı: İBB Açık Veri, Mahalle Bazlı Bina Sayıları 2017 (İBB Açık Veri Lisansı)"),
+		TEXT("Şarj istasyonları: Open Charge Map   ·   Müşteriler ve talepler sentetik (gözlenmiş teslimat değil)"),
 		TEXT("Unreal Engine ile yapıldı. Araçlar, tekneler, camiler, köprü, sesler: ELECTRO projesi"),
 		TEXT(""),
 		TEXT("H: kapat"),
@@ -361,4 +374,150 @@ void AElectroHUD::Release()
 		return;
 	}
 	bDrag = false;
+}
+
+AElectroFleet* AElectroHUD::Fleet() const
+{
+	TActorIterator<AElectroFleet> It(GetWorld());
+	return It ? *It : nullptr;
+}
+
+void AElectroHUD::DrawFleetPanel()
+{
+	AElectroFleet* F = Fleet();
+	if (!F || F->Vehicles().Num() == 0)
+	{
+		return;
+	}
+	const float M = F->Minute(), X = 16.f, W = 380.f, Row = 26.f;
+	const int32 N = F->Vehicles().Num();
+	const float H = 76.f + Row * N + 26.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, .58f), X, 16.f, W, H);
+	DrawText(FString::Printf(TEXT("ELECTRO filo  ·  %s  ·  %s %g dk/sn"), *F->Clock(M), F->IsPlaying() ? TEXT("▶") : TEXT("❚❚"), F->Rate), FLinearColor(1.f, .85f, .35f),
+		X + 12.f, 24.f, nullptr, 1.25f);
+	DrawText(FString::Printf(TEXT("Teslim edilen müşteri: %d / %d"), F->Served(M), F->CustomerCount()), FLinearColor::White, X + 12.f, 50.f, nullptr, 1.05f);
+	for (int32 vi = 0; vi < N; ++vi)
+	{
+		const AElectroFleet::FVehicle& V = F->Vehicles()[vi];
+		const AElectroFleet::FState St = F->StateOf(vi, M);
+		const float Y = 78.f + Row * vi;
+		DrawRect(V.Colour, X + 12.f, Y + 4.f, 12.f, 12.f);
+		DrawText(V.Id, FLinearColor::White, X + 32.f, Y, nullptr, 1.05f);
+		DrawText(V.bUnder ? FString(TEXT("tünelde")) : St.Status, FLinearColor(1.f, 1.f, 1.f, .85f), X + 100.f, Y, nullptr, 1.05f);
+		const float Pct = FMath::Clamp(St.Soc / FMath::Max(F->Battery(), 1.f), 0.f, 1.f);  // the battery
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, .2f), X + 210.f, Y + 6.f, 110.f, 8.f);
+		DrawRect(Pct > .3f ? FLinearColor(.2f, .85f, .4f) : FLinearColor(.95f, .35f, .2f), X + 210.f, Y + 6.f, 110.f * Pct, 8.f);
+		DrawText(FString::Printf(TEXT("%%%.0f"), Pct * 100.f), FLinearColor::White, X + 326.f, Y, nullptr, 1.f);
+	}
+	DrawText(TEXT("Boşluk: oynat/durdur  ·  , .: hız  ·  Tab: kamyonu izle"), FLinearColor(1.f, 1.f, 1.f, .7f), X + 12.f, 78.f + Row * N + 2.f, nullptr, .95f);
+}
+
+void AElectroHUD::DrawFleetWorld()
+{
+	AElectroFleet* F = Fleet();
+	APlayerController* PC = GetOwningPlayerController();
+	if (!F || !PC || !PC->PlayerCameraManager)
+	{
+		return;
+	}
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	const float M = F->Minute();
+	auto Pin = [&](const FVector& At, const FLinearColor& Fill, float MaxDist, const TCHAR* Sign, float Px)
+	{
+		const float D = FVector::Dist(At, Cam);
+		FVector2D S;
+		if (D > MaxDist || !PC->ProjectWorldLocationToScreen(At, S, true))
+		{
+			return;
+		}
+		const float R = FMath::Clamp(Px * 3000.f / FMath::Max(D, 1.f), Px * .45f, Px);  // nearer, bigger
+		FCanvasTileItem Ring(S - FVector2D(R + 2.f), GWhiteTexture, FVector2D(2.f * R + 4.f), FLinearColor(1.f, 1.f, 1.f, .9f));
+		Ring.BlendMode = SE_BLEND_Translucent;
+		Canvas->DrawItem(Ring);
+		FCanvasTileItem Dot(S - FVector2D(R), GWhiteTexture, FVector2D(2.f * R), Fill);
+		Canvas->DrawItem(Dot);
+		if (Sign && R > 7.f)
+		{
+			float TW, TH;
+			GetTextSize(Sign, TW, TH, nullptr, R / 9.f);
+			DrawText(Sign, FLinearColor::White, S.X - TW * .5f, S.Y - TH * .5f, nullptr, R / 9.f);
+		}
+	};
+	for (const TPair<FString, AElectroFleet::FNode>& NP : F->Nodes())  // depot, stations, customers at the kerb, 3 m up
+	{
+		const AElectroFleet::FNode& N = NP.Value;
+		const FVector At = N.Kerb + FVector(0, 0, 300.f);
+		if (N.Kind == 'd')
+		{
+			Pin(At, FLinearColor(.1f, .1f, .12f), 1500000.f, TEXT("D"), 16.f);
+		}
+		else if (N.Kind == 's')
+		{
+			Pin(At, F->IsCharging(N.Id, M) ? FLinearColor(.1f, .75f, .3f) : FLinearColor(.95f, .7f, .05f), 600000.f, TEXT("⚡"), 12.f);
+		}
+		else
+		{
+			const TCHAR C = F->CustomerState(N.Id, M);
+			Pin(At, C == 'd' ? FLinearColor(.15f, .7f, .35f) : C == 's' ? FLinearColor(.95f, .5f, .1f) : FLinearColor(.2f, .4f, .9f), 400000.f,
+				C == 'd' ? TEXT("✓") : nullptr, 10.f);
+		}
+	}
+	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles' names over them
+	{
+		FVector2D S;
+		if (FVector::Dist(V.Pos, Cam) > 1000000.f || !PC->ProjectWorldLocationToScreen(V.Pos + FVector(0, 0, 450.f), S, true))
+		{
+			continue;
+		}
+		const FString T = V.bUnder ? V.Id + TEXT(" · tünelde") : V.Id;
+		float TW, TH;
+		GetTextSize(T, TW, TH, nullptr, 1.1f);
+		DrawRect(V.Colour, S.X - TW * .5f - 6.f, S.Y - TH - 4.f, TW + 12.f, TH + 6.f);
+		DrawText(T, FLinearColor::White, S.X - TW * .5f, S.Y - TH - 1.f, nullptr, 1.1f);
+	}
+}
+
+void AElectroHUD::DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap, const FBox2D& Clip, float Dot)
+{
+	AElectroFleet* F = Fleet();
+	if (!F)
+	{
+		return;
+	}
+	const float M = F->Minute();
+	auto Inside = [&](const FVector2D& P) { return P.X >= Clip.Min.X && P.Y >= Clip.Min.Y && P.X <= Clip.Max.X && P.Y <= Clip.Max.Y; };
+	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the routes
+	{
+		for (int32 i = 1; i < V.MapLine.Num(); ++i)
+		{
+			const FVector2D A = ToMap(V.MapLine[i - 1]), B = ToMap(V.MapLine[i]);
+			if (Inside(A) && Inside(B))
+			{
+				DrawLine(A.X, A.Y, B.X, B.Y, V.Colour, Dot * .5f);
+			}
+		}
+	}
+	for (const TPair<FString, AElectroFleet::FNode>& NP : F->Nodes())
+	{
+		const AElectroFleet::FNode& N = NP.Value;
+		const FVector2D P = ToMap(FVector2D(N.Kerb));
+		if (!Inside(P))
+		{
+			continue;
+		}
+		const TCHAR C = N.Kind == 'c' ? F->CustomerState(N.Id, M) : 'x';
+		const FLinearColor Col = N.Kind == 'd' ? FLinearColor::White : N.Kind == 's' ? FLinearColor(.95f, .7f, .05f)
+			: C == 'd' ? FLinearColor(.15f, .7f, .35f) : C == 's' ? FLinearColor(.95f, .5f, .1f) : FLinearColor(.4f, .6f, 1.f);
+		const float R = N.Kind == 'c' ? Dot * .45f : Dot * .7f;
+		DrawRect(Col, P.X - R, P.Y - R, 2.f * R, 2.f * R);
+	}
+	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles: a ring in their colour
+	{
+		const FVector2D P = ToMap(FVector2D(V.Pos));
+		if (Inside(P))
+		{
+			DrawRect(FLinearColor::White, P.X - Dot - 1.f, P.Y - Dot - 1.f, 2.f * Dot + 2.f, 2.f * Dot + 2.f);
+			DrawRect(V.Colour, P.X - Dot + 1.f, P.Y - Dot + 1.f, 2.f * Dot - 2.f, 2.f * Dot - 2.f);
+		}
+	}
 }
