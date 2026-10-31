@@ -79,7 +79,13 @@ public:
 
 private:
 	// Side: the walk's own offset (right of its line); Aside: the step out of others' way, eased; Dodge: which way
-	struct FWalker { int32 Walk = 0; float S = 0.f; float Dir = 1.f; float V = 130.f; float Side = 0.f; float Aside = 0.f; float Dodge = 1.f; TObjectPtr<USkeletalMeshComponent> Comp; };
+	struct FWalker
+	{
+		int32 Walk = 0; float S = 0.f; float Dir = 1.f; float V = 130.f; float Side = 0.f; float Aside = 0.f; float Dodge = 1.f;
+		float Lift = 0.f, Want = 0.f, TraceIn = 0.f;  // the city's ground over or under the walk's line (traced now and then)
+		bool bSnap = true;  // just placed: straight onto the ground
+		TObjectPtr<USkeletalMeshComponent> Comp;
+	};
 	bool Respawn(FWalker& W, const FVector& Cam);
 	void Place(FWalker& W);
 	void Vary(USkeletalMeshComponent* Comp);
@@ -88,6 +94,8 @@ private:
 	TMap<FIntPoint, TArray<FVector2f>> Grid;  // 100 m cells: (walk, distance) samples, busier walks more often
 	TArray<FWalker> People;
 	bool bHidden = false;
+	float StepDt = 0.f;
+	FCollisionQueryParams GroundQ;  // the city's triangles only: not the props, the cars, the people
 	FRandomStream Rng{1923};
 };
 

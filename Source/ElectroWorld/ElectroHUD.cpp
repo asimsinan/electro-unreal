@@ -293,6 +293,7 @@ void AElectroHUD::DrawHelp()
 		TEXT("\"Galata Kulesi\": Bar0nline, Sketchfab (CC BY 4.0)"),
 		TEXT("\"Maiden's Tower, Istanbul (night lit)\": Dimiter, Sketchfab (CC BY 4.0)"),
 		TEXT("Yayalar: Quaternius (CC0)   ·   Dokular: ambientCG (CC0)   ·   Yazı: Roboto (Apache 2.0)"),
+		TEXT("Bank, çöp kutusu, saksı, rögar kapakları, grafiti: Quixel Megascans (Fab)"),
 		TEXT("Kat dağılımı: İBB Açık Veri, Mahalle Bazlı Bina Sayıları 2017 (İBB Açık Veri Lisansı)"),
 		TEXT("Şarj istasyonları: Open Charge Map   ·   Müşteriler ve talepler sentetik (gözlenmiş teslimat değil)"),
 		TEXT("Unreal Engine ile yapıldı. Araçlar, tekneler, camiler, köprü, sesler: ELECTRO projesi"),
@@ -422,11 +423,28 @@ void AElectroHUD::DrawFleetWorld()
 	}
 	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
 	const float M = F->Minute();
+	// the pins in sight only (not through the buildings): a line from the camera, 16 nodes a frame in turn
+	const int32 NN = F->Nodes().Num();
+	if (PinSeen.Num() != NN)
+	{
+		PinSeen.Init(1, NN);
+	}
+	FCollisionQueryParams Q(TEXT("ElectroPins"), true, PC->GetPawn());
+	int32 Ni = -1;
 	auto Pin = [&](const FVector& At, const FLinearColor& Fill, float MaxDist, const TCHAR* Sign, float Px)
 	{
 		const float D = FVector::Dist(At, Cam);
 		FVector2D S;
 		if (D > MaxDist || !PC->ProjectWorldLocationToScreen(At, S, true))
+		{
+			return;
+		}
+		if (NN > 0 && (Ni - PinNext + NN) % NN < 16)
+		{
+			FHitResult Hit;
+			PinSeen[Ni] = !GetWorld()->LineTraceSingleByChannel(Hit, Cam, At, ECC_Visibility, Q) || Hit.Distance > D - 300.f;
+		}
+		if (!PinSeen[Ni])
 		{
 			return;
 		}
@@ -446,6 +464,7 @@ void AElectroHUD::DrawFleetWorld()
 	for (const TPair<FString, AElectroFleet::FNode>& NP : F->Nodes())  // depot, stations, customers at the kerb, 3 m up
 	{
 		const AElectroFleet::FNode& N = NP.Value;
+		++Ni;
 		const FVector At = N.Kerb + FVector(0, 0, 300.f);
 		if (N.Kind == 'd')
 		{
@@ -462,6 +481,7 @@ void AElectroHUD::DrawFleetWorld()
 				C == 'd' ? TEXT("✓") : nullptr, 10.f);
 		}
 	}
+	PinNext = NN > 0 ? (PinNext + 16) % NN : 0;
 	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles' names over them
 	{
 		FVector2D S;

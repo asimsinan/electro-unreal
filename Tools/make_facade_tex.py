@@ -9,7 +9,9 @@
 # Styles: a apartment (roller-shutter box, white uPVC), b Levantine Beyoğlu (arched, stone surround, cornice, wooden
 # shutters), c balcony door, d paired narrow windows, e modern ribbon window, f Ottoman timber house (painted boards);
 # shops a-d (sign in Turkish, glass front, roller-shutter box); ground a (entrance door), b (barred window). And from
-# ambientCG photographs (CC0): tower (glass curtain wall), office (brick and concrete grid).
+# ambientCG photographs (CC0): tower (glass curtain wall), office (brick and concrete grid). The walls' plaster: Quixel
+# Megascans scans (Fab): stucco (b), worn paint (c), fresh plaster (d), flaked paint (the ground floors); the others
+# ambientCG's plaster, e concrete.
 # Run: uv run --with pillow --with numpy python Tools/make_facade_tex.py
 import io
 import math
@@ -22,12 +24,22 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 OUT = Path(__file__).resolve().parents[1] / "Import" / "facades"
 OUT.mkdir(parents=True, exist_ok=True)
 ACG = Path(__file__).resolve().parents[2] / "electro-web" / "src" / ".acg_cache"
+MS = Path("/Users/Shared/UnrealEngine/Launcher/VaultCache/FabLibrary")
 S = 1024
 rng = np.random.default_rng(5)
 FONT = "/System/Library/Fonts/Helvetica.ttc"
 
 
 def acg(asset, kind, size=S):
+    """An ambientCG photograph's map (Color, NormalDX, Roughness), or with "MS:<Name>" a Quixel Megascans scan's from
+    the user's Fab library (prep_megascans.py's FAB; its normal is OpenGL's: green turned for DirectX)."""
+    if asset.startswith("MS:"):
+        ms = {"Color": "BaseColor", "NormalDX": "Normal", "Roughness": "Roughness"}[kind]
+        path = sorted(MS.glob(f"{asset[3:]}-*/texture-set/high/*/*_4K_{ms}.jpg"))[0]
+        a = np.asarray(Image.open(path).convert("RGB").resize((size, size), Image.LANCZOS), dtype=np.float64) / 255
+        if kind == "NormalDX":
+            a[..., 1] = 1 - a[..., 1]
+        return a
     with zipfile.ZipFile(ACG / f"{asset}_1K-JPG.zip") as z:
         name = next(n for n in z.namelist() if n.endswith(f"_{kind}.jpg"))
         img = Image.open(io.BytesIO(z.read(name))).convert("RGB")
@@ -124,7 +136,7 @@ def facade_a():  # the post-war apartment: shutter box, white uPVC, stone sill, 
 
 
 def facade_b():  # Levantine Beyoğlu: tall arched window, stone surround, cornice, green wooden shutters folded back
-    b = Bay("Plaster007")
+    b = Bay("MS:Stucco_Wall")
     b.band(0, 60, 1.0, (.83, .8, .74))
     b.band(60, 74, .94, (.7, .67, .62))
     b.put(b.arch(330, 150, 694, 840), col=(.8, .77, .71), h=1.0, r=.8, tint=0)  # stone surround
@@ -139,7 +151,7 @@ def facade_b():  # Levantine Beyoğlu: tall arched window, stone surround, corni
 
 
 def facade_c():  # a French balcony door with a railing drawn, and a shutter box
-    b = Bay()
+    b = Bay("MS:Worn_Painted_Wall")
     b.band(980, 1024, 1.0, (.84, .83, .8))
     b.window(330, 180, 694, 975, mullions=1, curtain=CURTAINS[1], transom=True)
     b.shutter_box(330, 694, 180)
@@ -150,7 +162,7 @@ def facade_c():  # a French balcony door with a railing drawn, and a shutter box
 
 
 def facade_d():  # two narrow windows
-    b = Bay()
+    b = Bay("MS:Fresh_Wall_Plaster")
     b.band(978, 1024, 1.0, (.86, .85, .82))
     for x0 in (170, 590):
         b.window(x0, 260, x0 + 264, 760, mullions=0, curtain=CURTAINS[2])
@@ -234,7 +246,7 @@ def shop(name, text, sign):
 
 
 def ground_a():  # the apartment entrance: a recessed door with a glass panel, a stone frame, the plinth
-    b = Bay()
+    b = Bay("MS:Flaked_Paint_Wall")
     b.put(b.rect(0, 900, S, S), col=(.55, .53, .5), h=1.0, r=.8, tint=0)  # stone plinth
     b.put(b.rect(330, 260, 694, 900), col=(.78, .75, .7), h=1.0, r=.75, tint=0)
     b.put(b.rect(370, 300, 654, 900), col=(.3, .22, .16), h=.35, r=.5, tint=0)  # the door, set back
@@ -244,7 +256,7 @@ def ground_a():  # the apartment entrance: a recessed door with a glass panel, a
 
 
 def ground_b():  # a ground-floor flat: a barred window, the plinth
-    b = Bay()
+    b = Bay("MS:Flaked_Paint_Wall")
     b.put(b.rect(0, 900, S, S), col=(.55, .53, .5), h=1.0, r=.8, tint=0)
     b.window(340, 330, 684, 760, mullions=1, curtain=CURTAINS[1])
     for x in range(350, 684, 40):

@@ -262,6 +262,10 @@ bool AElectroFleet::Load()
 void AElectroFleet::BeginPlay()
 {
 	Super::BeginPlay();
+	if (FString(FCommandLine::Get()).Contains(TEXT("-Hour=")))  // an hour asked for on the command line holds the sun there
+	{
+		bClock = false;
+	}
 	if (!Load())
 	{
 		return;

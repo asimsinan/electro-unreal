@@ -12,6 +12,8 @@ struct FElectroInstanceSet
 
 	UPROPERTY(EditAnywhere) TObjectPtr<UStaticMesh> Mesh;
 	UPROPERTY(EditAnywhere) TArray<FTransform> Transforms;
+	UPROPERTY(EditAnywhere) bool bSolid = true;  // false: a sheet on a wall or the road (graffiti, a manhole cover): no shadow, no collision
+	UPROPERTY(EditAnywhere) float GroundUp = -1.f;  // >= 0: in play, each stood this many cm over the ground traced 1.5 m in front of it (a wall's graffiti over its pavement)
 };
 
 // The city's props, drawn instanced (one hierarchical instanced component per kind): the import script
@@ -27,7 +29,7 @@ public:
 	virtual void BeginPlay() override;
 
 private:
-	void Build();
+	void Build(bool bTraceGround = false);
 
 public:
 

@@ -42,6 +42,8 @@ private:
 	void DrawFleetWorld();
 	void DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap, const FBox2D& Clip, float Dot);
 	bool DrawLoading();  // true while it covers the screen
+	TArray<uint8> PinSeen;  // per plan node: in sight of the camera (not behind a building), checked a few a frame
+	int32 PinNext = 0;
 	int32 Pending(FString& What) const;
 
 	UPROPERTY() TObjectPtr<UTexture2D> Map;

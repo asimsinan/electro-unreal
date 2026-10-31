@@ -1,5 +1,8 @@
 #include "ElectroInstances.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "ElectroStreet.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
 
 AElectroInstances::AElectroInstances()
 {
@@ -15,10 +18,10 @@ void AElectroInstances::OnConstruction(const FTransform& Transform)
 void AElectroInstances::BeginPlay()  // the components made in the editor are not saved with the level: made again here
 {
 	Super::BeginPlay();
-	Build();
+	Build(true);
 }
 
-void AElectroInstances::Build()
+void AElectroInstances::Build(bool bTraceGround)
 {
 	TArray<UHierarchicalInstancedStaticMeshComponent*> Old;
 	GetComponents(Old);
@@ -38,7 +41,38 @@ void AElectroInstances::Build()
 		C->SetCullDistances(0, CullDistance);
 		C->SetMobility(EComponentMobility::Static);
 		C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);  // trees, lamps, clutter: the third-person camera's arm passes them
+		if (!S.bSolid)
+		{
+			C->SetCastShadow(false);
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		}
 		C->RegisterComponent();
+		if (bTraceGround && S.GroundUp >= 0.f && GetWorld())
+		{
+			// the ground in front of each, on the city's triangles (not the props or the cars): from 2.5 m over its
+			// placed height (under the balconies) to 4 m under
+			FCollisionQueryParams Q(TEXT("ElectroInstancesGround"), true, this);
+			for (TActorIterator<AElectroInstances> It(GetWorld()); It; ++It)
+			{
+				Q.AddIgnoredActor(*It);
+			}
+			for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
+			{
+				Q.AddIgnoredActor(*It);
+			}
+			TArray<FTransform> Xf = S.Transforms;
+			for (FTransform& T : Xf)
+			{
+				const FVector Out = T.GetLocation() + T.GetRotation().GetForwardVector() * 150.f;
+				FHitResult Hit;
+				if (GetWorld()->LineTraceSingleByChannel(Hit, Out + FVector(0, 0, 250.f), Out - FVector(0, 0, 400.f), ECC_Visibility, Q))
+				{
+					T.SetLocation(FVector(T.GetLocation().X, T.GetLocation().Y, Hit.ImpactPoint.Z + S.GroundUp));
+				}
+			}
+			C->AddInstances(Xf, false, true);
+			continue;
+		}
 		C->AddInstances(S.Transforms, false, true);
 	}
 }

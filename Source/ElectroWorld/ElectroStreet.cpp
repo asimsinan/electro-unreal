@@ -14,6 +14,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/SkyLight.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
@@ -313,6 +314,15 @@ void AElectroCrowd::BeginPlay()
 		W.Comp->SetVisibility(false);
 		People.Add(W);
 	}
+	GroundQ = FCollisionQueryParams(TEXT("ElectroCrowd"), true, this);
+	for (TActorIterator<AElectroInstances> It(GetWorld()); It; ++It)
+	{
+		GroundQ.AddIgnoredActor(*It);
+	}
+	for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
+	{
+		GroundQ.AddIgnoredActor(*It);
+	}
 	UE_LOG(LogElectro, Display, TEXT("Crowd: %d walks, %d people"), Walks.Num(), People.Num());
 }
 
@@ -396,7 +406,22 @@ void AElectroCrowd::Place(FWalker& W)
 	Walks[W.Walk].At(W.S, Pos, Dir);
 	Dir *= W.Dir;
 	const FVector Side = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal() * (W.Side + W.Aside);  // UE's y is south: (-y, x) is the right
-	W.Comp->SetWorldLocationAndRotation(Pos + Side, FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + MeshYaw, 0.f));
+	const FVector At = Pos + Side;
+	// the walk's line runs straight between its points, the ground does not (a hump, the kerb's slope): the feet on the
+	// city's triangles, traced from 2 m over to 4 m under about every half second each, eased (no step)
+	W.TraceIn -= StepDt;
+	if (W.TraceIn <= 0.f || W.bSnap)
+	{
+		FHitResult Hit;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 200.f), At - FVector(0, 0, 400.f), ECC_Visibility, GroundQ))
+		{
+			W.Want = Hit.ImpactPoint.Z - At.Z;
+		}
+		W.TraceIn = Rng.FRandRange(.35f, .6f);
+	}
+	W.Lift = W.bSnap ? W.Want : FMath::FInterpTo(W.Lift, W.Want, StepDt, 8.f);
+	W.bSnap = false;
+	W.Comp->SetWorldLocationAndRotation(At + FVector(0, 0, W.Lift), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + MeshYaw, 0.f));
 }
 
 void AElectroCrowd::Tick(float DeltaSeconds)
@@ -423,6 +448,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		return;
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
+	StepDt = Dt;
 	// people do not walk through each other or the player: whoever comes near pushes them aside (to their chosen side,
 	// kept while it lasts, so nobody flips from side to side), eased in and out; the one behind slows to the pace
 	// ahead, and nobody walks into the player standing in the way
@@ -508,6 +534,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				continue;
 			}
 			W.Comp->SetVisibility(true);
+			W.bSnap = true;
 		}
 		Place(W);
 	}
