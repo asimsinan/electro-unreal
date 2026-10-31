@@ -294,6 +294,7 @@ void AElectroFlyPawn::ToggleWalk()
 		}
 		Best.Z = Z + 165.f;
 		SetActorLocation(Best);
+		LastGood = Best;
 		bWalk = true;
 		bAbove = false;
 		FaceYaw = Controller ? Controller->GetControlRotation().Yaw : 0.f;
@@ -368,6 +369,10 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	if (bWalk && bThird && Body->GetSkeletalMeshAsset())  // hidden while a wall brings the camera into the head
+	{
+		Body->SetVisibility(FVector::Dist(Cam->GetComponentLocation(), GetActorLocation()) > 90.f);
+	}
 	if (Body->IsVisible())  // the body turns to where it goes and walks, runs or stands
 	{
 		const FVector V = GetVelocity();
@@ -384,12 +389,24 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			Gait = G;
 		}
 	}
-	float Z;
-	if (bWalk && Ground(GetActorLocation(), Z))  // the eyes 1.65 m over the ground, following steps and slopes
+	if (bWalk)  // the eyes 1.65 m over the ground, following steps and slopes
 	{
+		// the ground near the feet only: from 60 cm over them to 3 m under (not a balcony or an awning over the head,
+		// not the sea's plane under the city); none there (a gap, the edge of the streets) and the step is undone
 		FVector L = GetActorLocation();
-		L.Z = FMath::FInterpTo(L.Z, Z + 165.f, DeltaSeconds, 12.f);
-		SetActorLocation(L);
+		const float Feet = L.Z - 165.f;
+		FHitResult Hit;
+		FCollisionQueryParams Q(TEXT("ElectroWalk"), true, this);
+		if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(L.X, L.Y, Feet + 60.f), FVector(L.X, L.Y, Feet - 300.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 50.f)
+		{
+			L.Z = FMath::FInterpTo(L.Z, Hit.ImpactPoint.Z + 165.f, DeltaSeconds, 12.f);
+			SetActorLocation(L);
+			LastGood = L;
+		}
+		else if (!LastGood.IsZero())
+		{
+			SetActorLocation(LastGood);
+		}
 	}
 }
 

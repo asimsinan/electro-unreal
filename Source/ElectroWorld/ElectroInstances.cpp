@@ -37,6 +37,7 @@ void AElectroInstances::Build()
 		C->SetupAttachment(RootComponent);
 		C->SetCullDistances(0, CullDistance);
 		C->SetMobility(EComponentMobility::Static);
+		C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);  // trees, lamps, clutter: the third-person camera's arm passes them
 		C->RegisterComponent();
 		C->AddInstances(S.Transforms, false, true);
 	}

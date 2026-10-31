@@ -60,6 +60,7 @@ private:
 	FVector Before;  // where V was pressed
 	FRotator BeforeRot;
 	bool bWalk = false;
+	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
 	bool bThird = true;  // walking: from behind
 	float FaceYaw = 0.f;  // the body's heading
 	int32 Gait = -1;  // the animation playing: 0 idle, 1 walk, 2 run

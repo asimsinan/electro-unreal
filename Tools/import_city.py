@@ -399,6 +399,7 @@ sea.set_actor_label("Water")
 sea.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
 sea.static_mesh_component.set_material(0, MW)
 sea.set_actor_scale3d(unreal.Vector(120000, 120000, 1))  # the plane is 1 m: 120 km square
+sea.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)  # nothing stands on the sea (the walk's ground traces found it under the city)
 # the player starts over Taksim (the depot), 60 m up, looking north-east along the Bosphorus
 KY = 6371000 * math.pi / 180
 KX = KY * math.cos(math.radians(index["origin"]["lat"]))
