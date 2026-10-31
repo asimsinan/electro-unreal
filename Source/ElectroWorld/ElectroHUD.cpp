@@ -195,7 +195,7 @@ bool AElectroHUD::DrawLoading()
 	float EW, EH;
 	GetTextSize(TEXT("ELECTRO"), EW, EH, nullptr, 3.2f);
 	DrawText(TEXT("İstanbul"), FLinearColor(1.f, 1.f, 1.f, Alpha), Lx + EW + 18.f, Base + 9.f, nullptr, 2.4f);
-	DrawText(TEXT("Elektrikli kamyonların şehri  ·  OpenStreetMap'ten kurulmuş, gezilebilir İstanbul"), FLinearColor(1.f, 1.f, 1.f, .8f * Alpha), Lx, Base + 58.f, nullptr, 1.2f);
+	DrawText(TEXT("Elektrikli araç filolarının şehri  ·  OpenStreetMap'ten kurulmuş, gezilebilir İstanbul"), FLinearColor(1.f, 1.f, 1.f, .8f * Alpha), Lx, Base + 58.f, nullptr, 1.2f);
 	const float BarW = W - 2.f * Lx, BarY = Base + 104.f;
 	const float Done = LoadedAt >= 0.f ? 1.f : FMath::Clamp(.15f + .85f * (1.f - float(Left) / MostPending), 0.f, .97f);
 	DrawRect(FLinearColor(1.f, 1.f, 1.f, .18f * Alpha), Lx, BarY, BarW, 4.f);
