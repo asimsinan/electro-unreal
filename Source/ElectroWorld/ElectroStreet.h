@@ -129,7 +129,7 @@ private:
 
 // The time of day: the sun's place for Istanbul at the end of October (41° N, UTC+3), the night's share for the
 // materials (MPC "Night": lit windows, lamps), the exposure from day to night, street lamps lit round the camera.
-// Keys (the fly camera): T an hour on, G an hour back, P lets the time run (a day in 24 minutes) or stops it.
+// Keys (the fly camera): T an hour on, G an hour back, N day or night, P lets the time run (a day in 4 minutes).
 UCLASS()
 class ELECTROWORLD_API AElectroDayNight : public AActor
 {
@@ -140,7 +140,8 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	void Step(float Hours) { Hour = FMath::Fmod(Hour + Hours + 24.f, 24.f); Apply(); }
-	void ToggleRun() { DayMinutes = DayMinutes > 0.f ? 0.f : 24.f; }
+	void ToggleRun() { DayMinutes = DayMinutes > 0.f ? 0.f : 4.f; }
+	bool IsRunning() const { return DayMinutes > 0.f; }
 
 	UPROPERTY(EditAnywhere, Category = "Electro") float Hour = 10.5f;
 	UPROPERTY(EditAnywhere, Category = "Electro") float DayMinutes = 0.f;  // real minutes for 24 hours; 0: the time stands

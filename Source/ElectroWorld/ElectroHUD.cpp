@@ -1,5 +1,7 @@
 #include "ElectroHUD.h"
 #include "CanvasItem.h"
+#include "ElectroStreet.h"
+#include "EngineUtils.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
@@ -119,6 +121,13 @@ void AElectroHUD::DrawHUD()
 	{
 		bAsked = false;
 		ToggleMap();
+	}
+	if (TActorIterator<AElectroDayNight> It(GetWorld()); It)  // the clock, upper right
+	{
+		const int32 H = FMath::FloorToInt(It->Hour), Min = FMath::FloorToInt((It->Hour - H) * 60.f);
+		const FString T = FString::Printf(TEXT("%02d:%02d%s"), H, Min, It->IsRunning() ? TEXT("  ▶") : TEXT(""));
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), Canvas->ClipX - 150.f, 16.f, 134.f, 34.f);
+		DrawText(T, FLinearColor::White, Canvas->ClipX - 140.f, 20.f, nullptr, 1.6f);
 	}
 	if (bMap)
 	{
