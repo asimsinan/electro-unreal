@@ -162,6 +162,20 @@ void AElectroFlyPawn::MapRelease()
 	}
 }
 
+void AElectroFlyPawn::BoostOn()
+{
+	bBoost = true;
+	const float Now = GetWorld()->GetRealTimeSeconds();
+	if (Now - LastShift < .35f)
+	{
+		bRunLock = !bRunLock;
+		Say(5, bRunLock ? (bWalk ? TEXT("Koşu kilitli (Shift iki kez: bırak)") : TEXT("Hızlı uçuş kilitli (Shift iki kez: bırak)")) : TEXT("Kilit kalktı"));
+		LastShift = -1.f;
+		return;
+	}
+	LastShift = Now;
+}
+
 void AElectroFlyPawn::ShowSpeed() const
 {
 	Say(1, FString::Printf(TEXT("Hız: %.0f m/sn (Shift: x5; yükseldikçe artar)"), Speed / 100.f));
@@ -349,7 +363,8 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 	if (UFloatingPawnMovement* Move = Cast<UFloatingPawnMovement>(GetMovementComponent()))
 	{
 		const float Height = FMath::Clamp(GetActorLocation().Z / 10000.f, 1.f, 30.f);  // x1 under 100 m, x10 at 1 km
-		const float V = bWalk ? (bBoost ? 500.f : 140.f) : Speed * (bBoost ? 5.f : 1.f) * Height;
+		const bool bFast = bBoost || bRunLock;
+		const float V = bWalk ? (bFast ? 500.f : 140.f) : Speed * (bFast ? 5.f : 1.f) * Height;
 		Move->MaxSpeed = V;
 		Move->Acceleration = V * 4.f;  // up to speed in a quarter second, stops as quickly
 		Move->Deceleration = V * 8.f;

@@ -8,7 +8,7 @@
 // The free-flying camera (WASD, mouse, E/Q up and down): ADefaultPawn without its sphere. The sphere is hidden from
 // its owner but stayed in Lumen's scene: a dark dome in the sea's reflection under the camera.
 // Speed for a city: 40 m/s, the mouse wheel or + and - step it (x1.5 a step, 5-2,000 m/s), Shift holds it at five
-// times; higher up it goes faster by itself (x1 under 100 m, x10 at 1 km, up to x30). V: a bird's-eye view 800 m over
+// times (twice quickly: held until twice again); higher up it goes faster by itself (x1 under 100 m, x10 at 1 km, up to x30). V: a bird's-eye view 800 m over
 // the place, looking down; V again goes back. M: the 2D map (AElectroHUD). F: walking, eyes 1.65 m over the ground,
 // 1.4 m/s (Shift runs, 5 m/s), up and down the streets, not through walls; seen from behind (third person, the
 // player's body walking, running or standing) or through the eyes, C between the two. The mouse turns at a third of the engine's
@@ -39,7 +39,7 @@ private:
 	class AElectroHUD* Hud() const;
 	void ShowSpeed() const;
 	void BirdsEye();
-	void BoostOn() { bBoost = true; }
+	void BoostOn();
 	void BoostOff() { bBoost = false; }
 	void HourOn() { StepTime(1.f); }
 	void HourBack() { StepTime(-1.f); }
@@ -56,6 +56,8 @@ private:
 
 	float Speed = 4000.f;  // cm/s
 	bool bBoost = false;
+	bool bRunLock = false;  // Shift twice: running (or flying fast) until Shift twice again
+	float LastShift = -1.f;
 	bool bAbove = false;  // in the bird's-eye view
 	FVector Before;  // where V was pressed
 	FRotator BeforeRot;

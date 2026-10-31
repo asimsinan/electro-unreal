@@ -78,7 +78,8 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Electro") float AnimSpeed = 130.f;  // cm/s the walk animation covers at rate 1
 
 private:
-	struct FWalker { int32 Walk = 0; float S = 0.f; float Dir = 1.f; float V = 130.f; float Side = 0.f; TObjectPtr<USkeletalMeshComponent> Comp; };
+	// Side: the walk's own offset (right of its line); Aside: the step out of others' way, eased; Dodge: which way
+	struct FWalker { int32 Walk = 0; float S = 0.f; float Dir = 1.f; float V = 130.f; float Side = 0.f; float Aside = 0.f; float Dodge = 1.f; TObjectPtr<USkeletalMeshComponent> Comp; };
 	bool Respawn(FWalker& W, const FVector& Cam);
 	void Place(FWalker& W);
 	void Vary(USkeletalMeshComponent* Comp);

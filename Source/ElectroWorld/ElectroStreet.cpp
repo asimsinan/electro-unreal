@@ -204,8 +204,24 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 		return;
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
+	// a car stops for the player in front of it (within 9 m ahead, 1.7 m either side of its line); the queue behind
+	// stops with it
+	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);
 	for (FCar& C : Cars)
 	{
+		const FTransform& T = Xf[C.Kind][C.Index];
+		const FVector Gap = Me - T.GetLocation();
+		if (Gap.SizeSquared2D() < 1500.f * 1500.f && FMath::Abs(Gap.Z) < 400.f)
+		{
+			const FVector Fwd = T.GetRotation().GetForwardVector();
+			const float Ahead = FVector::DotProduct(Gap, Fwd);
+			const float Across = FMath::Abs(FVector::DotProduct(Gap, FVector(-Fwd.Y, Fwd.X, 0.f)));
+			if (Ahead > -150.f && Ahead < (C.Kind == Kinds.Num() - 1 ? 1100.f : 900.f) && Across < 170.f)
+			{
+				continue;  // waits
+			}
+		}
 		C.S += Lanes[C.Lane].V * Dt;
 		while (C.S > Lanes[C.Lane].Length())
 		{
@@ -226,9 +242,9 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 		for (int32 k = 1; k < L.Value.Num(); ++k)
 		{
 			const FCar& Ahead = Cars[L.Value[k - 1]];
-			FCar& Me = Cars[L.Value[k]];
-			Me.S = FMath::Min(Me.S, Ahead.S - (Ahead.Kind == Kinds.Num() - 1 ? 1500.f : 800.f));
-			Me.S = FMath::Max(Me.S, 0.f);
+			FCar& Behind = Cars[L.Value[k]];
+			Behind.S = FMath::Min(Behind.S, Ahead.S - (Ahead.Kind == Kinds.Num() - 1 ? 1500.f : 800.f));
+			Behind.S = FMath::Max(Behind.S, 0.f);
 		}
 	}
 	for (FCar& C : Cars)
@@ -379,7 +395,7 @@ void AElectroCrowd::Place(FWalker& W)
 	FVector Pos, Dir;
 	Walks[W.Walk].At(W.S, Pos, Dir);
 	Dir *= W.Dir;
-	const FVector Side = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal() * W.Side;  // UE's y is south: (-y, x) is the right
+	const FVector Side = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal() * (W.Side + W.Aside);  // UE's y is south: (-y, x) is the right
 	W.Comp->SetWorldLocationAndRotation(Pos + Side, FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + MeshYaw, 0.f));
 }
 
@@ -407,8 +423,9 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		return;
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
-	// people do not walk through each other: closer than 70 cm, both step aside (along their right), the one behind
-	// slows to the other's pace
+	// people do not walk through each other or the player: whoever comes near pushes them aside (to their chosen side,
+	// kept while it lasts, so nobody flips from side to side), eased in and out; the one behind slows to the pace
+	// ahead, and nobody walks into the player standing in the way
 	TMap<FIntPoint, TArray<int32>> Near;
 	for (int32 i = 0; i < People.Num(); ++i)
 	{
@@ -418,9 +435,8 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			Near.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f))).Add(i);
 		}
 	}
-	// the player too, on foot: people step round them (the pawn's place is the eyes, 1.65 m over the feet)
 	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
-	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);
+	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);  // the feet (the pawn is the eyes)
 	TArray<float> Pace;
 	Pace.SetNumUninitialized(People.Num());
 	for (int32 i = 0; i < People.Num(); ++i)
@@ -434,10 +450,26 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		const FVector L = W.Comp->GetComponentLocation();
 		const FVector Fwd = W.Comp->GetComponentRotation().RotateVector(FRotator(0.f, -MeshYaw, 0.f).RotateVector(FVector::ForwardVector));
 		const FVector Right(-Fwd.Y, Fwd.X, 0.f);
-		const FVector ToMe = Me - L;
-		if (FVector(ToMe.X, ToMe.Y, 0.f).Size() < 110.f && FMath::Abs(ToMe.Z) < 200.f)
+		float Push = 0.f;
+		auto Avoid = [&](const FVector& Gap, float Reach, float Weight)
 		{
-			W.Side = FMath::Clamp(W.Side - FMath::Sign(FVector::DotProduct(ToMe, Right) + .01f) * 40.f, -200.f, 200.f);
+			const float Dist = FVector(Gap.X, Gap.Y, 0.f).Size();
+			const float Ahead = FVector::DotProduct(Gap, Fwd);
+			if (Dist >= Reach || Ahead < -30.f || FMath::Abs(Gap.Z) > 200.f)
+			{
+				return false;
+			}
+			const float Across = FVector::DotProduct(Gap, Right);
+			if (FMath::Abs(Across) > 25.f && Push == 0.f && W.Aside == 0.f)
+			{
+				W.Dodge = Across > 0.f ? -1.f : 1.f;  // away from it, decided once
+			}
+			Push += W.Dodge * (Reach - Dist) * Weight;
+			return Ahead > 0.f && FMath::Abs(Across) < 60.f;
+		};
+		if (Avoid(Me - L, 180.f, 1.4f) && FVector::Dist2D(Me, L) < 120.f)
+		{
+			Pace[i] = FMath::Min(Pace[i], 25.f);  // the player right in front: nearly stop while stepping round
 		}
 		const FIntPoint C(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f));
 		for (int32 dx = -1; dx <= 1; ++dx)
@@ -448,23 +480,18 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				{
 					for (int32 j : *Cell)
 					{
-						if (j == i)
+						if (j != i && Avoid(People[j].Comp->GetComponentLocation() - L, 90.f, 1.f) && People[j].Dir == W.Dir && People[j].Walk == W.Walk)
 						{
-							continue;
-						}
-						const FVector Gap = People[j].Comp->GetComponentLocation() - L;
-						const float Dist = FVector(Gap.X, Gap.Y, 0.f).Size();
-						if (Dist < 70.f)
-						{
-							W.Side = FMath::Clamp(W.Side - FMath::Sign(FVector::DotProduct(Gap, Right) + .01f) * (70.f - Dist) * .5f, -160.f, 160.f);
-							if (FVector::DotProduct(Gap, Fwd) > 0.f && People[j].Dir == W.Dir && People[j].Walk == W.Walk)
-							{
-								Pace[i] = FMath::Min(Pace[i], People[j].V * .9f);
-							}
+							Pace[i] = FMath::Min(Pace[i], People[j].V * .9f);
 						}
 					}
 				}
 			}
+		}
+		W.Aside = FMath::FInterpTo(W.Aside, FMath::Clamp(Push * 1.5f, -170.f, 170.f), Dt, 2.5f);
+		if (FMath::Abs(W.Aside) < 1.f && Push == 0.f)
+		{
+			W.Aside = 0.f;
 		}
 	}
 	for (int32 i = 0; i < People.Num(); ++i)
