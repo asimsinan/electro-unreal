@@ -1,0 +1,41 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "ElectroHUD.generated.h"
+
+// The 2D map, GTA-like, from the OSM drawing of make_map.py (/Game/Map/T_Map, its corners in Content/Data/map.json):
+// a minimap in the lower-left corner (north up, wider the higher the camera), and with M the full-screen map: the
+// mouse wheel zooms, dragging pans, a click flies the camera there (200 m up).
+UCLASS()
+class ELECTROWORLD_API AElectroHUD : public AHUD
+{
+	GENERATED_BODY()
+
+public:
+	virtual void BeginPlay() override;
+	virtual void DrawHUD() override;
+
+	bool IsMapOpen() const { return bMap; }
+	void ToggleMap();
+	void Zoom(float Steps);
+	void Press();
+	void Release();
+
+private:
+	FVector2D ToScreen(const FVector2D& World) const;  // full map
+	FVector2D ToWorld(const FVector2D& Screen) const;
+	void DrawArrow(const FVector2D& At, float Yaw, float Size);
+	void DrawMinimap();
+	void DrawFullMap();
+
+	UPROPERTY() TObjectPtr<UTexture2D> Map;
+	float X0 = 0.f, Y0 = 0.f, Span = 1.f;  // cm: the image's north-west corner and its side
+	bool bMap = false;
+	float MapZoom = 1.f;
+	FVector2D Centre = FVector2D::ZeroVector;  // world cm at the screen's middle
+	bool bDrag = false;
+	bool bMoved = false;
+	FVector2D DragMouse = FVector2D::ZeroVector;
+	FVector2D DragCentre = FVector2D::ZeroVector;
+};

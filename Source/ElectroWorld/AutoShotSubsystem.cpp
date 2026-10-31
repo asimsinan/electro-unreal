@@ -82,7 +82,14 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 		{
 			PC->ConsoleCommand(TEXT("ProfileGPU"));
 		}
-		PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1 filename=%s"), *Path));
+		if (FParse::Param(FCommandLine::Get(), TEXT("AutoShotUI")))  // with the HUD (the minimap, the map)
+		{
+			FScreenshotRequest::RequestScreenshot(Path, true, false);
+		}
+		else
+		{
+			PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1 filename=%s"), *Path));
+		}
 		UE_LOG(LogElectro, Display, TEXT("AutoShot: %s pawn %s camera %s %s"), *Path, PC->GetPawn() ? *PC->GetPawn()->GetClass()->GetName() : TEXT("none"), *PC->PlayerCameraManager->GetCameraLocation().ToString(), *PC->PlayerCameraManager->GetCameraRotation().ToString());
 		bShot = true;
 	}

@@ -13,7 +13,7 @@ import unreal
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Import", "istanbul")
 GAME = "/Game/City"
 MV = "3"  # material version: a new set of names when the master changes (the old ones stay referenced until reassigned)
-FV = "4"  # the façade master's version (its instances stay in MI<MV> and are moved to it)
+FV = "5"  # the façade master's version (its instances stay in MI<MV> and are moved to it)
 MAP = "/Game/Maps/Istanbul"
 at = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -104,9 +104,24 @@ def master():
 FAC = os.path.join(os.path.dirname(ROOT), "facades")
 
 
+def world_params():
+    """The world's material parameters (MPC_World): Night, 0 by day to 1 at night (AElectroDayNight sets it)."""
+    path = "/Game/MPC_World"
+    if eal.does_asset_exist(path):
+        return unreal.load_asset(path)
+    mpc = at.create_asset("MPC_World", "/Game", unreal.MaterialParameterCollection, unreal.MaterialParameterCollectionFactoryNew())
+    p = unreal.CollectionScalarParameter()
+    p.set_editor_property("parameter_name", "Night")
+    p.set_editor_property("default_value", 0.0)
+    mpc.set_editor_property("scalar_parameters", [p])
+    eal.save_loaded_asset(mpc)
+    return mpc
+
+
 def facade_master():
     """The façades (U50.2b): parallax by the height map (windows set back in the wall), the building's tint on the wall
-    only (mask G), glass glossy by the roughness map; UVScale for the photographed towers."""
+    only (mask G), glass glossy by the roughness map; UVScale for the photographed towers. At night about four windows
+    in ten are lit (the glass, roughness under .12, by a hash of its 3 x 3.2 m cell), warm, a few cool."""
     m = at.create_asset("M_Facade" + FV, GAME, unreal.Material, unreal.MaterialFactoryNew())
     fa = lambda k: unreal.load_asset(f"{GAME}/Fac/facade_a_{k}")  # noqa: E731  (defaults of the samplers' own type: Metal
     # refuses a colour texture in a masks sampler, and the whole material falls back to the engine's grid)
@@ -152,6 +167,24 @@ def facade_master():
     mel.connect_material_property(lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
     mel.connect_material_property(nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
     mel.connect_material_property(rgh, "R", unreal.MaterialProperty.MP_ROUGHNESS)
+    wp = mel.create_material_expression(m, unreal.MaterialExpressionWorldPosition, -600, 700)
+    night = mel.create_material_expression(m, unreal.MaterialExpressionCollectionParameter, -600, 850)
+    night.set_editor_property("collection", world_params())
+    night.set_editor_property("parameter_name", "Night")
+    cu = mel.create_material_expression(m, unreal.MaterialExpressionCustom, -300, 750)
+    cu.set_editor_property("code", "float3 c = floor(WP / float3(300, 300, 320)); float h = frac(sin(dot(c, float3(12.9898, 78.233, 37.719))) * 43758.5453);"
+                           " return step(0.6, h) * step(R, 0.12) * Night * lerp(float3(1.0, 0.7, 0.4), float3(0.8, 0.88, 1.0), step(0.93, h)) * 8.0;")
+    cu.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    ins = []
+    for nm in ("WP", "R", "Night"):
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", nm)
+        ins.append(ci)
+    cu.set_editor_property("inputs", ins)
+    mel.connect_material_expressions(wp, "", cu, "WP")
+    mel.connect_material_expressions(rgh, "R", cu, "R")
+    mel.connect_material_expressions(night, "", cu, "Night")
+    mel.connect_material_property(cu, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     m.set_editor_property("used_with_nanite", True)
     m.set_editor_property("used_with_instanced_static_meshes", True)
     mel.recompile_material(m)

@@ -1,0 +1,164 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "ElectroStreet.generated.h"
+
+class UInstancedStaticMeshComponent;
+class USkeletalMeshComponent;
+class UStaticMeshComponent;
+class UPointLightComponent;
+class UMaterialParameterCollection;
+class ADirectionalLight;
+class ASkyLight;
+class APostProcessVolume;
+class AElectroInstances;
+class USoundBase;
+
+// A polyline in the world (cm) with its running length, from Content/Data/street.json (the city builder's lanes and walks).
+struct FElectroPath
+{
+	TArray<FVector> P;
+	TArray<float> Cum;
+	float V = 0.f;  // lanes: the speed, cm/s; walks: how busy (1, 2, 4)
+	float Length() const { return Cum.Num() ? Cum.Last() : 0.f; }
+	void At(float S, FVector& Pos, FVector& Dir) const;
+};
+
+// Reads "lanes" or "walks" of Content/Data/street.json.
+bool ElectroLoadPaths(const FString& Key, TArray<FElectroPath>& Out);
+
+// The moving traffic: cars along the right-hand lanes at the lane's speed, one instanced component per kind, all moved
+// every frame. At a lane's end a car takes a lane starting within 12 m (not the way back), else starts again elsewhere.
+UCLASS()
+class ELECTROWORLD_API AElectroTraffic : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AElectroTraffic();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> Kinds;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<float> Weights;  // how often each kind
+	UPROPERTY(EditAnywhere, Category = "Electro") float Spacing = 6000.f;  // cm of lane per car, on average
+	UPROPERTY(EditAnywhere, Category = "Electro") int32 MaxCars = 3500;
+
+private:
+	struct FCar { int32 Lane = 0; float S = 0.f; int32 Kind = 0; int32 Index = 0; };
+	void Place(FCar& C, FTransform& Out) const;
+	int32 NextLane(int32 Lane);
+
+	TArray<FElectroPath> Lanes;
+	TArray<TArray<int32>> Next;
+	TArray<FCar> Cars;
+	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Comps;
+	TArray<TArray<FTransform>> Xf;
+	FRandomStream Rng{1453};
+};
+
+// People walking the sidewalks and the pedestrian streets round the camera: skinned characters playing their walk,
+// moved along the walks; who walks out of the circle starts again inside it. Hidden when the camera is high.
+UCLASS()
+class ELECTROWORLD_API AElectroCrowd : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AElectroCrowd();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> Bodies;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UAnimationAsset>> WalkAnims;  // one per body
+	UPROPERTY(EditAnywhere, Category = "Electro") int32 Count = 360;
+	UPROPERTY(EditAnywhere, Category = "Electro") float Radius = 12000.f;  // cm round the camera
+	UPROPERTY(EditAnywhere, Category = "Electro") float MeshYaw = -90.f;  // the bodies' forward against +x
+	UPROPERTY(EditAnywhere, Category = "Electro") float AnimSpeed = 130.f;  // cm/s the walk animation covers at rate 1
+
+private:
+	struct FWalker { int32 Walk = 0; float S = 0.f; float Dir = 1.f; float V = 130.f; float Side = 0.f; TObjectPtr<USkeletalMeshComponent> Comp; };
+	bool Respawn(FWalker& W, const FVector& Cam);
+	void Place(FWalker& W);
+	void Vary(USkeletalMeshComponent* Comp);
+
+	TArray<FElectroPath> Walks;
+	TMap<FIntPoint, TArray<FVector2f>> Grid;  // 100 m cells: (walk, distance) samples, busier walks more often
+	TArray<FWalker> People;
+	bool bHidden = false;
+	FRandomStream Rng{1923};
+};
+
+USTRUCT(BlueprintType)
+struct FElectroBoatRoute
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere) TObjectPtr<UStaticMesh> Mesh;
+	UPROPERTY(EditAnywhere) TArray<FVector> Points;  // cm, at the waterline
+	UPROPERTY(EditAnywhere) float Speed = 700.f;  // cm/s; 0: moored, rocking
+	UPROPERTY(EditAnywhere) float Dwell = 90.f;  // s at each end (a shuttle)
+	UPROPERTY(EditAnywhere) int32 Count = 1;  // boats on the route, spread over its cycle
+	UPROPERTY(EditAnywhere) bool bShuttle = true;  // back and forth; else from the first point to the last, again
+	UPROPERTY(EditAnywhere) bool bRock = true;  // on the waves (not the tram on İstiklal, which runs here too)
+	UPROPERTY(EditAnywhere) bool bFollowZ = false;  // heights from the points (the tram's street), else the first point's
+};
+
+// The boats: Şehir Hatları's ferries between the piers, freighters through the Bosphorus, fishing boats; rocking on
+// the waves; a ferry sounds its horn as it leaves. Also the Taksim-Tünel tram (a shuttle on land, not rocking).
+UCLASS()
+class ELECTROWORLD_API AElectroBoats : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AElectroBoats();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<FElectroBoatRoute> Routes;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<USoundBase> Horn;
+
+private:
+	struct FBoat { int32 Route = 0; float Phase = 0.f; bool bWasMoored = true; TObjectPtr<UStaticMeshComponent> Comp; };
+	TArray<FBoat> Boats;
+	TArray<TArray<float>> Cum;
+	float Time = 0.f;
+};
+
+// The time of day: the sun's place for Istanbul at the end of October (41° N, UTC+3), the night's share for the
+// materials (MPC "Night": lit windows, lamps), the exposure from day to night, street lamps lit round the camera.
+// Keys (the fly camera): T an hour on, G an hour back, P lets the time run (a day in 24 minutes) or stops it.
+UCLASS()
+class ELECTROWORLD_API AElectroDayNight : public AActor
+{
+	GENERATED_BODY()
+
+public:
+	AElectroDayNight();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	void Step(float Hours) { Hour = FMath::Fmod(Hour + Hours + 24.f, 24.f); Apply(); }
+	void ToggleRun() { DayMinutes = DayMinutes > 0.f ? 0.f : 24.f; }
+
+	UPROPERTY(EditAnywhere, Category = "Electro") float Hour = 10.5f;
+	UPROPERTY(EditAnywhere, Category = "Electro") float DayMinutes = 0.f;  // real minutes for 24 hours; 0: the time stands
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<ADirectionalLight> Sun;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<ASkyLight> Sky;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<APostProcessVolume> Post;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialParameterCollection> Params;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<AElectroInstances> Props;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UStaticMesh> LampMesh;
+	UPROPERTY(EditAnywhere, Category = "Electro") int32 LampLights = 48;
+
+private:
+	void Apply();
+	void PlaceLamps();
+
+	TArray<FVector> LampHeads;
+	TArray<TObjectPtr<UPointLightComponent>> Lights;
+	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Moon;
+	float Night = 0.f;
+	float LampTimer = 0.f;
+};

@@ -1,0 +1,731 @@
+#include "ElectroStreet.h"
+#include "ElectroInstances.h"
+#include "ElectroWorld.h"
+#include "Animation/AnimationAsset.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Dom/JsonObject.h"
+#include "Engine/DirectionalLight.h"
+#include "Engine/PostProcessVolume.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/SkyLight.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Kismet/KismetMaterialLibrary.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+
+namespace
+{
+bool CameraAt(const UWorld* World, FVector& Out)
+{
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	if (!PC || !PC->PlayerCameraManager)
+	{
+		return false;
+	}
+	Out = PC->PlayerCameraManager->GetCameraLocation();
+	return true;
+}
+}
+
+void FElectroPath::At(float S, FVector& Pos, FVector& Dir) const
+{
+	S = FMath::Clamp(S, 0.f, Length());
+	int32 Lo = 0, Hi = Cum.Num() - 1;  // the segment holding S
+	while (Hi - Lo > 1)
+	{
+		const int32 Mid = (Lo + Hi) / 2;
+		(Cum[Mid] <= S ? Lo : Hi) = Mid;
+	}
+	const float SegLen = FMath::Max(Cum[Hi] - Cum[Lo], 1.f);
+	Pos = FMath::Lerp(P[Lo], P[Hi], (S - Cum[Lo]) / SegLen);
+	Dir = (P[Hi] - P[Lo]).GetSafeNormal();
+}
+
+bool ElectroLoadPaths(const FString& Key, TArray<FElectroPath>& Out)
+{
+	FString Text;
+	const FString File = FPaths::ProjectContentDir() / TEXT("Data/street.json");
+	if (!FFileHelper::LoadFileToString(Text, *File))
+	{
+		UE_LOG(LogElectro, Warning, TEXT("street data missing: %s"), *File);
+		return false;
+	}
+	TSharedPtr<FJsonObject> Root;
+	if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root.IsValid())
+	{
+		return false;
+	}
+	const bool bLanes = Key == TEXT("lanes");
+	for (const TSharedPtr<FJsonValue>& V : Root->GetArrayField(Key))
+	{
+		const TSharedPtr<FJsonObject> O = V->AsObject();
+		const TArray<TSharedPtr<FJsonValue>>& C = O->GetArrayField(TEXT("p"));
+		FElectroPath Path;
+		for (int32 i = 0; i + 2 < C.Num(); i += 3)
+		{
+			Path.P.Add(FVector(C[i]->AsNumber(), C[i + 1]->AsNumber(), C[i + 2]->AsNumber()));
+			Path.Cum.Add(Path.Cum.Num() ? Path.Cum.Last() + FVector::Dist(Path.P.Last(), Path.P[Path.P.Num() - 2]) : 0.f);
+		}
+		Path.V = bLanes ? O->GetNumberField(TEXT("v")) * 100.f : O->GetNumberField(TEXT("d"));
+		if (Path.P.Num() > 1 && Path.Length() > 100.f)
+		{
+			Out.Add(MoveTemp(Path));
+		}
+	}
+	return Out.Num() > 0;
+}
+
+// ---------------------------------------------------------------- traffic
+
+AElectroTraffic::AElectroTraffic()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AElectroTraffic::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!ElectroLoadPaths(TEXT("lanes"), Lanes) || Kinds.Num() == 0)
+	{
+		return;
+	}
+	// which lanes go on from each lane's end: their start within 6 m (a junction; further it may be the next street
+	// behind the houses), not the same road back
+	TMap<FIntPoint, TArray<int32>> Starts;
+	auto Cell = [](const FVector& P) { return FIntPoint(FMath::FloorToInt(P.X / 2000.f), FMath::FloorToInt(P.Y / 2000.f)); };
+	for (int32 i = 0; i < Lanes.Num(); ++i)
+	{
+		Starts.FindOrAdd(Cell(Lanes[i].P[0])).Add(i);
+	}
+	Next.SetNum(Lanes.Num());
+	for (int32 i = 0; i < Lanes.Num(); ++i)
+	{
+		const FVector End = Lanes[i].P.Last();
+		const FVector EndDir = (End - Lanes[i].P[Lanes[i].P.Num() - 2]).GetSafeNormal2D();
+		const FIntPoint C = Cell(End);
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			for (int32 dy = -1; dy <= 1; ++dy)
+			{
+				if (const TArray<int32>* L = Starts.Find(C + FIntPoint(dx, dy)))
+				{
+					for (int32 j : *L)
+					{
+						const FVector StartDir = (Lanes[j].P[1] - Lanes[j].P[0]).GetSafeNormal2D();
+						if (j != i && FVector::Dist(Lanes[j].P[0], End) < 600.f && FVector::DotProduct(EndDir, StartDir) > -.6f)
+						{
+							Next[i].Add(j);
+						}
+					}
+				}
+			}
+		}
+	}
+	// the cars: every lane gets its share by length, at random places along it
+	float WSum = 0.f;
+	for (int32 k = 0; k < Kinds.Num(); ++k)
+	{
+		WSum += Weights.IsValidIndex(k) ? Weights[k] : 1.f;
+	}
+	Xf.SetNum(Kinds.Num());
+	for (int32 i = 0; i < Lanes.Num() && Cars.Num() < MaxCars; ++i)
+	{
+		const int32 N = FMath::FloorToInt(Lanes[i].Length() / Spacing + Rng.FRand());
+		for (int32 n = 0; n < N && Cars.Num() < MaxCars; ++n)
+		{
+			FCar C;
+			C.Lane = i;
+			C.S = Lanes[i].Length() * (n + Rng.FRandRange(.1f, .9f)) / N;
+			float Pick = Rng.FRand() * WSum;
+			for (C.Kind = 0; C.Kind < Kinds.Num() - 1; ++C.Kind)
+			{
+				Pick -= Weights.IsValidIndex(C.Kind) ? Weights[C.Kind] : 1.f;
+				if (Pick <= 0.f)
+				{
+					break;
+				}
+			}
+			C.Index = Xf[C.Kind].Num();
+			FTransform T;
+			Place(C, T);
+			Xf[C.Kind].Add(T);
+			Cars.Add(C);
+		}
+	}
+	for (int32 k = 0; k < Kinds.Num(); ++k)
+	{
+		UInstancedStaticMeshComponent* Comp = NewObject<UInstancedStaticMeshComponent>(this);
+		Comp->SetStaticMesh(Kinds[k]);
+		Comp->SetupAttachment(RootComponent);
+		Comp->SetMobility(EComponentMobility::Movable);
+		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Comp->SetCullDistances(0, 150000);
+		Comp->bAffectDistanceFieldLighting = false;
+		Comp->RegisterComponent();
+		Comp->AddInstances(Xf[k], false, true);
+		Comps.Add(Comp);
+	}
+	UE_LOG(LogElectro, Display, TEXT("Traffic: %d lanes, %d cars"), Lanes.Num(), Cars.Num());
+}
+
+int32 AElectroTraffic::NextLane(int32 Lane)
+{
+	const TArray<int32>& N = Next[Lane];
+	return N.Num() ? N[Rng.RandRange(0, N.Num() - 1)] : Rng.RandRange(0, Lanes.Num() - 1);
+}
+
+void AElectroTraffic::Place(FCar& C, FTransform& Out) const
+{
+	FVector Pos, Dir;
+	Lanes[C.Lane].At(C.S, Pos, Dir);
+	const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Dir.Z, FVector(Dir.X, Dir.Y, 0).Size()));
+	Out = FTransform(FRotator(Pitch, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 0.f), Pos);
+}
+
+void AElectroTraffic::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (Cars.Num() == 0)
+	{
+		return;
+	}
+	const float Dt = FMath::Min(DeltaSeconds, .1f);
+	for (FCar& C : Cars)
+	{
+		C.S += Lanes[C.Lane].V * Dt;
+		while (C.S > Lanes[C.Lane].Length())
+		{
+			C.S -= Lanes[C.Lane].Length();
+			C.Lane = NextLane(C.Lane);
+		}
+	}
+	// the queue on each lane: nobody closer than 8 m (a bus 15 m) behind the car ahead, so cars that came in from
+	// another lane wait instead of passing through each other
+	TMap<int32, TArray<int32>> OnLane;
+	for (int32 i = 0; i < Cars.Num(); ++i)
+	{
+		OnLane.FindOrAdd(Cars[i].Lane).Add(i);
+	}
+	for (TPair<int32, TArray<int32>>& L : OnLane)
+	{
+		L.Value.Sort([this](int32 A, int32 B) { return Cars[A].S > Cars[B].S; });
+		for (int32 k = 1; k < L.Value.Num(); ++k)
+		{
+			const FCar& Ahead = Cars[L.Value[k - 1]];
+			FCar& Me = Cars[L.Value[k]];
+			Me.S = FMath::Min(Me.S, Ahead.S - (Ahead.Kind == Kinds.Num() - 1 ? 1500.f : 800.f));
+			Me.S = FMath::Max(Me.S, 0.f);
+		}
+	}
+	for (FCar& C : Cars)
+	{
+		Place(C, Xf[C.Kind][C.Index]);
+	}
+	for (int32 k = 0; k < Comps.Num(); ++k)
+	{
+		if (Xf[k].Num())
+		{
+			Comps[k]->BatchUpdateInstancesTransforms(0, Xf[k], true, true, false);
+		}
+	}
+}
+
+// ---------------------------------------------------------------- the crowd
+
+AElectroCrowd::AElectroCrowd()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AElectroCrowd::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!ElectroLoadPaths(TEXT("walks"), Walks) || Bodies.Num() == 0)
+	{
+		return;
+	}
+	for (int32 i = 0; i < Walks.Num(); ++i)
+	{
+		const FElectroPath& W = Walks[i];
+		for (float S = 0.f; S < W.Length(); S += 2000.f)
+		{
+			FVector P, D;
+			W.At(S, P, D);
+			for (int32 k = 0; k < FMath::RoundToInt(W.V); ++k)
+			{
+				Grid.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X / 10000.f), FMath::FloorToInt(P.Y / 10000.f))).Add(FVector2f(i, S));
+			}
+		}
+	}
+	for (int32 n = 0; n < Count; ++n)
+	{
+		FWalker W;
+		W.Comp = NewObject<USkeletalMeshComponent>(this);
+		const int32 B = n % Bodies.Num();
+		W.Comp->SetSkeletalMesh(Bodies[B]);
+		W.Comp->SetupAttachment(RootComponent);
+		W.Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		W.Comp->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		W.Comp->bAffectDistanceFieldLighting = false;
+		W.Comp->SetCastShadow(true);
+		W.Comp->RegisterComponent();
+		W.Comp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		if (WalkAnims.IsValidIndex(B) && WalkAnims[B])
+		{
+			W.Comp->PlayAnimation(WalkAnims[B], true);
+		}
+		Vary(W.Comp);
+		W.V = Rng.FRandRange(105.f, 150.f);
+		W.Comp->SetPlayRate(W.V / AnimSpeed);
+		W.Comp->SetPosition(Rng.FRand());
+		W.Side = Rng.FRandRange(10.f, 90.f);  // right of the walk's line, in the walking direction
+		W.Comp->SetVisibility(false);
+		People.Add(W);
+	}
+	UE_LOG(LogElectro, Display, TEXT("Crowd: %d walks, %d people"), Walks.Num(), People.Num());
+}
+
+void AElectroCrowd::Vary(USkeletalMeshComponent* Comp)
+{
+	// each person their own: skin from fair to dark, hair from black to fair, and most clothes recoloured from what
+	// people in Istanbul wear (dark coats and jeans, greys, beige, navy, some colour); 0.93-1.07 of the model's height
+	static const FLinearColor Skins[] = {{.85f, .64f, .52f}, {.78f, .55f, .42f}, {.66f, .44f, .32f}, {.52f, .33f, .22f}, {.36f, .22f, .14f}, {.9f, .7f, .6f}};
+	static const FLinearColor Hairs[] = {{.02f, .015f, .01f}, {.06f, .035f, .02f}, {.12f, .07f, .035f}, {.25f, .15f, .07f}, {.45f, .32f, .16f}, {.35f, .35f, .35f}};
+	static const FLinearColor Clothes[] = {{.02f, .02f, .025f}, {.05f, .05f, .06f}, {.12f, .12f, .13f}, {.3f, .3f, .3f}, {.55f, .55f, .53f}, {.03f, .05f, .12f},
+		{.06f, .1f, .25f}, {.35f, .27f, .17f}, {.5f, .42f, .3f}, {.18f, .09f, .05f}, {.28f, .03f, .03f}, {.05f, .15f, .08f}, {.6f, .45f, .1f},
+		{.7f, .7f, .68f}, {.15f, .2f, .3f}, {.4f, .1f, .2f}};
+	const FLinearColor Skin = Skins[Rng.RandRange(0, UE_ARRAY_COUNT(Skins) - 1)];
+	const FLinearColor Hair = Hairs[Rng.RandRange(0, UE_ARRAY_COUNT(Hairs) - 1)];
+	const TArray<FName> Slots = Comp->GetMaterialSlotNames();
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		const FString N = Slots[i].ToString();
+		FLinearColor C;
+		if (N.Contains(TEXT("Eye")) && !N.Contains(TEXT("brow")))
+		{
+			continue;
+		}
+		else if (N.Contains(TEXT("Skin")))
+		{
+			C = N.Contains(TEXT("Dark")) ? Skin * .8f : Skin;
+		}
+		else if (N.Contains(TEXT("Hair")) || N.Contains(TEXT("brow")) || N.Contains(TEXT("Moustache")) || N.Contains(TEXT("Beard")))
+		{
+			C = Hair;
+		}
+		else if (Rng.FRand() < .8f)
+		{
+			C = Clothes[Rng.RandRange(0, UE_ARRAY_COUNT(Clothes) - 1)];
+		}
+		else
+		{
+			continue;
+		}
+		UMaterialInstanceDynamic* MID = Comp->CreateDynamicMaterialInstance(i);
+		if (!MID)
+		{
+			continue;
+		}
+		TArray<FMaterialParameterInfo> Infos;
+		TArray<FGuid> Ids;
+		MID->GetAllVectorParameterInfo(Infos, Ids);
+		for (const FMaterialParameterInfo& Info : Infos)  // the glTF importer's base colour (factor)
+		{
+			const FString P = Info.Name.ToString();
+			if (P.Contains(TEXT("BaseColor")) || P.Contains(TEXT("Base Color")) || P == TEXT("Color"))
+			{
+				MID->SetVectorParameterValue(Info.Name, C);
+			}
+		}
+	}
+	Comp->SetRelativeScale3D(FVector(Rng.FRandRange(.93f, 1.07f)));
+}
+
+bool AElectroCrowd::Respawn(FWalker& W, const FVector& Cam)
+{
+	for (int32 Try = 0; Try < 12; ++Try)  // a random cell within the circle, a random sample in it
+	{
+		const FVector2D Off = FVector2D(Rng.FRandRange(-1.f, 1.f), Rng.FRandRange(-1.f, 1.f)) * Radius;
+		const FIntPoint C(FMath::FloorToInt((Cam.X + Off.X) / 10000.f), FMath::FloorToInt((Cam.Y + Off.Y) / 10000.f));
+		if (const TArray<FVector2f>* L = Grid.Find(C))
+		{
+			const FVector2f& Pick = (*L)[Rng.RandRange(0, L->Num() - 1)];
+			W.Walk = int32(Pick.X);
+			W.S = Pick.Y + Rng.FRandRange(0.f, 2000.f);
+			W.Dir = Rng.FRand() < .5f ? 1.f : -1.f;
+			return true;
+		}
+	}
+	return false;
+}
+
+void AElectroCrowd::Place(FWalker& W)
+{
+	FVector Pos, Dir;
+	Walks[W.Walk].At(W.S, Pos, Dir);
+	Dir *= W.Dir;
+	const FVector Side = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal() * W.Side;  // UE's y is south: (-y, x) is the right
+	W.Comp->SetWorldLocationAndRotation(Pos + Side, FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + MeshYaw, 0.f));
+}
+
+void AElectroCrowd::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	FVector Cam;
+	if (People.Num() == 0 || !CameraAt(GetWorld(), Cam))
+	{
+		return;
+	}
+	// over 400 m up nobody is seen: all hidden, nothing moved
+	FVector Ground, D;
+	const bool bHigh = Cam.Z > 40000.f;
+	if (bHigh != bHidden)
+	{
+		for (FWalker& W : People)
+		{
+			W.Comp->SetVisibility(!bHigh && W.Comp->IsVisible());
+		}
+		bHidden = bHigh;
+	}
+	if (bHigh)
+	{
+		return;
+	}
+	const float Dt = FMath::Min(DeltaSeconds, .1f);
+	// people do not walk through each other: closer than 70 cm, both step aside (along their right), the one behind
+	// slows to the other's pace
+	TMap<FIntPoint, TArray<int32>> Near;
+	for (int32 i = 0; i < People.Num(); ++i)
+	{
+		if (People[i].Comp->IsVisible())
+		{
+			const FVector L = People[i].Comp->GetComponentLocation();
+			Near.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f))).Add(i);
+		}
+	}
+	TArray<float> Pace;
+	Pace.SetNumUninitialized(People.Num());
+	for (int32 i = 0; i < People.Num(); ++i)
+	{
+		FWalker& W = People[i];
+		Pace[i] = W.V;
+		if (!W.Comp->IsVisible())
+		{
+			continue;
+		}
+		const FVector L = W.Comp->GetComponentLocation();
+		const FVector Fwd = W.Comp->GetComponentRotation().RotateVector(FRotator(0.f, -MeshYaw, 0.f).RotateVector(FVector::ForwardVector));
+		const FVector Right(-Fwd.Y, Fwd.X, 0.f);
+		const FIntPoint C(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f));
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			for (int32 dy = -1; dy <= 1; ++dy)
+			{
+				if (const TArray<int32>* Cell = Near.Find(C + FIntPoint(dx, dy)))
+				{
+					for (int32 j : *Cell)
+					{
+						if (j == i)
+						{
+							continue;
+						}
+						const FVector Gap = People[j].Comp->GetComponentLocation() - L;
+						const float Dist = FVector(Gap.X, Gap.Y, 0.f).Size();
+						if (Dist < 70.f)
+						{
+							W.Side = FMath::Clamp(W.Side - FMath::Sign(FVector::DotProduct(Gap, Right) + .01f) * (70.f - Dist) * .5f, -160.f, 160.f);
+							if (FVector::DotProduct(Gap, Fwd) > 0.f && People[j].Dir == W.Dir && People[j].Walk == W.Walk)
+							{
+								Pace[i] = FMath::Min(Pace[i], People[j].V * .9f);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	for (int32 i = 0; i < People.Num(); ++i)
+	{
+		FWalker& W = People[i];
+		W.S += W.Dir * Pace[i] * Dt;
+		const FElectroPath& Path = Walks[W.Walk];
+		Path.At(W.S, Ground, D);
+		if (!W.Comp->IsVisible() || W.S < 0.f || W.S > Path.Length() || FVector::Dist2D(Ground, Cam) > Radius * 1.25f)
+		{
+			if (!Respawn(W, Cam))
+			{
+				W.Comp->SetVisibility(false);
+				continue;
+			}
+			W.Comp->SetVisibility(true);
+		}
+		Place(W);
+	}
+}
+
+// ---------------------------------------------------------------- boats
+
+AElectroBoats::AElectroBoats()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AElectroBoats::BeginPlay()
+{
+	Super::BeginPlay();
+	Cum.SetNum(Routes.Num());
+	for (int32 r = 0; r < Routes.Num(); ++r)
+	{
+		const FElectroBoatRoute& R = Routes[r];
+		Cum[r].Add(0.f);
+		for (int32 i = 1; i < R.Points.Num(); ++i)
+		{
+			Cum[r].Add(Cum[r].Last() + FVector::Dist2D(R.Points[i], R.Points[i - 1]));
+		}
+		for (int32 n = 0; n < R.Count; ++n)
+		{
+			FBoat B;
+			B.Route = r;
+			B.Phase = float(n) / FMath::Max(R.Count, 1);
+			B.Comp = NewObject<UStaticMeshComponent>(this);
+			B.Comp->SetStaticMesh(R.Mesh);
+			B.Comp->SetupAttachment(RootComponent);
+			B.Comp->SetMobility(EComponentMobility::Movable);
+			B.Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			B.Comp->bAffectDistanceFieldLighting = false;
+			B.Comp->RegisterComponent();
+			Boats.Add(B);
+		}
+	}
+}
+
+void AElectroBoats::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	Time += DeltaSeconds;
+	for (FBoat& B : Boats)
+	{
+		const FElectroBoatRoute& R = Routes[B.Route];
+		const TArray<float>& C = Cum[B.Route];
+		if (R.Points.Num() == 0)
+		{
+			continue;
+		}
+		const float L = C.Last();
+		float S = 0.f, Sign = 1.f;
+		bool bMoored = R.Speed <= 0.f || L <= 0.f;
+		if (!bMoored)
+		{
+			const float Run = L / R.Speed;
+			const float Cycle = R.bShuttle ? 2.f * (Run + R.Dwell) : Run;
+			float T = FMath::Fmod(Time + B.Phase * Cycle, Cycle);
+			if (!R.bShuttle)
+			{
+				S = T * R.Speed;
+			}
+			else if (T < R.Dwell)
+			{
+				S = 0.f;
+				bMoored = true;
+			}
+			else if (T < R.Dwell + Run)
+			{
+				S = (T - R.Dwell) * R.Speed;
+			}
+			else if (T < 2.f * R.Dwell + Run)
+			{
+				S = L;
+				Sign = -1.f;
+				bMoored = true;
+			}
+			else
+			{
+				S = L - (T - 2.f * R.Dwell - Run) * R.Speed;
+				Sign = -1.f;
+			}
+		}
+		int32 i = 1;
+		while (i < C.Num() - 1 && C[i] < S)
+		{
+			++i;
+		}
+		FVector Pos = R.Points[0], Dir = FVector::ForwardVector;
+		if (C.Num() > 1)
+		{
+			const float A = FMath::Clamp((S - C[i - 1]) / FMath::Max(C[i] - C[i - 1], 1.f), 0.f, 1.f);
+			Pos = FMath::Lerp(R.Points[i - 1], R.Points[i], A);
+			Dir = (R.Points[i] - R.Points[i - 1]).GetSafeNormal2D() * Sign;
+		}
+		const float W = Time + B.Phase * 37.f + B.Route * 11.f;  // the waves: heave, roll and pitch
+		const float Rock = R.bRock ? 1.f : 0.f;
+		if (!R.bFollowZ)
+		{
+			Pos.Z = R.Points[0].Z;
+		}
+		Pos.Z += FMath::Sin(W * .7f) * 18.f * Rock;
+		B.Comp->SetWorldLocationAndRotation(Pos, FRotator(FMath::Sin(W * .45f) * .8f * Rock, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), FMath::Sin(W * .55f) * 1.6f * Rock));
+		if (Horn && B.bWasMoored && !bMoored && R.bShuttle)  // leaving the pier
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, Horn, Pos + FVector(0, 0, 1500));
+		}
+		B.bWasMoored = bMoored;
+	}
+}
+
+// ---------------------------------------------------------------- the time of day
+
+AElectroDayNight::AElectroDayNight()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+}
+
+void AElectroDayNight::BeginPlay()
+{
+	Super::BeginPlay();
+	FParse::Value(FCommandLine::Get(), TEXT("-Hour="), Hour);  // -Hour=21.5 for a shot at night
+	if (Props && LampMesh)
+	{
+		for (const FElectroInstanceSet& S : Props->Sets)
+		{
+			if (S.Mesh == LampMesh)
+			{
+				for (const FTransform& T : S.Transforms)
+				{
+					LampHeads.Add(T.TransformPosition(FVector(162.f, 0.f, 700.f)));  // under the lamp's head (lamp_mesh)
+				}
+			}
+		}
+	}
+	// the moon: a faint blue light high in the south-west that also lights the sky (the atmosphere's second light)
+	Moon = NewObject<UDirectionalLightComponent>(this);
+	Moon->SetupAttachment(RootComponent);
+	Moon->SetMobility(EComponentMobility::Movable);
+	Moon->SetLightColor(FLinearColor(.62f, .72f, 1.f));
+	Moon->SetAtmosphereSunLight(true);
+	Moon->SetAtmosphereSunLightIndex(1);
+	Moon->SetCastShadows(false);
+	Moon->SetWorldRotation(FRotator(-48.f, 40.f, 0.f));
+	Moon->RegisterComponent();
+	for (int32 i = 0; i < LampLights; ++i)
+	{
+		UPointLightComponent* L = NewObject<UPointLightComponent>(this);
+		L->SetupAttachment(RootComponent);
+		L->SetMobility(EComponentMobility::Movable);
+		L->SetIntensityUnits(ELightUnits::Lumens);
+		L->SetIntensity(3500.f);  // a 30 W LED street lamp
+		L->SetLightColor(FLinearColor(1.f, .78f, .52f));
+		L->SetAttenuationRadius(2600.f);
+		L->SetCastShadows(false);
+		L->SetVisibility(false);
+		L->RegisterComponent();
+		Lights.Add(L);
+	}
+	Apply();
+}
+
+void AElectroDayNight::Apply()
+{
+	// the sun at Istanbul (41.03° N) on 31 October: declination -14.3°, solar noon 12:48 (UTC+3)
+	const float Lat = FMath::DegreesToRadians(41.03f), Dec = FMath::DegreesToRadians(-14.3f);
+	const float H = FMath::DegreesToRadians(15.f * (Hour - 12.8f));
+	const float SinE = FMath::Sin(Lat) * FMath::Sin(Dec) + FMath::Cos(Lat) * FMath::Cos(Dec) * FMath::Cos(H);
+	const float E = FMath::RadiansToDegrees(FMath::Asin(SinE));
+	const float Az = FMath::Atan2(FMath::Sin(H), FMath::Cos(H) * FMath::Sin(Lat) - FMath::Tan(Dec) * FMath::Cos(Lat)) + PI;  // from north, clockwise
+	Night = 1.f - FMath::SmoothStep(-7.f, 4.f, E);  // 0 with the sun 4° up, 1 at 7° below the horizon
+	if (Sun)
+	{
+		// the light travels away from the sun: east is +x, north is -y
+		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(FMath::Cos(Az), -FMath::Sin(Az)));
+		Sun->SetActorRotation(FRotator(-FMath::Max(E, -4.f), Yaw, 0.f));
+		Sun->GetLightComponent()->SetIntensity(75000.f * FMath::Clamp((E + 2.f) / 8.f, 0.f, 1.f));
+		float Disk = 1.f;  // -SunDisk=<scale>: the sun's disc in the sky (and in the sky light's capture of it)
+		if (FParse::Value(FCommandLine::Get(), TEXT("-SunDisk="), Disk))
+		{
+			if (UDirectionalLightComponent* DL = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
+			{
+				DL->SetAtmosphereSunDiskColorScale(FLinearColor(Disk, Disk, Disk));
+			}
+		}
+	}
+	if (Moon)
+	{
+		Moon->SetIntensity(.4f * Night);  // lux: a bright moonlit night
+		Moon->SetVisibility(Night > .01f);
+	}
+	if (Post)  // EV100 from 14.5-15.5 by day to 1-3 at night (the eye adapts within)
+	{
+		Post->Settings.AutoExposureMinBrightness = FMath::Lerp(14.5f, 1.f, Night);
+		Post->Settings.AutoExposureMaxBrightness = FMath::Lerp(15.5f, 3.f, Night);
+	}
+	if (Params)
+	{
+		UKismetMaterialLibrary::SetScalarParameterValue(this, Params, TEXT("Night"), Night);
+	}
+	for (UPointLightComponent* L : Lights)
+	{
+		L->SetVisibility(Night > .3f && L->GetComponentLocation() != FVector::ZeroVector);
+	}
+	LampTimer = 0.f;
+}
+
+void AElectroDayNight::PlaceLamps()
+{
+	FVector Cam;
+	if (!CameraAt(GetWorld(), Cam) || LampHeads.Num() == 0)
+	{
+		return;
+	}
+	TArray<TPair<float, int32>> Near;
+	Near.Reserve(1024);
+	for (int32 i = 0; i < LampHeads.Num(); ++i)
+	{
+		const float D = FVector::DistSquared(LampHeads[i], Cam);
+		if (D < 60000.f * 60000.f)
+		{
+			Near.Add({D, i});
+		}
+	}
+	Near.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+	for (int32 i = 0; i < Lights.Num(); ++i)
+	{
+		const bool bOn = i < Near.Num() && Night > .3f;
+		if (bOn)
+		{
+			Lights[i]->SetWorldLocation(LampHeads[Near[i].Value]);
+		}
+		Lights[i]->SetVisibility(bOn);
+	}
+}
+
+void AElectroDayNight::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (DayMinutes > 0.f)
+	{
+		Hour = FMath::Fmod(Hour + DeltaSeconds * 24.f / (DayMinutes * 60.f), 24.f);
+		Apply();
+	}
+	LampTimer -= DeltaSeconds;
+	if (LampTimer <= 0.f && Night > .3f)
+	{
+		PlaceLamps();
+		LampTimer = .5f;
+	}
+}

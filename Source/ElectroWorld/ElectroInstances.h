@@ -32,5 +32,5 @@ private:
 public:
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<FElectroInstanceSet> Sets;
-	UPROPERTY(EditAnywhere, Category = "Electro") float CullDistance = 60000.f;  // cm: props further away are not drawn
+	UPROPERTY(EditAnywhere, Category = "Electro") float CullDistance = 150000.f;  // cm: props further away are not drawn (1.5 km: the bird's-eye view)
 };
