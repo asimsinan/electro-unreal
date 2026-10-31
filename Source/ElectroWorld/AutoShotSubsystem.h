@@ -22,4 +22,6 @@ private:
 	float Elapsed = 0.f;
 	bool bShot = false;
 	bool bPlaced = false;
+	int32 Frames = 0;
+	float LastPerf = 0.f;
 };

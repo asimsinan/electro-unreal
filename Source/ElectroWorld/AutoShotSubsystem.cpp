@@ -15,6 +15,8 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
+#include "UnrealEngine.h"
+#include "RHI.h"
 
 bool UAutoShotSubsystem::ShouldCreateSubsystem(UObject* Outer) const
 {
@@ -31,6 +33,15 @@ bool UAutoShotSubsystem::IsTickable() const
 void UAutoShotSubsystem::Tick(float DeltaTime)
 {
 	Elapsed += DeltaTime;
+	// the frame's cost every 2 s (frames, game / render / GPU ms): what a speed change is measured by
+	Frames++;
+	if (Elapsed - LastPerf >= 2.f)
+	{
+		UE_LOG(LogElectro, Display, TEXT("Perf: t %.0f s, %.1f fps, game %.1f ms, render %.1f ms, GPU %.1f ms"), Elapsed, Frames / (Elapsed - LastPerf),
+			FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
+		Frames = 0;
+		LastPerf = Elapsed;
+	}
 	UWorld* World = GetWorld();
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	FString Cam;
@@ -41,7 +52,17 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 		Cam.ParseIntoArray(V, TEXT(","));
 		if (V.Num() == 5)
 		{
-			const FVector L(FCString::Atod(*V[0]), FCString::Atod(*V[1]), FCString::Atod(*V[2]));
+			FVector L(FCString::Atod(*V[0]), FCString::Atod(*V[1]), FCString::Atod(*V[2]));
+			FString Move;  // -AutoShotMove="vx,vy,vz": the camera flies from there at that speed (cm/s), for timing in motion
+			if (FParse::Value(FCommandLine::Get(), TEXT("-AutoShotMove="), Move, false))
+			{
+				TArray<FString> M;
+				Move.ParseIntoArray(M, TEXT(","));
+				if (M.Num() == 3)
+				{
+					L += FVector(FCString::Atod(*M[0]), FCString::Atod(*M[1]), FCString::Atod(*M[2])) * Elapsed;
+				}
+			}
 			const FRotator R(FCString::Atod(*V[3]), FCString::Atod(*V[4]), 0.0);
 			PC->SetIgnoreLookInput(true);
 			PC->SetIgnoreMoveInput(true);
@@ -57,6 +78,10 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 	if (!bShot && Elapsed > Delay && PC)
 	{
 		// the high-resolution shot renders the frame again into the file (the window's own frame is not readable here)
+		if (FParse::Param(FCommandLine::Get(), TEXT("AutoShotProfile")))  // the GPU's passes into the log
+		{
+			PC->ConsoleCommand(TEXT("ProfileGPU"));
+		}
 		PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1 filename=%s"), *Path));
 		UE_LOG(LogElectro, Display, TEXT("AutoShot: %s pawn %s camera %s %s"), *Path, PC->GetPawn() ? *PC->GetPawn()->GetClass()->GetName() : TEXT("none"), *PC->PlayerCameraManager->GetCameraLocation().ToString(), *PC->PlayerCameraManager->GetCameraRotation().ToString());
 		bShot = true;

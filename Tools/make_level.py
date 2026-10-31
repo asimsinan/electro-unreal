@@ -1,6 +1,6 @@
 # U50.1: the Istanbul level's sky and light (run inside the editor: UnrealEditor ElectroWorld.uproject -run=pythonscript
-# -script=Tools/make_level.py). Physical sky (SkyAtmosphere) lit by the sun, a real-time sky light, height fog, volumetric
-# clouds and an unbound post-process volume; Lumen lights everything (Config/DefaultEngine.ini). A flat ground until the
+# -script=Tools/make_level.py). Physical sky (SkyAtmosphere) lit by the sun, a real-time sky light, height fog
+# and an unbound post-process volume; Lumen lights everything (Config/DefaultEngine.ini). A flat ground until the
 # city (U50.2) replaces it.
 import unreal
 
@@ -36,7 +36,7 @@ fog = spawn(unreal.ExponentialHeightFog, label="Fog")
 fc = fog.get_component_by_class(unreal.ExponentialHeightFogComponent)
 fc.set_editor_property("fog_density", 0.004)
 fc.set_editor_property("enable_volumetric_fog", True)
-spawn(unreal.VolumetricCloud, label="Clouds")
+# no volumetric clouds (U50.2b): 10 ms of the GPU's frame on the M4 Pro (60 fps without them, 40 with); a clear sky
 ppv = spawn(unreal.PostProcessVolume, label="PostProcess")
 ppv.set_editor_property("unbound", True)
 pps = ppv.get_editor_property("settings")  # daylight exposure, EV100 13.5-15 (sunny 16 rule): the eye adapts within it
