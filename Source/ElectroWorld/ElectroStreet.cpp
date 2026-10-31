@@ -418,6 +418,9 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			Near.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f))).Add(i);
 		}
 	}
+	// the player too, on foot: people step round them (the pawn's place is the eyes, 1.65 m over the feet)
+	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
+	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);
 	TArray<float> Pace;
 	Pace.SetNumUninitialized(People.Num());
 	for (int32 i = 0; i < People.Num(); ++i)
@@ -431,6 +434,11 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		const FVector L = W.Comp->GetComponentLocation();
 		const FVector Fwd = W.Comp->GetComponentRotation().RotateVector(FRotator(0.f, -MeshYaw, 0.f).RotateVector(FVector::ForwardVector));
 		const FVector Right(-Fwd.Y, Fwd.X, 0.f);
+		const FVector ToMe = Me - L;
+		if (FVector(ToMe.X, ToMe.Y, 0.f).Size() < 110.f && FMath::Abs(ToMe.Z) < 200.f)
+		{
+			W.Side = FMath::Clamp(W.Side - FMath::Sign(FVector::DotProduct(ToMe, Right) + .01f) * 40.f, -200.f, 200.f);
+		}
 		const FIntPoint C(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f));
 		for (int32 dx = -1; dx <= 1; ++dx)
 		{

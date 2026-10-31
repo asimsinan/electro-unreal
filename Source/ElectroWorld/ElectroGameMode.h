@@ -71,7 +71,9 @@ private:
 	float Look = .35f;  // the mouse's turn rate against the engine's
 };
 
-// The world's game mode: for now the free-flying camera.
+// The world's game mode: the fly / walk camera, the map HUD. The player always starts at the level's PlayerStart
+// (İstiklal at Taksim): the engine's rating turned it down when the pawn's sphere touched a tree or a lamp there and
+// put the player at the map's origin, under the sea in the Golden Horn.
 UCLASS()
 class ELECTROWORLD_API AElectroGameMode : public AGameModeBase
 {
@@ -79,4 +81,5 @@ class ELECTROWORLD_API AElectroGameMode : public AGameModeBase
 
 public:
 	AElectroGameMode();
+	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
 };

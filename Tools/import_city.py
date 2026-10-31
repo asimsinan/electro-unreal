@@ -400,13 +400,18 @@ sea.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes
 sea.static_mesh_component.set_material(0, MW)
 sea.set_actor_scale3d(unreal.Vector(120000, 120000, 1))  # the plane is 1 m: 120 km square
 sea.static_mesh_component.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)  # nothing stands on the sea (the walk's ground traces found it under the city)
-# the player starts over Taksim (the depot), 60 m up, looking north-east along the Bosphorus
-KY = 6371000 * math.pi / 180
-KX = KY * math.cos(math.radians(index["origin"]["lat"]))
-tx, ty = (28.98508 - index["origin"]["lon"]) * KX, (41.03697 - index["origin"]["lat"]) * KY
+# the player starts on foot where the detailed city is busiest: İstiklal Avenue at Taksim, 15 m down from the tram's
+# terminus (Import/street/tram.json), looking down the avenue towards Tünel (the walk lands on the nearest sidewalk)
+TRAM = os.path.join(os.path.dirname(ROOT), "street", "tram.json")
+tram = json.load(open(TRAM)) if os.path.exists(TRAM) else [[295913, 143454, 7936], [292000, 147400, 7900]]
+end = tram[-1]
+back = next((p for p in reversed(tram) if math.dist(p[:2], end[:2]) > 4000), tram[0])
+d = (back[0] - end[0], back[1] - end[1])
+dl = math.hypot(*d)
+tx, ty = end[0] + d[0] / dl * 1500, end[1] + d[1] / dl * 1500  # cm
 for a in eas.get_all_level_actors():
     if isinstance(a, unreal.PlayerStart):
-        a.set_actor_location(unreal.Vector(tx * 100, -ty * 100, 15000), False, False)
-        a.set_actor_rotation(unreal.Rotator(0, 0, -30), False)
+        a.set_actor_location(unreal.Vector(tx, ty, end[2] + 1000), False, False)
+        a.set_actor_rotation(unreal.Rotator(0, 0, math.degrees(math.atan2(d[1], d[0]))), False)
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
-say("level saved; Taksim at %.0f, %.0f cm" % (tx * 100, -ty * 100))
+say("level saved; the start on İstiklal at %.0f, %.0f cm" % (tx, ty))

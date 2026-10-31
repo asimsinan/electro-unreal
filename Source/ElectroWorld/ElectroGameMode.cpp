@@ -10,6 +10,7 @@
 #include "ElectroHUD.h"
 #include "ElectroStreet.h"
 #include "EngineUtils.h"
+#include "GameFramework/PlayerStart.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Engine/Engine.h"
@@ -242,12 +243,12 @@ bool AElectroFlyPawn::Ground(const FVector& At, float& Z) const
 	// against their own triangles)
 	FHitResult Hit;
 	FCollisionQueryParams Q(TEXT("ElectroGround"), true, this);
-	if (GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 300.f), At - FVector(0, 0, 100000.f), ECC_Visibility, Q))
+	if (GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 300.f), At - FVector(0, 0, 100000.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f)
 	{
 		Z = Hit.ImpactPoint.Z;
 		return true;
 	}
-	return false;
+	return false;  // nothing, or the sea's plane (no street is under 1.5 m)
 }
 
 void AElectroFlyPawn::ToggleWalk()
@@ -353,10 +354,22 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		Move->Acceleration = V * 4.f;  // up to speed in a quarter second, stops as quickly
 		Move->Deceleration = V * 8.f;
 	}
-	static bool bStartWalk = FParse::Param(FCommandLine::Get(), TEXT("StartWalk"));  // -StartWalk: on foot from the start
-	if (bStartWalk && GetWorld()->GetTimeSeconds() > 3.f)
+	// on foot from the start (İstiklal at Taksim, the level's PlayerStart); the unattended shots fly unless -StartWalk
+	static bool bStartWalk = FParse::Param(FCommandLine::Get(), TEXT("StartWalk")) || !FString(FCommandLine::Get()).Contains(TEXT("-AutoShotCam="));
+	if (bStartWalk && GetWorld()->GetTimeSeconds() > 1.f)
 	{
 		bStartWalk = false;
+		if (GetActorLocation().Z < 150.f)  // never in the sea: back to the start
+		{
+			if (TActorIterator<APlayerStart> It(GetWorld()); It)
+			{
+				SetActorLocation(It->GetActorLocation());
+				if (Controller)
+				{
+					Controller->SetControlRotation(It->GetActorRotation());
+				}
+			}
+		}
 		ToggleWalk();
 		UE_LOG(LogTemp, Display, TEXT("StartWalk: %s at %s"), bWalk ? TEXT("walking") : TEXT("no ground"), *GetActorLocation().ToString());
 		FHitResult Hit;  // what the ground trace finds, for checking
@@ -397,7 +410,7 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		const float Feet = L.Z - 165.f;
 		FHitResult Hit;
 		FCollisionQueryParams Q(TEXT("ElectroWalk"), true, this);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(L.X, L.Y, Feet + 60.f), FVector(L.X, L.Y, Feet - 300.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 50.f)
+		if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(L.X, L.Y, Feet + 60.f), FVector(L.X, L.Y, Feet - 300.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f)
 		{
 			L.Z = FMath::FInterpTo(L.Z, Hit.ImpactPoint.Z + 165.f, DeltaSeconds, 12.f);
 			SetActorLocation(L);
@@ -408,6 +421,15 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			SetActorLocation(LastGood);
 		}
 	}
+}
+
+AActor* AElectroGameMode::ChoosePlayerStart_Implementation(AController* Player)
+{
+	if (TActorIterator<APlayerStart> It(GetWorld()); It)
+	{
+		return *It;  // the one start, whatever the rating (the spawn adjusts the pawn out of what it touches)
+	}
+	return Super::ChoosePlayerStart_Implementation(Player);
 }
 
 AElectroGameMode::AElectroGameMode()
