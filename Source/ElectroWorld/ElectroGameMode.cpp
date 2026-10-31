@@ -394,7 +394,7 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		{
 			FaceYaw = FMath::FixedTurn(FaceYaw, V.Rotation().Yaw, 540.f * DeltaSeconds);
 		}
-		Body->SetWorldRotation(FRotator(0.f, FaceYaw + 90.f, 0.f));  // the model faces -y
+		Body->SetWorldRotation(FRotator(0.f, FaceYaw - 90.f, 0.f));  // the model faces +y
 		const int32 G = Sp < 20.f ? 0 : (Sp < 300.f ? 1 : 2);
 		if (G != Gait && Anims[G])
 		{

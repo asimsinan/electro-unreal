@@ -288,6 +288,11 @@ def assign(sm):
         ns.set_editor_property("fallback_target", unreal.NaniteFallbackTarget.PERCENT_TRIANGLES)
         ns.set_editor_property("fallback_percent_triangles", 1.0)
         sm.set_editor_property("nanite_settings", ns)
+    # sweeps (the camera's arm, the walking body) on the triangles too: the simple collision made on import is the
+    # square's whole box, which the third-person camera started inside everywhere
+    bs = sm.get_editor_property("body_setup")
+    if bs and bs.get_editor_property("collision_trace_flag") != unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE:
+        bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     eal.save_loaded_asset(sm)
 
 
