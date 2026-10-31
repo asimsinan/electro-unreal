@@ -119,8 +119,9 @@ eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 for a in eas.get_all_level_actors():
     if a.get_actor_label() in ("BosphorusBridge", "RepublicMonument") or a.get_actor_label().startswith("LM_"):
         eas.destroy_actor(a)
-# the bridge: OSM's carriageway from Ortaköy (29.02861, 41.05095) to Beylerbeyi (29.04005, 41.03996); its model runs +x
-eu, asia = ue(29.02861, 41.05095), ue(29.04005, 41.03996)
+# the bridge: OSM's carriageway from Ortaköy (29.02861, 41.05095) to Beylerbeyi (29.04005, 41.03996) moved 6 m north-
+# east, onto the middle of the two approach viaducts (the city builder's ramps); its model runs +x
+eu, asia = ue(29.0286663, 41.0509833), ue(29.0401063, 41.0399933)
 yaw = math.degrees(math.atan2(asia.y - eu.y, asia.x - eu.x))
 scale = math.hypot(asia.x - eu.x, asia.y - eu.y) / 100 / 1560.0  # the model's 1,560 m over OSM's length
 br = eas.spawn_actor_from_class(unreal.StaticMeshActor, eu, unreal.Rotator(0, 0, yaw))

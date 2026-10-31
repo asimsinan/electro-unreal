@@ -163,6 +163,13 @@ def bridge(z_eu, z_as):
         low = deck((T1 + T2) / 2) + 3
         return low + (H - low) * (2 * u - 1) ** 2
 
+    # the anchorages at both ends: a pier block under the deck's end, down into the ground, and the cables' housings
+    # beside the road, where the main cables end
+    for xa, xb in ((0.0, 20.0), (L - 20.0, L)):
+        zd = min(deck(xa), deck(xb))
+        m.box((xa, -W / 2 + 2.5, zd - 60), (xb, W / 2 - 2.5, zd - D), "steel")
+        for y0, y1 in ((W / 2 + .5, W / 2 + 7.5), (-W / 2 - 7.5, -W / 2 - .5)):
+            m.box((xa, y0, zd - 60), (xb, y1, zd + 4.5), "steel")
     xs = [i * 6.0 for i in range(int(L / 6) + 1)]
     for sgn in (-1, 1):
         y = sgn * (W / 2 + 3.5)
