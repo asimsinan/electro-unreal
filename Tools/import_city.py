@@ -12,7 +12,8 @@ import unreal
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Import", "istanbul")
 GAME = "/Game/City"
-MV = "2"  # material version: a new set of names when the master changes (the old ones stay referenced until reassigned)
+MV = "3"  # material version: a new set of names when the master changes (the old ones stay referenced until reassigned)
+FV = "4"  # the façade master's version (its instances stay in MI<MV> and are moved to it)
 MAP = "/Game/Maps/Istanbul"
 at = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -93,6 +94,66 @@ def master():
     mel.connect_material_expressions(rs, "", rmul, "B")
     mel.connect_material_property(rmul, "", unreal.MaterialProperty.MP_ROUGHNESS)
     m.set_editor_property("two_sided", False)
+    m.set_editor_property("used_with_nanite", True)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(m)
+    eal.save_loaded_asset(m)
+    return m
+
+
+FAC = os.path.join(os.path.dirname(ROOT), "facades")
+
+
+def facade_master():
+    """The façades (U50.2b): parallax by the height map (windows set back in the wall), the building's tint on the wall
+    only (mask G), glass glossy by the roughness map; UVScale for the photographed towers."""
+    m = at.create_asset("M_Facade" + FV, GAME, unreal.Material, unreal.MaterialFactoryNew())
+    fa = lambda k: unreal.load_asset(f"{GAME}/Fac/facade_a_{k}")  # noqa: E731  (defaults of the samplers' own type: Metal
+    # refuses a colour texture in a masks sampler, and the whole material falls back to the engine's grid)
+    tc = mel.create_material_expression(m, unreal.MaterialExpressionTextureCoordinate, -1500, 0)
+    sc = mel.create_material_expression(m, unreal.MaterialExpressionScalarParameter, -1500, 150)
+    sc.set_editor_property("parameter_name", "UVScale")
+    sc.set_editor_property("default_value", 1.0)
+    uv = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -1300, 50)
+    mel.connect_material_expressions(tc, "", uv, "A")
+    mel.connect_material_expressions(sc, "", uv, "B")
+    hm = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -1100, 250)
+    hm.set_editor_property("parameter_name", "Mask0")
+    hm.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    hm.set_editor_property("texture", fa("mask"))
+    mel.connect_material_expressions(uv, "", hm, "UVs")
+    bo = mel.create_material_expression(m, unreal.MaterialExpressionBumpOffset, -900, 50)
+    bo.set_editor_property("height_ratio", 0.06)
+    bo.set_editor_property("reference_plane", 1.0)
+    mel.connect_material_expressions(uv, "", bo, "Coordinate")
+    mel.connect_material_expressions(hm, "R", bo, "Height")
+
+    def tex(name, x, y, default, sampler=None):
+        e = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, x, y)
+        e.set_editor_property("parameter_name", name)
+        e.set_editor_property("texture", default)
+        if sampler:
+            e.set_editor_property("sampler_type", sampler)
+        mel.connect_material_expressions(bo, "", e, "UVs")
+        return e
+
+    col = tex("Color", -600, -300, fa("color"))
+    msk = tex("Mask", -600, -50, fa("mask"), unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    nrm = tex("Normal", -600, 200, fa("normal"), unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    rgh = tex("Rough", -600, 450, fa("rough"), unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    vc = mel.create_material_expression(m, unreal.MaterialExpressionVertexColor, -600, -500)
+    tinted = mel.create_material_expression(m, unreal.MaterialExpressionMultiply, -350, -450)
+    mel.connect_material_expressions(col, "RGB", tinted, "A")
+    mel.connect_material_expressions(vc, "", tinted, "B")
+    lerp = mel.create_material_expression(m, unreal.MaterialExpressionLinearInterpolate, -150, -350)
+    mel.connect_material_expressions(col, "RGB", lerp, "A")
+    mel.connect_material_expressions(tinted, "", lerp, "B")
+    mel.connect_material_expressions(msk, "G", lerp, "Alpha")
+    mel.connect_material_property(lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(nrm, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(rgh, "R", unreal.MaterialProperty.MP_ROUGHNESS)
+    m.set_editor_property("used_with_nanite", True)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
     mel.recompile_material(m)
     eal.save_loaded_asset(m)
     return m
@@ -113,6 +174,15 @@ def water():
 
 REMAT = not eal.does_asset_exist(GAME + "/M_City" + MV)  # this version built before: kept
 M = master() if REMAT else unreal.load_asset(GAME + "/M_City" + MV)
+if REMAT:  # the façade maps
+    import_files([os.path.join(FAC, f) for f in sorted(os.listdir(FAC)) if f.endswith(".png")], GAME + "/Fac")
+    for f in sorted(os.listdir(FAC)):
+        t = unreal.load_asset(f"{GAME}/Fac/{f[:-4]}")
+        if t and not f.endswith("_color.png"):
+            t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP if f.endswith("_normal.png") else unreal.TextureCompressionSettings.TC_MASKS)
+            t.set_editor_property("srgb", False)
+            eal.save_loaded_asset(t)
+MF = unreal.load_asset(GAME + "/M_Facade" + FV) if eal.does_asset_exist(GAME + "/M_Facade" + FV) else facade_master()
 MW = water() if REMAT else unreal.load_asset(GAME + "/M_Water" + MV)
 say("materials built" if REMAT else "materials kept")
 
@@ -123,13 +193,28 @@ SURF = {  # colour, normal, roughness, roughness scale, brightness (the photogra
     "cobble": ("cobble_color", "cobble_normal", "cobble_rough", 1.0, .85), "grass": ("grass_color", "grass_normal", "grass_rough", 1.0, 1.0),
     "terrain": ("terrain_color", "terrain_normal", "terrain_rough", 1.0, .8), "roof_tile": ("roof_tile_color", "roof_tile_normal", "roof_tile_rough", 1.0, .9),
     "roof_flat": ("roof_flat_color", "roof_flat_normal", "roof_flat_rough", 1.0, .75), "kerb": ("kerb_color", "kerb_normal", "kerb_rough", 1.0, .85),
-    "facade_a": ("facade_a_color", "plaster_normal", "plaster_rough", 1.0, .9), "facade_b": ("facade_b_color", "plaster_normal", "plaster_rough", 1.0, .9),
-    "facade_c": ("facade_c_color", "plaster_normal", "plaster_rough", 1.0, .9), "ground": ("ground_color", "plaster_normal", "plaster_rough", 1.0, .9),
-    "shop_a": ("shop_a_color", "plaster_normal", "plaster_rough", .6, .9), "shop_b": ("shop_b_color", "plaster_normal", "plaster_rough", .6, .9),
-    "shop_c": ("shop_c_color", "plaster_normal", "plaster_rough", .6, .9),
+    "stone": ("plaster_color", "plaster_normal", "plaster_rough", 1.0, 1.05), "lead": (None, None, None, .45, 1.0),
+    "far_wall": (None, None, None, .9, .85), "far_roof": (None, None, None, .9, .85), "far_ground": ("grass_color", "grass_normal", "grass_rough", 1.0, .7),
     "marking": (None, None, None, .55, .85), "solid": (None, None, None, .8, 1.0), "prop": (None, None, None, .85, 1.0),
 }
+FACADES = {"facade_a": 1.0, "facade_b": 1.0, "facade_c": 1.0, "facade_d": 1.0, "facade_e": 1.0, "facade_f": 1.0, "palace": 1.0,
+           "shop_a": 1.0, "shop_b": 1.0, "shop_c": 1.0, "shop_d": 1.0, "ground_a": 1.0, "ground_b": 1.0, "tower": .25, "office": .3}  # UV scale
 MI = {}
+for name, uvs in FACADES.items():
+    path = f"{GAME}/MI{MV}/MI_{name}"
+    if not REMAT and eal.does_asset_exist(path):
+        MI[name] = unreal.load_asset(path)
+        if MI[name].get_editor_property("parent") != MF:
+            MI[name].set_editor_property("parent", MF)
+            eal.save_loaded_asset(MI[name])
+        continue
+    mi = at.create_asset(f"MI_{name}", GAME + "/MI" + MV, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mi.set_editor_property("parent", MF)
+    for prm, suffix in (("Color", "color"), ("Normal", "normal"), ("Rough", "rough"), ("Mask", "mask"), ("Mask0", "mask")):
+        mel.set_material_instance_texture_parameter_value(mi, prm, unreal.load_asset(f"{GAME}/Fac/{name}_{suffix}"))
+    mel.set_material_instance_scalar_parameter_value(mi, "UVScale", uvs)
+    eal.save_loaded_asset(mi)
+    MI[name] = mi
 for name, (c, n, r, rs, br) in SURF.items():
     path = f"{GAME}/MI{MV}/MI_{name}"
     if not REMAT and eal.does_asset_exist(path):
@@ -152,6 +237,8 @@ for name, (c, n, r, rs, br) in SURF.items():
     eal.save_loaded_asset(mi)
     MI[name] = mi
 say("material instances: %d" % len(MI))
+if os.environ.get("MATERIALS_ONLY"):  # the materials alone (the level untouched)
+    raise SystemExit
 
 
 # ---- meshes: the squares and the props
@@ -164,12 +251,36 @@ def assign(sm):
     eal.save_loaded_asset(sm)
 
 
+import hashlib  # noqa: E402
+
+DONE_FILE = os.path.join(ROOT, "imported.json")  # the content hash of every file imported so far: unchanged ones are skipped
+DONE = json.load(open(DONE_FILE)) if os.path.exists(DONE_FILE) else {}
+
+
+def digest(gltf):
+    h = hashlib.md5(open(gltf, "rb").read())
+    h.update(open(gltf[:-5] + ".bin", "rb").read())
+    return h.hexdigest()
+
+
+def import_changed(folder, names, dest):
+    todo, sums = [], {}
+    for n in names:
+        f = os.path.join(folder, n + ".gltf")
+        sums[n] = digest(f)
+        if os.environ.get("REIMPORT") or DONE.get(n) != sums[n] or not eal.does_asset_exist(f"{dest}/{n}/StaticMeshes/{n}"):
+            todo.append(f)
+    for i in range(0, len(todo), 40):
+        import_files(todo[i:i + 40], dest)
+        say("imported %d / %d changed (%s)" % (min(i + 40, len(todo)), len(todo), os.path.basename(folder)))
+    DONE.update(sums)
+    json.dump(DONE, open(DONE_FILE, "w"))
+
+
 sq_dir = os.path.join(ROOT, "squares")
-files = [os.path.join(sq_dir, s["name"] + ".gltf") for s in index["squares"]
-         if os.environ.get("REIMPORT") or not eal.does_asset_exist(f"{GAME}/Squares/{s['name']}/StaticMeshes/{s['name']}")]  # done before: kept
-for i in range(0, len(files), 40):  # in batches: one import per square
-    import_files(files[i:i + 40], GAME + "/Squares")
-    say("squares imported: %d / %d" % (min(i + 40, len(files)), len(files)))
+names = [s["name"] for s in index["squares"]] + ["ter_" + s["name"] for s in index["squares"] if s.get("terrain")]  # buildings, ground
+import_changed(sq_dir, names, GAME + "/Squares")
+import_changed(os.path.join(ROOT, "far"), [f["name"] for f in index.get("far", [])], GAME + "/Far")
 import_files([os.path.join(ROOT, p) for n, p in index["props"].items() if not eal.does_asset_exist(f"{GAME}/Props/{n}/StaticMeshes/{n}")], GAME + "/Props")
 
 
@@ -185,7 +296,7 @@ def mesh(folder, name):
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)
 eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 for a in eas.get_all_level_actors():
-    if a.get_actor_label() in ("TestBlock", "Ground", "Water", "City", "Props") or a.get_actor_label().startswith("sq_"):
+    if a.get_actor_label() in ("TestBlock", "Ground", "Water", "City", "Props") or a.get_actor_label().startswith(("sq_", "ter_", "far_")):
         eas.destroy_actor(a)
 for a in eas.get_all_level_actors():  # sunny-day exposure (EV100 14.5-15.5; the sun is 75,000 lux)
     if isinstance(a, unreal.PostProcessVolume):
@@ -197,14 +308,28 @@ for a in eas.get_all_level_actors():  # sunny-day exposure (EV100 14.5-15.5; the
         a.set_editor_property("settings", pps)
 placed = 0
 for s in index["squares"]:
-    sm = mesh(GAME + "/Squares", s["name"])
+    for n in [s["name"]] + (["ter_" + s["name"]] if s.get("terrain") else []):
+        sm = mesh(GAME + "/Squares", n)
+        if not sm:
+            continue
+        assign(sm)
+        act = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(*s["ue"]))
+        act.set_actor_label(n)
+        act.static_mesh_component.set_static_mesh(sm)
+        act.set_folder_path("City" if n == s["name"] else "Ground")
+        if n != s["name"]:  # the ground: out of Lumen's scene (the sea's reflections found it black: no surface cache)
+            act.static_mesh_component.set_editor_property("affect_distance_field_lighting", False)
+        placed += 1
+for f in index.get("far", []):  # the city's edge
+    sm = mesh(GAME + "/Far", f["name"])
     if not sm:
         continue
     assign(sm)
-    act = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(*s["ue"]))
-    act.set_actor_label(s["name"])
+    act = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(*f["ue"]))
+    act.set_actor_label(f["name"])
     act.static_mesh_component.set_static_mesh(sm)
-    act.set_folder_path("City")
+    act.set_folder_path("Far")
+    act.static_mesh_component.set_editor_property("affect_distance_field_lighting", False)  # 1.6 km tiles: as the ground
     placed += 1
 say("squares placed: %d" % placed)
 
@@ -233,7 +358,7 @@ sea = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(300000, 0
 sea.set_actor_label("Water")
 sea.static_mesh_component.set_static_mesh(unreal.load_asset("/Engine/BasicShapes/Plane"))
 sea.static_mesh_component.set_material(0, MW)
-sea.set_actor_scale3d(unreal.Vector(1200, 1200, 1))  # 1.2 km x 1200 = 120 km square
+sea.set_actor_scale3d(unreal.Vector(120000, 120000, 1))  # the plane is 1 m: 120 km square
 # the player starts over Taksim (the depot), 60 m up, looking north-east along the Bosphorus
 KY = 6371000 * math.pi / 180
 KX = KY * math.cos(math.radians(index["origin"]["lat"]))

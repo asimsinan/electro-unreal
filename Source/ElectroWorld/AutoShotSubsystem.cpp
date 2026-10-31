@@ -58,7 +58,7 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 	{
 		// the high-resolution shot renders the frame again into the file (the window's own frame is not readable here)
 		PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1 filename=%s"), *Path));
-		UE_LOG(LogElectro, Display, TEXT("AutoShot: %s camera %s %s"), *Path, *PC->PlayerCameraManager->GetCameraLocation().ToString(), *PC->PlayerCameraManager->GetCameraRotation().ToString());
+		UE_LOG(LogElectro, Display, TEXT("AutoShot: %s pawn %s camera %s %s"), *Path, PC->GetPawn() ? *PC->GetPawn()->GetClass()->GetName() : TEXT("none"), *PC->PlayerCameraManager->GetCameraLocation().ToString(), *PC->PlayerCameraManager->GetCameraRotation().ToString());
 		bShot = true;
 	}
 	if (bShot && Elapsed > Delay + 3.f)
