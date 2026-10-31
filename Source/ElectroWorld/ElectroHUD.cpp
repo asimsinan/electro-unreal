@@ -116,6 +116,12 @@ void AElectroHUD::DrawFullMap()
 void AElectroHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	static bool bHelpAsked = FParse::Param(FCommandLine::Get(), TEXT("AutoShotHelp"));  // -AutoShotHelp: the keys and credits, for checking
+	if (bHelpAsked)
+	{
+		bHelpAsked = false;
+		bHelp = true;
+	}
 	static bool bAsked = FParse::Param(FCommandLine::Get(), TEXT("AutoShotMap"));  // -AutoShotMap: open the map, for checking
 	if (bAsked && GetOwningPawn() && GetWorld()->GetTimeSeconds() > 3.f)
 	{
@@ -136,6 +142,51 @@ void AElectroHUD::DrawHUD()
 	else
 	{
 		DrawMinimap();
+	}
+	if (!Note.IsEmpty() && GetWorld()->GetTimeSeconds() < NoteUntil)  // the note, centred above
+	{
+		float W, H;
+		GetTextSize(Note, W, H, nullptr, 1.4f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, .6f), (Canvas->ClipX - W) * .5f - 14.f, 60.f, W + 28.f, H + 14.f);
+		DrawText(Note, FLinearColor::White, (Canvas->ClipX - W) * .5f, 67.f, nullptr, 1.4f);
+	}
+	const FString Osm = TEXT("© OpenStreetMap katkıcıları  ·  H: tuşlar ve kaynaklar");
+	float OW, OH;
+	GetTextSize(Osm, OW, OH, nullptr, 1.f);
+	DrawText(Osm, FLinearColor(1.f, 1.f, 1.f, .8f), Canvas->ClipX - OW - 14.f, Canvas->ClipY - OH - 10.f, nullptr, 1.f);
+	if (bHelp)
+	{
+		DrawHelp();
+	}
+}
+
+void AElectroHUD::DrawHelp()
+{
+	static const TCHAR* Lines[] = {
+		TEXT("ELECTRO · İstanbul"),
+		TEXT(""),
+		TEXT("Fare: bak   ·   W A S D: ilerle   ·   E / Q: yüksel, alçal"),
+		TEXT("Tekerlek veya + / -: hız   ·   Shift: hızlı (yürürken koş)"),
+		TEXT("F: yürü / uç   ·   C: arkadan / gözden   ·   V: kuşbakışı   ·   M: harita (tıkla: oraya uç)"),
+		TEXT("N: gece / gündüz   ·   T / G: saat ileri / geri   ·   P: zaman aksın   ·   [ ]: fare hassasiyeti"),
+		TEXT(""),
+		TEXT("Kaynaklar"),
+		TEXT("Şehir, yollar, binalar, tramvay hattı: © OpenStreetMap katkıcıları (ODbL 1.0)"),
+		TEXT("Arazi: AWS Terrain Tiles (SRTM, GMTED ve diğerleri)"),
+		TEXT("\"Galata Kulesi\": Bar0nline, Sketchfab (CC BY 4.0)"),
+		TEXT("\"Maiden's Tower, Istanbul (night lit)\": Dimiter, Sketchfab (CC BY 4.0)"),
+		TEXT("Yayalar: Quaternius (CC0)   ·   Dokular: ambientCG (CC0)   ·   Yazı: Roboto (Apache 2.0)"),
+		TEXT("Unreal Engine ile yapıldı. Araçlar, tekneler, camiler, köprü, sesler: ELECTRO projesi"),
+		TEXT(""),
+		TEXT("H: kapat"),
+	};
+	const float W = 900.f, LH = 26.f, Hgt = LH * UE_ARRAY_COUNT(Lines) + 40.f;
+	const float X = (Canvas->ClipX - W) * .5f, Y = (Canvas->ClipY - Hgt) * .5f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, .78f), X, Y, W, Hgt);
+	for (int32 i = 0; i < UE_ARRAY_COUNT(Lines); ++i)
+	{
+		const bool bHead = i == 0 || FString(Lines[i]) == TEXT("Kaynaklar");
+		DrawText(Lines[i], bHead ? FLinearColor(1.f, .85f, .3f) : FLinearColor::White, X + 24.f, Y + 20.f + i * LH, nullptr, bHead ? 1.3f : 1.05f);
 	}
 }
 

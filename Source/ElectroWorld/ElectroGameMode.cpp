@@ -1,6 +1,11 @@
 #include "ElectroGameMode.h"
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Camera/CameraComponent.h"
+#include "GameFramework/SpringArmComponent.h"
+#include "Animation/AnimationAsset.h"
+#include "Engine/SkeletalMesh.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "ElectroHUD.h"
 #include "ElectroStreet.h"
@@ -19,6 +24,55 @@ AElectroFlyPawn::AElectroFlyPawn()
 		Mesh->SetCastShadow(false);
 		Mesh->bAffectDistanceFieldLighting = false;
 	}
+	// the camera on a spring arm: zero long through the eyes and in flight, behind the shoulders in the third person
+	// (shortened where a wall comes between)
+	Arm = CreateDefaultSubobject<USpringArmComponent>(TEXT("Arm"));
+	Arm->SetupAttachment(RootComponent);
+	Arm->TargetArmLength = 0.f;
+	Arm->bUsePawnControlRotation = true;
+	Arm->bDoCollisionTest = true;
+	Arm->ProbeSize = 12.f;
+	Cam = CreateDefaultSubobject<UCameraComponent>(TEXT("Cam"));
+	Cam->SetupAttachment(Arm, USpringArmComponent::SocketName);
+	Body = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("Body"));
+	Body->SetupAttachment(RootComponent);
+	Body->SetRelativeLocation(FVector(0.f, 0.f, -165.f));  // the feet on the ground under the eyes
+	Body->SetUsingAbsoluteRotation(true);
+	Body->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Body->SetVisibility(false);
+}
+
+void AElectroFlyPawn::BeginPlay()
+{
+	Super::BeginPlay();
+	// the player's body and its idle, walk and run (import_street.py: /Game/Player)
+	if (USkeletalMesh* SK = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Player/SK_Player.SK_Player")))
+	{
+		Body->SetSkeletalMesh(SK);
+		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+	}
+	const TCHAR* Names[3] = {TEXT("/Game/Player/A_Idle.A_Idle"), TEXT("/Game/Player/A_Walk.A_Walk"), TEXT("/Game/Player/A_Run.A_Run")};
+	for (int32 i = 0; i < 3; ++i)
+	{
+		Anims[i] = LoadObject<UAnimationAsset>(nullptr, Names[i]);
+	}
+	UpdateView();
+}
+
+void AElectroFlyPawn::UpdateView()
+{
+	const bool bBehind = bWalk && bThird && Body->GetSkeletalMeshAsset();
+	Arm->TargetArmLength = bBehind ? 380.f : 0.f;
+	Arm->SocketOffset = bBehind ? FVector(0.f, 35.f, 40.f) : FVector::ZeroVector;  // over the right shoulder
+	Body->SetVisibility(bBehind);
+	Gait = -1;
+}
+
+void AElectroFlyPawn::ToggleView()
+{
+	bThird = !bThird;
+	UpdateView();
+	Say(3, bThird ? TEXT("Üçüncü şahıs (C: gözden)") : TEXT("Birinci şahıs (C: arkadan)"));
 }
 
 void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -39,6 +93,8 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::M, IE_Pressed, this, &AElectroFlyPawn::ToggleMap);
 	PlayerInputComponent->BindKey(EKeys::N, IE_Pressed, this, &AElectroFlyPawn::DayOrNight);
 	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AElectroFlyPawn::ToggleWalk);
+	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &AElectroFlyPawn::ToggleView);
+	PlayerInputComponent->BindKey(EKeys::H, IE_Pressed, this, &AElectroFlyPawn::ToggleHelp);
 	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AElectroFlyPawn::LookSlower);
 	PlayerInputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &AElectroFlyPawn::LookFaster);
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AElectroFlyPawn::MapPress);
@@ -73,6 +129,14 @@ void AElectroFlyPawn::Slower()
 	ShowSpeed();
 }
 
+void AElectroFlyPawn::ToggleHelp()
+{
+	if (AElectroHUD* H = Hud())
+	{
+		H->ToggleHelp();
+	}
+}
+
 void AElectroFlyPawn::ToggleMap()
 {
 	if (AElectroHUD* H = Hud())
@@ -99,10 +163,7 @@ void AElectroFlyPawn::MapRelease()
 
 void AElectroFlyPawn::ShowSpeed() const
 {
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(1, 2.f, FColor::White, FString::Printf(TEXT("Hız: %.0f m/sn (Shift: x5; yükseldikçe artar)"), Speed / 100.f));
-	}
+	Say(1, FString::Printf(TEXT("Hız: %.0f m/sn (Shift: x5; yükseldikçe artar)"), Speed / 100.f));
 }
 
 void AElectroFlyPawn::BirdsEye()
@@ -125,10 +186,7 @@ void AElectroFlyPawn::BirdsEye()
 		PC->SetControlRotation(BeforeRot);
 	}
 	bAbove = !bAbove;
-	if (GEngine)
-	{
-		GEngine->AddOnScreenDebugMessage(2, 2.f, FColor::White, bAbove ? TEXT("Kuşbakışı (V: geri dön)") : TEXT("Yere dönüldü"));
-	}
+	Say(2, bAbove ? TEXT("Kuşbakışı (V: geri dön)") : TEXT("Yere dönüldü"));
 }
 
 void AElectroFlyPawn::StepTime(float Hours)
@@ -160,9 +218,9 @@ void AElectroFlyPawn::DayOrNight()
 
 void AElectroFlyPawn::Say(int32 Key, const FString& Text) const
 {
-	if (GEngine)
+	if (AElectroHUD* H = Hud())  // on the HUD: the engine's debug messages are gone in a shipped game
 	{
-		GEngine->AddOnScreenDebugMessage(Key, 2.5f, FColor::White, Text);
+		H->Toast(Text);
 	}
 }
 
@@ -196,22 +254,57 @@ void AElectroFlyPawn::ToggleWalk()
 {
 	if (!bWalk)
 	{
-		float Z;
-		if (!Ground(GetActorLocation() - FVector(0, 0, 0.f), Z) && !Ground(GetActorLocation() + FVector(0, 0, 200000.f), Z))
+		// down to the street: the nearest sidewalk or lane (the city builder's walks and lanes, a point every 10 m)
+		// within 500 m, its surface traced from 3 m above (a roof or a courtyard never)
+		static TArray<FVector> Streets;
+		if (Streets.Num() == 0)
 		{
-			Say(3, TEXT("Burada yer bulunamadı"));
+			for (const TCHAR* Key : {TEXT("walks"), TEXT("lanes")})
+			{
+				TArray<FElectroPath> Paths;
+				ElectroLoadPaths(Key, Paths);
+				for (const FElectroPath& Path : Paths)
+				{
+					for (float D = 0.f; D < Path.Length(); D += 1000.f)
+					{
+						FVector P, Dir;
+						Path.At(D, P, Dir);
+						Streets.Add(P);
+					}
+				}
+			}
+		}
+		const FVector From = GetActorLocation();
+		float BestD = 50000.f * 50000.f;
+		FVector Best = FVector::ZeroVector;
+		for (const FVector& P : Streets)
+		{
+			const float D = FVector::DistSquared2D(P, From);
+			if (D < BestD)
+			{
+				BestD = D;
+				Best = P;
+			}
+		}
+		float Z;
+		if (Best.IsZero() || !Ground(Best, Z))
+		{
+			Say(3, TEXT("Burada sokak yok: yürüme ayrıntılı şehirde (haritada açık renkli yerler)"));
 			return;
 		}
-		SetActorLocation(FVector(GetActorLocation().X, GetActorLocation().Y, Z + 165.f));
+		Best.Z = Z + 165.f;
+		SetActorLocation(Best);
 		bWalk = true;
 		bAbove = false;
-		Say(3, TEXT("Yürüme: W A S D, Shift koş (F: uçuşa dön)"));
+		FaceYaw = Controller ? Controller->GetControlRotation().Yaw : 0.f;
+		Say(3, TEXT("Yürüme: W A S D, Shift koş, C kamera (F: uçuşa dön)"));
 	}
 	else
 	{
 		bWalk = false;
 		Say(3, TEXT("Uçuş (F: yürü)"));
 	}
+	UpdateView();
 }
 
 void AElectroFlyPawn::MoveForward(float Val)
@@ -265,6 +358,31 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		bStartWalk = false;
 		ToggleWalk();
 		UE_LOG(LogTemp, Display, TEXT("StartWalk: %s at %s"), bWalk ? TEXT("walking") : TEXT("no ground"), *GetActorLocation().ToString());
+		FHitResult Hit;  // what the ground trace finds, for checking
+		FCollisionQueryParams Q(TEXT("ElectroGround"), true, this);
+		for (float Up : {300.f, 5000.f, 50000.f})
+		{
+			if (GetWorld()->LineTraceSingleByChannel(Hit, GetActorLocation() + FVector(0, 0, Up), GetActorLocation() - FVector(0, 0, 100000.f), ECC_Visibility, Q))
+			{
+				UE_LOG(LogTemp, Display, TEXT("StartWalk trace from +%.0f: %s at z %.0f"), Up, Hit.GetActor() ? *Hit.GetActor()->GetActorLabel() : TEXT("?"), Hit.ImpactPoint.Z);
+			}
+		}
+	}
+	if (Body->IsVisible())  // the body turns to where it goes and walks, runs or stands
+	{
+		const FVector V = GetVelocity();
+		const float Sp = V.Size2D();
+		if (Sp > 20.f)
+		{
+			FaceYaw = FMath::FixedTurn(FaceYaw, V.Rotation().Yaw, 540.f * DeltaSeconds);
+		}
+		Body->SetWorldRotation(FRotator(0.f, FaceYaw + 90.f, 0.f));  // the model faces -y
+		const int32 G = Sp < 20.f ? 0 : (Sp < 300.f ? 1 : 2);
+		if (G != Gait && Anims[G])
+		{
+			Body->PlayAnimation(Anims[G], true);
+			Gait = G;
+		}
 	}
 	float Z;
 	if (bWalk && Ground(GetActorLocation(), Z))  // the eyes 1.65 m over the ground, following steps and slopes

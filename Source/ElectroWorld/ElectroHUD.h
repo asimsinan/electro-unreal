@@ -6,7 +6,9 @@
 
 // The 2D map, GTA-like, from the OSM drawing of make_map.py (/Game/Map/T_Map, its corners in Content/Data/map.json):
 // a minimap in the lower-left corner (north up, wider the higher the camera), and with M the full-screen map: the
-// mouse wheel zooms, dragging pans, a click flies the camera there (200 m up).
+// mouse wheel zooms, dragging pans, a click flies the camera there (200 m up). Also short notes in the middle above
+// (Toast: speed, modes), H the keys and the credits (OpenStreetMap, the Sketchfab authors, the terrain, Quaternius,
+// ambientCG), and OpenStreetMap's attribution always in the lower right (ODbL).
 UCLASS()
 class ELECTROWORLD_API AElectroHUD : public AHUD
 {
@@ -21,6 +23,8 @@ public:
 	void Zoom(float Steps);
 	void Press();
 	void Release();
+	void Toast(const FString& Text, float Seconds = 2.5f) { Note = Text; NoteUntil = GetWorld()->GetTimeSeconds() + Seconds; }
+	void ToggleHelp() { bHelp = !bHelp; }
 
 private:
 	FVector2D ToScreen(const FVector2D& World) const;  // full map
@@ -28,10 +32,14 @@ private:
 	void DrawArrow(const FVector2D& At, float Yaw, float Size);
 	void DrawMinimap();
 	void DrawFullMap();
+	void DrawHelp();
 
 	UPROPERTY() TObjectPtr<UTexture2D> Map;
 	float X0 = 0.f, Y0 = 0.f, Span = 1.f;  // cm: the image's north-west corner and its side
 	bool bMap = false;
+	bool bHelp = false;
+	FString Note;
+	float NoteUntil = 0.f;
 	float MapZoom = 1.f;
 	FVector2D Centre = FVector2D::ZeroVector;  // world cm at the screen's middle
 	bool bDrag = false;

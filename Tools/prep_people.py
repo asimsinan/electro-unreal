@@ -37,3 +37,29 @@ for folder, name in WHO:
     bpy.ops.export_scene.gltf(filepath=dst, export_format="GLB", use_selection=True, export_animations=True, export_animation_mode="ACTIONS",
                               export_skins=True, export_cameras=False, export_lights=False)
     print("PEOPLE", os.path.basename(dst), len(body.data.polygons), "faces, action", walk.name)
+
+# the player's own body for walking in the third person (GTA-like): the hoodie man, joined, with his idle, walk and
+# run -> Import/player/Player.glb
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, "glTF", "Casual_Hoodie.gltf"))
+meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
+arm = next(o for o in bpy.context.scene.objects if o.type == "ARMATURE")
+bpy.ops.object.select_all(action="DESELECT")
+for o in meshes:
+    o.select_set(True)
+bpy.context.view_layer.objects.active = meshes[0]
+bpy.ops.object.join()
+body = bpy.context.view_layer.objects.active
+body.name = body.data.name = "Player"
+for act in list(bpy.data.actions):
+    if act.name not in ("Idle", "Walk", "Run"):
+        bpy.data.actions.remove(act)
+arm.animation_data_create()
+arm.animation_data.action = bpy.data.actions["Idle"]
+bpy.ops.object.select_all(action="DESELECT")
+body.select_set(True)
+arm.select_set(True)
+os.makedirs(os.path.join(HERE, "Import", "player"), exist_ok=True)
+bpy.ops.export_scene.gltf(filepath=os.path.join(HERE, "Import", "player", "Player.glb"), export_format="GLB", use_selection=True, export_animations=True,
+                          export_animation_mode="ACTIONS", export_skins=True, export_cameras=False, export_lights=False)
+print("PLAYER", len(body.data.polygons), "faces,", sorted(a.name for a in bpy.data.actions))

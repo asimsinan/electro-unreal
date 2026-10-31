@@ -10,7 +10,8 @@
 // Speed for a city: 40 m/s, the mouse wheel or + and - step it (x1.5 a step, 5-2,000 m/s), Shift holds it at five
 // times; higher up it goes faster by itself (x1 under 100 m, x10 at 1 km, up to x30). V: a bird's-eye view 800 m over
 // the place, looking down; V again goes back. M: the 2D map (AElectroHUD). F: walking, eyes 1.65 m over the ground,
-// 1.4 m/s (Shift runs, 5 m/s), up and down the streets, not through walls. The mouse turns at a third of the engine's
+// 1.4 m/s (Shift runs, 5 m/s), up and down the streets, not through walls; seen from behind (third person, the
+// player's body walking, running or standing) or through the eyes, C between the two. The mouse turns at a third of the engine's
 // rate ([ and ] change it). T and G move the time an hour on or back, N goes between day and night, P lets it run.
 UCLASS()
 class ELECTROWORLD_API AElectroFlyPawn : public ADefaultPawn
@@ -21,6 +22,7 @@ public:
 	AElectroFlyPawn();
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void BeginPlay() override;
 	virtual void MoveForward(float Val) override;
 	virtual void MoveRight(float Val) override;
 	virtual void MoveUp_World(float Val) override;
@@ -31,6 +33,7 @@ private:
 	void Faster();
 	void Slower();
 	void ToggleMap();
+	void ToggleHelp();
 	void MapPress();
 	void MapRelease();
 	class AElectroHUD* Hud() const;
@@ -44,6 +47,8 @@ private:
 	void RunTime();
 	void DayOrNight();
 	void ToggleWalk();
+	void ToggleView();
+	void UpdateView();
 	void LookSlower();
 	void LookFaster();
 	void Say(int32 Key, const FString& Text) const;
@@ -55,6 +60,13 @@ private:
 	FVector Before;  // where V was pressed
 	FRotator BeforeRot;
 	bool bWalk = false;
+	bool bThird = true;  // walking: from behind
+	float FaceYaw = 0.f;  // the body's heading
+	int32 Gait = -1;  // the animation playing: 0 idle, 1 walk, 2 run
+	UPROPERTY() TObjectPtr<class USpringArmComponent> Arm;
+	UPROPERTY() TObjectPtr<class UCameraComponent> Cam;
+	UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Body;
+	UPROPERTY() TObjectPtr<class UAnimationAsset> Anims[3];
 	float Look = .35f;  // the mouse's turn rate against the engine's
 };
 

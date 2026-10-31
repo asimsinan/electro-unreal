@@ -74,7 +74,7 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UAnimationAsset>> WalkAnims;  // one per body
 	UPROPERTY(EditAnywhere, Category = "Electro") int32 Count = 360;
 	UPROPERTY(EditAnywhere, Category = "Electro") float Radius = 12000.f;  // cm round the camera
-	UPROPERTY(EditAnywhere, Category = "Electro") float MeshYaw = -90.f;  // the bodies' forward against +x
+	UPROPERTY(EditAnywhere, Category = "Electro") float MeshYaw = 90.f;  // the bodies' forward against +x (Quaternius: -y)
 	UPROPERTY(EditAnywhere, Category = "Electro") float AnimSpeed = 130.f;  // cm/s the walk animation covers at rate 1
 
 private:

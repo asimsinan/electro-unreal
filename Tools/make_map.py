@@ -1,6 +1,6 @@
 # U50.4: the 2D map (a minimap in a corner and a full-screen map, GTA-like), drawn from OpenStreetMap: the sea from the
 # terrain grid (at or under 0 m), parks and woods, every building, the roads by class (motorways and trunks orange,
-# primary and secondary yellow, the rest grey), the tram line, the landmarks' names. 8,192 px square over 28.90-29.10 E,
+# primary and secondary yellow, the rest grey), the tram line, the landmarks' names (Roboto Bold, Apache 2.0). 8,192 px square over 28.90-29.10 E,
 # 40.97-41.12 N (about 2.05 m a pixel) -> Import/map/istanbul_map.png and map.json (its corners in Unreal cm).
 # Run inside electro-v2:
 #   uv run --with osmium --with pillow --with numpy python ../electro-unreal/Tools/make_map.py \
@@ -106,11 +106,8 @@ for cls in order:  # the minor roads first, the major ones over them; tunnels di
 for pts in h.tram:
     d.line(pts, fill=(200, 60, 60), width=3)
 # the landmarks' names
-font = None
-for f in ("/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/System/Library/Fonts/Helvetica.ttc"):
-    if os.path.exists(f):
-        font = ImageFont.truetype(f, 42)
-        break
+# Roboto Bold (Apache 2.0) as the engine ships it: a font free to draw into a published map
+font = ImageFont.truetype("/Users/Shared/Epic Games/UE_5.8/Engine/Content/Slate/Fonts/Roboto-Bold.ttf", 42)
 NAMES = [("Galata Kulesi", 28.97416, 41.02566), ("Kız Kulesi", 29.00417, 41.02111), ("Ayasofya", 28.98018, 41.00858), ("Sultanahmet", 28.97681, 41.00541),
          ("Süleymaniye", 28.96397, 41.01605), ("Yeni Cami", 28.96935, 41.01732), ("Taksim", 28.98508, 41.03697), ("Boğaziçi Köprüsü", 29.0343, 41.0455),
          ("Beşiktaş", 29.0062, 41.0430), ("Üsküdar", 29.0150, 41.0250), ("Kadıköy", 29.0270, 40.9910), ("Eminönü", 28.9720, 41.0170),

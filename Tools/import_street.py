@@ -274,6 +274,30 @@ for f in sorted(os.listdir(PEOPLE)):
         walks.append(walk)
 say("people: %d bodies with a walk" % len(bodies))
 
+# the left-overs of earlier imports: the four-part people (before prep_people.py) and the hard-hat workers
+for old in ["/Game/People"] + [f"/Game/Pedestrians/{n}" for n in ("M_Worker", "F_Worker")]:
+    if eal.does_directory_exist(old):
+        eal.delete_directory(old)
+
+# ---- the player's body (prep_people.py: Import/player/Player.glb) at fixed names for the walking camera (C++)
+PL = os.path.join(HERE, "Import", "player", "Player.glb")
+if os.path.exists(PL):
+    if eal.does_directory_exist("/Game/Player"):
+        eal.delete_directory("/Game/Player")
+    import_files([PL], "/Game/Player/Import")
+    found = {}
+    for p in eal.list_assets("/Game/Player/Import", recursive=True):
+        a = unreal.load_asset(p)
+        if isinstance(a, unreal.SkeletalMesh):
+            found["SK_Player"] = p
+        elif isinstance(a, unreal.AnimSequence):
+            for k in ("idle", "walk", "run"):
+                if k in a.get_name().lower():
+                    found["A_" + k.capitalize()] = p
+    for name, p in found.items():
+        eal.rename_asset(p.split(".")[0], "/Game/Player/" + name)
+    say("player: %s" % sorted(found))
+
 # ---- the 2D map (make_map.py): /Game/Map/T_Map, whole (never streamed), clamped; its corners for the game
 MAPD = os.path.join(HERE, "Import", "map")
 if os.path.exists(os.path.join(MAPD, "istanbul_map.png")):

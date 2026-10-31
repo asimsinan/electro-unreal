@@ -281,6 +281,13 @@ def assign(sm):
         key = str(slot.get_editor_property("material_slot_name"))
         if key in MI:
             sm.set_material(i, MI[key])
+    # the Nanite fallback (which the collision is made from) at every triangle: the automatic one is coarse, and on the
+    # hills the walking camera's ground trace found it metres under the drawn streets
+    ns = sm.get_editor_property("nanite_settings")
+    if ns.get_editor_property("fallback_target") != unreal.NaniteFallbackTarget.PERCENT_TRIANGLES:
+        ns.set_editor_property("fallback_target", unreal.NaniteFallbackTarget.PERCENT_TRIANGLES)
+        ns.set_editor_property("fallback_percent_triangles", 1.0)
+        sm.set_editor_property("nanite_settings", ns)
     eal.save_loaded_asset(sm)
 
 

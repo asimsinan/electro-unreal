@@ -46,7 +46,8 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 	APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
 	FString Cam;
 	// held there every frame with the player's look and move input off: the mouse over the window would turn it
-	if (PC && PC->GetPawn() && FParse::Value(FCommandLine::Get(), TEXT("-AutoShotCam="), Cam, false))
+	const bool bOnce = FParse::Param(FCommandLine::Get(), TEXT("AutoShotOnce"));  // placed for 2 s, then left alone
+	if (PC && PC->GetPawn() && FParse::Value(FCommandLine::Get(), TEXT("-AutoShotCam="), Cam, false) && (!bOnce || Elapsed < 2.f))
 	{
 		TArray<FString> V;
 		Cam.ParseIntoArray(V, TEXT(","));
