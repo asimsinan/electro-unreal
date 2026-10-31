@@ -8,7 +8,9 @@
 // a minimap in the lower-left corner (north up, wider the higher the camera), and with M the full-screen map: the
 // mouse wheel zooms, dragging pans, a click flies the camera there (200 m up). Also short notes in the middle above
 // (Toast: speed, modes), H the keys and the credits (OpenStreetMap, the Sketchfab authors, the terrain, Quaternius,
-// ambientCG), and OpenStreetMap's attribution always in the lower right (ODbL).
+// ambientCG), and OpenStreetMap's attribution always in the lower right (ODbL). At the start a loading screen (Beyoğlu
+// at night, /Game/UI/T_Loading) until the world is ready: textures streamed, shaders, distance fields and Lumen's cards
+// built (at most 90 s), the controls held meanwhile; then it fades.
 UCLASS()
 class ELECTROWORLD_API AElectroHUD : public AHUD
 {
@@ -33,11 +35,17 @@ private:
 	void DrawMinimap();
 	void DrawFullMap();
 	void DrawHelp();
+	bool DrawLoading();  // true while it covers the screen
+	int32 Pending(FString& What) const;
 
 	UPROPERTY() TObjectPtr<UTexture2D> Map;
 	float X0 = 0.f, Y0 = 0.f, Span = 1.f;  // cm: the image's north-west corner and its side
 	bool bMap = false;
 	bool bHelp = false;
+	UPROPERTY() TObjectPtr<UTexture2D> Loading;
+	bool bLoading = true;
+	float LoadedAt = -1.f;  // when the world was ready (the fade starts)
+	int32 MostPending = 1;
 	FString Note;
 	float NoteUntil = 0.f;
 	float MapZoom = 1.f;

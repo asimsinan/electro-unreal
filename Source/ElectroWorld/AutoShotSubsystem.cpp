@@ -16,6 +16,7 @@
 #include "Misc/Parse.h"
 #include "UnrealClient.h"
 #include "UnrealEngine.h"
+#include "GameFramework/HUD.h"
 #include "RHI.h"
 
 bool UAutoShotSubsystem::ShouldCreateSubsystem(UObject* Outer) const
@@ -83,13 +84,19 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 		{
 			PC->ConsoleCommand(TEXT("ProfileGPU"));
 		}
+		if (FParse::Param(FCommandLine::Get(), TEXT("AutoShotNoHUD")) && PC->GetHUD())  // a clean picture (the loading screen's)
+		{
+			PC->GetHUD()->bShowHUD = false;
+		}
+		int32 Mult = 1;
+		FParse::Value(FCommandLine::Get(), TEXT("-AutoShotRes="), Mult);
 		if (FParse::Param(FCommandLine::Get(), TEXT("AutoShotUI")))  // with the HUD (the minimap, the map)
 		{
 			FScreenshotRequest::RequestScreenshot(Path, true, false);
 		}
 		else
 		{
-			PC->ConsoleCommand(FString::Printf(TEXT("HighResShot 1 filename=%s"), *Path));
+			PC->ConsoleCommand(FString::Printf(TEXT("HighResShot %d filename=%s"), Mult, *Path));
 		}
 		UE_LOG(LogElectro, Display, TEXT("AutoShot: %s pawn %s camera %s %s"), *Path, PC->GetPawn() ? *PC->GetPawn()->GetClass()->GetName() : TEXT("none"), *PC->PlayerCameraManager->GetCameraLocation().ToString(), *PC->PlayerCameraManager->GetCameraRotation().ToString());
 		bShot = true;

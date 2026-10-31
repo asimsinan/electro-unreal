@@ -298,6 +298,19 @@ if os.path.exists(PL):
         eal.rename_asset(p.split(".")[0], "/Game/Player/" + name)
     say("player: %s" % sorted(found))
 
+# ---- the loading screen's picture (Import/ui/loading.png: Beyoğlu and the Bosphorus at night from the game, 2,560 px)
+LOADING = os.path.join(HERE, "Import", "ui", "loading.png")
+if os.path.exists(LOADING):
+    for old in ("/Game/UI/T_Loading", "/Game/UI/loading"):
+        if eal.does_asset_exist(old):
+            eal.delete_asset(old)
+    import_files([LOADING], "/Game/UI")
+    eal.rename_asset("/Game/UI/loading", "/Game/UI/T_Loading")
+    tl = unreal.load_asset("/Game/UI/T_Loading")
+    tl.set_editor_property("never_stream", True)
+    tl.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_UI)
+    eal.save_loaded_asset(tl)
+
 # ---- the 2D map (make_map.py): /Game/Map/T_Map, whole (never streamed), clamped; its corners for the game
 MAPD = os.path.join(HERE, "Import", "map")
 if os.path.exists(os.path.join(MAPD, "istanbul_map.png")):

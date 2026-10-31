@@ -1,5 +1,9 @@
 #include "ElectroHUD.h"
 #include "CanvasItem.h"
+#include "ContentStreaming.h"
+#include "DistanceFieldAtlas.h"
+#include "MeshCardBuild.h"
+#include "ShaderCompiler.h"
 #include "ElectroStreet.h"
 #include "EngineUtils.h"
 #include "Dom/JsonObject.h"
@@ -19,6 +23,14 @@ void AElectroHUD::BeginPlay()
 {
 	Super::BeginPlay();
 	Map = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Map/T_Map.T_Map"));
+	Loading = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Loading.T_Loading"));
+	bLoading = !FString(FCommandLine::Get()).Contains(TEXT("-AutoShot=")) || FParse::Param(FCommandLine::Get(), TEXT("AutoShotLoading"));  // the unattended shots go straight in
+	if (APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->ConsoleCommand(TEXT("DisableAllScreenMessages"));  // the engine's "Preparing ..." lines: the loading screen says it
+		PC->SetIgnoreMoveInput(bLoading);
+		PC->SetIgnoreLookInput(bLoading);
+	}
 	FString Text;
 	TSharedPtr<FJsonObject> J;
 	if (FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data/map.json"))) &&
@@ -113,9 +125,103 @@ void AElectroHUD::DrawFullMap()
 	DrawText(TEXT("İSTANBUL   ·   M: kapat   ·   tekerlek: yakınlaş   ·   sürükle: kaydır   ·   tıkla: oraya uç"), FLinearColor::White, 20.f, 8.f, nullptr, 1.2f);
 }
 
+int32 AElectroHUD::Pending(FString& What) const
+{
+	// what the world still waits for, the largest first named
+	const int32 Tex = IStreamingManager::Get().GetNumWantingResources();
+	int32 Shaders = 0, Fields = 0, Cards = 0;
+#if WITH_EDITOR
+	Shaders = GShaderCompilingManager ? GShaderCompilingManager->GetNumRemainingJobs() : 0;
+	Fields = GDistanceFieldAsyncQueue ? GDistanceFieldAsyncQueue->GetNumOutstandingTasks() : 0;
+	Cards = GCardRepresentationAsyncQueue ? GCardRepresentationAsyncQueue->GetNumOutstandingTasks() : 0;
+#endif
+	if (Shaders > 0)
+	{
+		What = FString::Printf(TEXT("Gölgelendiriciler derleniyor (%d)"), Shaders);
+	}
+	else if (Fields + Cards > 0)
+	{
+		What = FString::Printf(TEXT("Işık için şehir hazırlanıyor (%d)"), Fields + Cards);
+	}
+	else if (Tex > 0)
+	{
+		What = FString::Printf(TEXT("Dokular yükleniyor (%d)"), Tex);
+	}
+	else
+	{
+		What = TEXT("Hazır");
+	}
+	return Tex + Shaders + Fields + Cards;
+}
+
+bool AElectroHUD::DrawLoading()
+{
+	const float Now = GetWorld()->GetRealTimeSeconds();
+	FString What;
+	const int32 Left = Pending(What);
+	MostPending = FMath::Max(MostPending, Left);
+	if (LoadedAt < 0.f && ((Left == 0 && Now > 4.f) || Now > 90.f))  // ready (or waited long enough): fade out over 1.2 s
+	{
+		LoadedAt = Now;
+	}
+	const float Alpha = LoadedAt < 0.f ? 1.f : 1.f - (Now - LoadedAt) / 1.2f;
+	if (Alpha <= 0.f)
+	{
+		bLoading = false;
+		if (APlayerController* PC = GetOwningPlayerController())
+		{
+			PC->SetIgnoreMoveInput(false);
+			PC->SetIgnoreLookInput(false);
+		}
+		return false;
+	}
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	DrawRect(FLinearColor(.02f, .03f, .05f, Alpha), 0.f, 0.f, W, H);
+	if (Loading)  // the picture filling the screen, cropped to its shape, slowly drawing nearer
+	{
+		const float Img = float(Loading->GetSizeX()) / FMath::Max(1, Loading->GetSizeY()), Scr = W / H;
+		const float Zoom = 1.f + FMath::Min(Now, 90.f) * .0015f;
+		float UL = 1.f / Zoom, VL = 1.f / Zoom;
+		(Img > Scr ? UL : VL) *= Img > Scr ? Scr / Img : Img / Scr;
+		DrawTexture(Loading, 0.f, 0.f, W, H, (1.f - UL) * .5f, (1.f - VL) * .5f, UL, VL, FLinearColor(1.f, 1.f, 1.f, Alpha), BLEND_Translucent);
+	}
+	for (int32 i = 0; i < 48; ++i)  // a dark band rising from the bottom, for the text (whole pixels: no seams)
+	{
+		const float Top = FMath::FloorToFloat(H * (.5f + .5f * i / 48.f)), Next = FMath::FloorToFloat(H * (.5f + .5f * (i + 1) / 48.f));
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, Alpha * .9f * FMath::Pow(i / 47.f, 1.4f)), 0.f, Top, W, Next - Top);
+	}
+	const float Lx = W * .06f, Base = H * .74f;
+	DrawText(TEXT("ELECTRO"), FLinearColor(1.f, .82f, .35f, Alpha), Lx, Base, nullptr, 3.2f);
+	float EW, EH;
+	GetTextSize(TEXT("ELECTRO"), EW, EH, nullptr, 3.2f);
+	DrawText(TEXT("İstanbul"), FLinearColor(1.f, 1.f, 1.f, Alpha), Lx + EW + 18.f, Base + 9.f, nullptr, 2.4f);
+	DrawText(TEXT("Elektrikli kamyonların şehri  ·  OpenStreetMap'ten kurulmuş, gezilebilir İstanbul"), FLinearColor(1.f, 1.f, 1.f, .8f * Alpha), Lx, Base + 58.f, nullptr, 1.2f);
+	const float BarW = W - 2.f * Lx, BarY = Base + 104.f;
+	const float Done = LoadedAt >= 0.f ? 1.f : FMath::Clamp(.15f + .85f * (1.f - float(Left) / MostPending), 0.f, .97f);
+	DrawRect(FLinearColor(1.f, 1.f, 1.f, .18f * Alpha), Lx, BarY, BarW, 4.f);
+	DrawRect(FLinearColor(1.f, .82f, .35f, Alpha), Lx, BarY, BarW * Done, 4.f);
+	DrawText(What, FLinearColor(1.f, 1.f, 1.f, .75f * Alpha), Lx, BarY + 14.f, nullptr, 1.05f);
+	static const TCHAR* Tips[] = {
+		TEXT("F: yürü ya da uç  ·  C: arkadan ya da gözden bak"),
+		TEXT("M: harita; haritada bir yere tıkla, oraya uç"),
+		TEXT("V: kuşbakışı  ·  tekerlek: hız"),
+		TEXT("N: gece ya da gündüz  ·  P: zaman aksın"),
+		TEXT("H: bütün tuşlar ve kaynaklar"),
+	};
+	const FString Tip = Tips[int32(Now / 4.f) % UE_ARRAY_COUNT(Tips)];
+	float TW, TH;
+	GetTextSize(Tip, TW, TH, nullptr, 1.05f);
+	DrawText(Tip, FLinearColor(1.f, 1.f, 1.f, .75f * Alpha), Lx + BarW - TW, BarY + 14.f, nullptr, 1.05f);
+	return true;
+}
+
 void AElectroHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	if (bLoading && DrawLoading())
+	{
+		return;
+	}
 	static bool bHelpAsked = FParse::Param(FCommandLine::Get(), TEXT("AutoShotHelp"));  // -AutoShotHelp: the keys and credits, for checking
 	if (bHelpAsked)
 	{
