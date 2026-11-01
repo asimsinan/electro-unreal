@@ -81,9 +81,19 @@ float AElectroFleet::Ground(const FVector2D& XY, float Last) const
 		Q.AddIgnoredActor(*It);
 	}
 	FHitResult Hit;
-	if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(XY, 30000.f), FVector(XY, -1000.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f)
+	for (int32 Try = 0; Try < 4; ++Try)  // past the landmarks too (not the bridge): the Republic Monument stands on the depot's point
 	{
-		return Hit.ImpactPoint.Z;
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(XY, 30000.f), FVector(XY, -1000.f), ECC_Visibility, Q) || Hit.ImpactPoint.Z <= 150.f)
+		{
+			return Last;
+		}
+		const UStaticMeshComponent* C = Cast<UStaticMeshComponent>(Hit.GetComponent());
+		const FString Mesh = C && C->GetStaticMesh() ? C->GetStaticMesh()->GetPathName() : FString();
+		if (!Mesh.StartsWith(TEXT("/Game/Landmarks/")) || Mesh.Contains(TEXT("bosphorus_bridge")))
+		{
+			return Hit.ImpactPoint.Z;
+		}
+		Q.AddIgnoredComponent(C);
 	}
 	return Last;
 }
@@ -139,6 +149,35 @@ bool AElectroFleet::Load()
 		}
 		// the legs: the decoded road line (or a straight line), every 8 m, flagged under ground inside a tunnel's run
 		float LastZ = 8000.f;
+		if (Roads.Num() == 0)  // where the traffic lanes run, 5 m cells: the depot's legs start and end on a road
+		{
+			TArray<FElectroPath> Lanes;
+			ElectroLoadPaths(TEXT("lanes"), Lanes);
+			for (const FElectroPath& Ln : Lanes)
+			{
+				for (float Along = 0.f; Along < Ln.Length(); Along += 200.f)
+				{
+					FVector Pt, Dr;
+					Ln.At(Along, Pt, Dr);
+					Roads.Add(FIntPoint(FMath::FloorToInt(Pt.X / 500.f), FMath::FloorToInt(Pt.Y / 500.f)));
+				}
+			}
+		}
+		auto OnRoad = [this](const FVector2D& Pt)
+		{
+			const FIntPoint C(FMath::FloorToInt(Pt.X / 500.f), FMath::FloorToInt(Pt.Y / 500.f));
+			for (int32 dx = -1; dx <= 1; ++dx)
+			{
+				for (int32 dy = -1; dy <= 1; ++dy)
+				{
+					if (Roads.Contains(C + FIntPoint(dx, dy)))
+					{
+						return true;
+					}
+				}
+			}
+			return false;
+		};
 		const TArray<TSharedPtr<FJsonValue>> VLegs = Legs.IsValidIndex(vi) ? Legs[vi]->AsArray() : TArray<TSharedPtr<FJsonValue>>();
 		for (int32 k = 0; k < V.Stops.Num(); ++k)
 		{
@@ -182,6 +221,30 @@ bool AElectroFleet::Load()
 			{
 				Line = {FVector2D(A->Pos), FVector2D(N ? N->Pos : A->Pos)};
 				Seg.Init(0, 1);
+			}
+			// the depot's point is the square's middle (the monument there): the way out begins, the way back ends, at the
+			// first point on a road
+			if (k == 1)
+			{
+				while (Line.Num() > 2 && !OnRoad(Line[0]))
+				{
+					Line.RemoveAt(0);
+					if (Seg.Num())
+					{
+						Seg.RemoveAt(0);
+					}
+				}
+			}
+			if (k == V.Stops.Num() - 1)
+			{
+				while (Line.Num() > 2 && !OnRoad(Line.Last()))
+				{
+					Line.Pop();
+					if (Seg.Num() > Line.Num() - 1)
+					{
+						Seg.Pop();
+					}
+				}
 			}
 			// densified, heights traced, distance along
 			TArray<FVector> P;
@@ -243,6 +306,11 @@ bool AElectroFleet::Load()
 			{
 				ChargeOf.FindOrAdd(S.Node).Add(FVector4f(vi, S.Arr, S.Start, S.Dep));
 			}
+		}
+		if (V.Samples.Num() > 1)  // waiting at the depot: where the way out begins
+		{
+			V.Samples[0].P = V.Samples[1].P;
+			V.Samples[0].Yaw = V.Samples[1].Yaw;
 		}
 		End = FMath::Max(End, V.Stops.Num() ? V.Stops.Last().Arr + 15.f : End);
 		Begin = FMath::Min(Begin, V.Stops.Num() ? V.Stops[0].Dep - 5.f : Begin);
@@ -417,6 +485,11 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		V.Pos = FMath::Lerp(A.P, B.P, F);
 		V.Yaw = B.T > A.T && FVector::Dist2D(A.P, B.P) > 1.f ? A.Yaw : (Lo > 0 ? A.Yaw : B.Yaw);
 		V.bUnder = A.bUnder && B.bUnder;
+		if (Min <= S[0].T || Min >= S.Last().T)  // at the depot, before the day and after it: one behind the other, 9 m apart
+		{
+			V.Pos -= FRotator(0.f, V.Yaw, 0.f).Vector() * (900.f * Vi);
+			V.Pos.Z = Ground(FVector2D(V.Pos), V.Pos.Z);
+		}
 		const FVector Right = FRotator(0.f, V.Yaw + 90.f, 0.f).Vector();  // the right-hand lane: 1.6 m off the line
 		V.Comp->SetWorldLocationAndRotation(V.Pos + Right * 160.f, FRotator(0.f, V.Yaw, 0.f));
 		V.Comp->SetVisibility(!V.bUnder, true);

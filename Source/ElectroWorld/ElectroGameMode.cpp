@@ -829,6 +829,11 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		{
 			FrontView();
 		}
+		float StartYaw = 0.f;  // -StartYaw=degrees added to the heading (the unattended shots)
+		if (FParse::Value(FCommandLine::Get(), TEXT("-StartYaw="), StartYaw) && Controller)
+		{
+			Controller->SetControlRotation(Controller->GetControlRotation() + FRotator(0.f, StartYaw, 0.f));
+		}
 		UE_LOG(LogTemp, Display, TEXT("StartWalk: %s at %s"), bWalk ? TEXT("walking") : TEXT("no ground"), *GetActorLocation().ToString());
 		FHitResult Hit;  // what the ground trace finds, for checking
 		FCollisionQueryParams Q(TEXT("ElectroGround"), true, this);

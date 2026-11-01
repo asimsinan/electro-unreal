@@ -91,6 +91,7 @@ private:
 	float Begin = -35.f, End = 480.f, Min = -35.f;
 	bool bPlaying = true;
 	int32 Driven = -1;
+	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross (Load: the depot's legs on a road)
 	float DrivenSteer = 0.f;
 	void Animate(float DeltaSeconds);  // the wheels, the lamps
 };
