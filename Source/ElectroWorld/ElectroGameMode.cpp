@@ -14,6 +14,7 @@
 #include "GameFramework/PlayerStart.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 
@@ -146,6 +147,7 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AElectroFlyPawn::FleetRestart);
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AElectroFlyPawn::FollowNext);
 	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &AElectroFlyPawn::ToggleDrive);
+	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AElectroFlyPawn::Escape);
 	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AElectroFlyPawn::LookSlower);
 	PlayerInputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &AElectroFlyPawn::LookFaster);
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AElectroFlyPawn::MapPress);
@@ -165,6 +167,11 @@ void AElectroFlyPawn::Faster()  // the wheel: the map's zoom while it is open, e
 		H->Zoom(1.f);
 		return;
 	}
+	if (DriveVi >= 0)  // driving: the camera nearer
+	{
+		DriveDist = FMath::Max(DriveDist / 1.15f, 450.f);
+		return;
+	}
 	Speed = FMath::Min(Speed * 1.5f, 200000.f);
 	ShowSpeed();
 }
@@ -174,6 +181,11 @@ void AElectroFlyPawn::Slower()
 	if (AElectroHUD* H = Hud(); H && H->IsMapOpen())
 	{
 		H->Zoom(-1.f);
+		return;
+	}
+	if (DriveVi >= 0)  // driving: the camera farther
+	{
+		DriveDist = FMath::Min(DriveDist * 1.15f, 1100.f);
 		return;
 	}
 	Speed = FMath::Max(Speed / 1.5f, 500.f);
@@ -548,6 +560,23 @@ void AElectroFlyPawn::ToggleDrive()
 	Say(6, FString::Printf(TEXT("%s sende: W gaz, S fren ve geri, A D direksiyon (K: in)"), *F->Vehicles()[Vi].Id));
 }
 
+void AElectroFlyPawn::Escape()
+{
+	if (AElectroHUD* H = Hud(); H && H->IsMapOpen())  // the map open: closes it
+	{
+		H->ToggleMap();
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now - EscAt < 2.f)
+	{
+		UKismetSystemLibrary::QuitGame(this, Cast<APlayerController>(GetController()), EQuitPreference::Quit, false);
+		return;
+	}
+	EscAt = Now;
+	Say(7, TEXT("Çıkmak için Esc'ye tekrar bas"));
+}
+
 void AElectroFlyPawn::DriveTick(float Dt)
 {
 	AElectroFleet* F = Fleet();
@@ -624,19 +653,26 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	Sway = FMath::FInterpTo(Sway, FMath::Clamp(-Wheel * DriveSpeed / Max * .25f, -3.f, 3.f), Dt, 4.f);
 	T->SetWorldLocationAndRotation(DrivePos, FRotator(Pitch + Lean, DriveYaw, Sway));
 	F->SetSteer(Wheel);
-	// the camera 8 m behind and 3 m up, eased, looking at it; a wall between pulls it in
-	const FVector Top = DrivePos + FVector(0, 0, 250.f);
-	FVector Want = DrivePos - Fwd * 800.f + FVector(0, 0, 300.f);
-	FVector At = FMath::VInterpTo(GetActorLocation(), Want, Dt, 5.f);
-	if (GetWorld()->LineTraceSingleByChannel(Hit, Top, At, ECC_Visibility, Q))
-	{
-		At = Hit.ImpactPoint + Hit.ImpactNormal * 40.f;
-	}
-	SetActorLocation(At);
+	// the camera as in a driving game: round a point over the van's roof a little ahead of its middle, DriveDist away,
+	// 10 degrees down by default (over the roof: the road ahead in sight); the mouse turns it round the van, and 1.5 s
+	// after it was last moved it swings back behind; a wall between pulls it in
+	const FVector Pivot = DrivePos + Fwd * 100.f + FVector(0, 0, 240.f);
 	if (Controller)
 	{
-		const FRotator Aim = (DrivePos + FVector(0, 0, 150.f) - GetActorLocation()).Rotation();
-		Controller->SetControlRotation(FMath::RInterpTo(Controller->GetControlRotation(), Aim, Dt, 6.f));
+		FRotator R = Controller->GetControlRotation();
+		if (GetWorld()->GetTimeSeconds() - LookedAt > 1.5f)
+		{
+			R = FMath::RInterpTo(R, FRotator(-10.f, DriveYaw, 0.f), Dt, 2.5f);
+		}
+		R.Pitch = FMath::ClampAngle(R.Pitch, -40.f, 8.f);
+		R.Roll = 0.f;
+		Controller->SetControlRotation(R);
+		FVector At = Pivot - R.Vector() * DriveDist;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Pivot, At, ECC_Visibility, Q))
+		{
+			At = Hit.ImpactPoint + Hit.ImpactNormal * 40.f;
+		}
+		SetActorLocation(At);
 	}
 	if (AElectroHUD* H = Hud())
 	{

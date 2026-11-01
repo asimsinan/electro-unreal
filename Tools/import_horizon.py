@@ -1,6 +1,6 @@
 # U50.2: the land to the horizon (make_horizon.py's glTF tiles, Import/horizon) into the level: imported into
 # /Game/Horizon, one material for all (the vertex colour, rough), each tile an actor "hz_*" in the Horizon folder at its
-# place (index.json), out of the distance fields and casting no shadow (like the far tiles). Repeatable: the tiles are
+# place (index.json), out of the distance fields, casting no shadow (like the far tiles) and with no collision. Repeatable: the tiles are
 # imported again and the actors placed again.
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_horizon.py
 import json
@@ -103,6 +103,10 @@ for t in index["tiles"]:
     c.set_static_mesh(sm)
     c.set_editor_property("affect_distance_field_lighting", False)
     c.set_editor_property("cast_shadow", False)
+    # no collision: the import gave each 20 km tile a box round it, which took in Taksim too: the walking player
+    # started inside it and was pushed out under the world, the camera's arm shrank to nothing in it
+    c.set_collision_profile_name("NoCollision")
+    c.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
     placed += 1
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 say(f"level saved: {placed} horizon tiles")

@@ -16,7 +16,9 @@
 // The fleet (AElectroFleet): Space plays or stops it, comma and full stop slow or speed it, R starts the day again,
 // Tab follows the next vehicle from behind and above (after the last, free again). K takes the wheel of the vehicle
 // followed or the nearest within 30 m (W A S D: throttle, brake and reverse, steering; the camera behind it), K again
-// gets out on foot and the vehicle goes back to its timetable.
+// gets out on foot and the vehicle goes back to its timetable. Driving, the camera is behind and above the van as in a
+// driving game: the mouse turns it round the van (back behind it by itself after a moment), the wheel brings it
+// nearer or farther. Esc twice quits (once closes the map).
 UCLASS()
 class ELECTROWORLD_API AElectroFlyPawn : public ADefaultPawn
 {
@@ -30,8 +32,8 @@ public:
 	virtual void MoveForward(float Val) override;
 	virtual void MoveRight(float Val) override;
 	virtual void MoveUp_World(float Val) override;
-	virtual void AddControllerYawInput(float Val) override { Super::AddControllerYawInput(Val * Look); }
-	virtual void AddControllerPitchInput(float Val) override { Super::AddControllerPitchInput(Val * Look); }
+	virtual void AddControllerYawInput(float Val) override { Super::AddControllerYawInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
+	virtual void AddControllerPitchInput(float Val) override { Super::AddControllerPitchInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
 
 private:
 	void Faster();
@@ -78,6 +80,10 @@ private:
 	int32 DriveVi = -1;  // at the wheel of a vehicle of the fleet (K), -1 not
 	FVector DrivePos = FVector::ZeroVector;  // its ground point (the mesh's origin), heading, speed (cm/s), wheel angle
 	float DriveYaw = 0.f, DriveSpeed = 0.f, Wheel = 0.f;
+	float DriveDist = 650.f;  // the driving camera's distance behind (the wheel: 4.5-11 m)
+	float LookedAt = -10.f;  // when the mouse last moved (driving: the camera goes back behind after 1.5 s)
+	float EscAt = -10.f;  // Esc pressed: again within 2 s quits
+	void Escape();
 	float Lean = 0.f, Sway = 0.f;  // the body's pitch on the springs (accelerating, braking) and roll in a turn, degrees
 	float Throttle = 0.f, Steer = 0.f;  // W/S and D/A this frame
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
