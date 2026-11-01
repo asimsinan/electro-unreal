@@ -84,6 +84,7 @@ private:
 	float LookedAt = -10.f;  // when the mouse last moved (driving: the camera goes back behind after 1.5 s)
 	float EscAt = -10.f;  // Esc pressed: again within 2 s quits
 	void Escape();
+	void FrontView();  // walking: the camera round to the front, the face in view (B; again: back behind)
 	float Lean = 0.f, Sway = 0.f;  // the body's pitch on the springs (accelerating, braking) and roll in a turn, degrees
 	float Throttle = 0.f, Steer = 0.f;  // W/S and D/A this frame
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
@@ -96,6 +97,7 @@ private:
 	UPROPERTY() TObjectPtr<class UAnimationAsset> Anims[3];
 	UPROPERTY() TObjectPtr<AActor> Person;  // the MetaHuman worn over Body (which then only carries it), when built
 	UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Skin;  // what plays the idle, walk and run: Body or the MetaHuman's
+	UPROPERTY() TArray<TObjectPtr<class UStaticMeshComponent>> Shoes;  // the MetaHuman's trainers, on its foot bones
 	bool bShown = false;
 	void Show(bool bOn);
 	float Look = .35f;  // the mouse's turn rate against the engine's

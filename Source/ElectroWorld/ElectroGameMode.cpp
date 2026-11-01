@@ -6,6 +6,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Animation/AnimationAsset.h"
 #include "Engine/SkeletalMesh.h"
+#include "ReferenceSkeleton.h"
 #include "GameFramework/FloatingPawnMovement.h"
 #include "ElectroFleet.h"
 #include "ElectroHUD.h"
@@ -78,6 +79,40 @@ void AElectroFlyPawn::BeginPlay()
 			Person->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 			Skin = K;
 			Skin->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			// trainers on the bare feet (make_shoe.py, import_shoe.py): each on its foot bone, placed from the reference
+			// pose: on the ground under the ankle, its toe towards the ball of the foot, its sole flat
+			if (UStaticMesh* Shoe = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Player/Shoe/shoe/StaticMeshes/shoe.shoe")); Shoe && K->GetSkeletalMeshAsset())
+			{
+				const FReferenceSkeleton& Ref = K->GetSkeletalMeshAsset()->GetRefSkeleton();
+				auto InMesh = [&Ref](FName Bone)
+				{
+					FTransform T = FTransform::Identity;
+					for (int32 i = Ref.FindBoneIndex(Bone); i != INDEX_NONE; i = Ref.GetParentIndex(i))
+					{
+						T = T * Ref.GetRefBonePose()[i];
+					}
+					return T;
+				};
+				for (const TCHAR* Side : {TEXT("l"), TEXT("r")})
+				{
+					const FName Foot(*FString::Printf(TEXT("foot_%s"), Side)), Ball(*FString::Printf(TEXT("ball_%s"), Side));
+					if (Ref.FindBoneIndex(Foot) == INDEX_NONE || Ref.FindBoneIndex(Ball) == INDEX_NONE)
+					{
+						continue;
+					}
+					const FTransform F = InMesh(Foot), B = InMesh(Ball);
+					FVector Toe = B.GetLocation() - F.GetLocation();
+					Toe.Z = 0.f;
+					const FTransform OnGround(FRotationMatrix::MakeFromXZ(Toe.GetSafeNormal(), FVector::UpVector).ToQuat(), FVector(F.GetLocation().X, F.GetLocation().Y, 0.f));
+					UStaticMeshComponent* S = NewObject<UStaticMeshComponent>(this);
+					S->SetStaticMesh(Shoe);
+					S->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+					S->SetupAttachment(K, Foot);
+					S->RegisterComponent();
+					S->SetRelativeTransform(OnGround.GetRelativeTransform(F));
+					Shoes.Add(S);
+				}
+			}
 			Names[0] = TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop");
 			Names[1] = TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F");
 			Names[2] = TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Run_Loop_F.AS_MH_Neutral_Run_Loop_F");
@@ -111,6 +146,10 @@ void AElectroFlyPawn::Show(bool bOn)
 	if (Person)
 	{
 		Person->SetActorHiddenInGame(!bOn);
+	}
+	for (UStaticMeshComponent* S : Shoes)
+	{
+		S->SetVisibility(bOn);
 	}
 }
 
@@ -148,6 +187,7 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AElectroFlyPawn::FollowNext);
 	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &AElectroFlyPawn::ToggleDrive);
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AElectroFlyPawn::Escape);
+	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &AElectroFlyPawn::FrontView);
 	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AElectroFlyPawn::LookSlower);
 	PlayerInputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &AElectroFlyPawn::LookFaster);
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AElectroFlyPawn::MapPress);
@@ -560,6 +600,19 @@ void AElectroFlyPawn::ToggleDrive()
 	Say(6, FString::Printf(TEXT("%s sende: W gaz, S fren ve geri, A D direksiyon (K: in)"), *F->Vehicles()[Vi].Id));
 }
 
+void AElectroFlyPawn::FrontView()
+{
+	if (!bWalk || !Controller)
+	{
+		return;
+	}
+	// the camera turned round the body to face it (the body keeps its heading while it stands), a little from above
+	const float Front = FaceYaw + 180.f;
+	const bool bBack = FMath::Abs(FMath::FindDeltaAngleDegrees(Controller->GetControlRotation().Yaw, Front)) < 45.f;
+	Controller->SetControlRotation(FRotator(-8.f, bBack ? FaceYaw : Front, 0.f));
+	Say(3, bBack ? TEXT("Arkadan (B: önden)") : TEXT("Önden (B: arkadan)"));
+}
+
 void AElectroFlyPawn::Escape()
 {
 	if (AElectroHUD* H = Hud(); H && H->IsMapOpen())  // the map open: closes it
@@ -754,6 +807,10 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			}
 		}
 		ToggleWalk();
+		if (FParse::Param(FCommandLine::Get(), TEXT("FaceCam")))  // (the unattended shots: from the front)
+		{
+			FrontView();
+		}
 		UE_LOG(LogTemp, Display, TEXT("StartWalk: %s at %s"), bWalk ? TEXT("walking") : TEXT("no ground"), *GetActorLocation().ToString());
 		FHitResult Hit;  // what the ground trace finds, for checking
 		FCollisionQueryParams Q(TEXT("ElectroGround"), true, this);
