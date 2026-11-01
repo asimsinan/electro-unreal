@@ -160,6 +160,10 @@ bool AElectroFleet::Load()
 					FVector Pt, Dr;
 					Ln.At(Along, Pt, Dr);
 					Roads.Add(FIntPoint(FMath::FloorToInt(Pt.X / 500.f), FMath::FloorToInt(Pt.Y / 500.f)));
+					if (FMath::Fmod(Along, 500.f) < 1.f)
+					{
+						LaneAt.FindOrAdd(FIntPoint(FMath::FloorToInt(Pt.X / 5000.f), FMath::FloorToInt(Pt.Y / 5000.f))).Add(FVector4f(Pt.X, Pt.Y, Pt.Z, FMath::RadiansToDegrees(FMath::Atan2(Dr.Y, Dr.X))));
+					}
 				}
 			}
 		}
@@ -296,6 +300,8 @@ bool AElectroFleet::Load()
 				if (FNode* NN = NodeById.Find(S.Node))
 				{
 					NN->Kerb = P.Last();
+					NN->KerbYaw = Yaw;
+					NN->bOnRoute = true;
 				}
 			}
 			if (N && N->Kind == 'c')
@@ -432,6 +438,7 @@ void AElectroFleet::BeginPlay()
 		}
 	}
 	UE_LOG(LogElectro, Display, TEXT("Fleet: %d vehicles, %d nodes, minutes %.0f to %.0f"), Fleet.Num(), NodeById.Num(), Begin, End);
+	PlaceChargers();
 }
 
 void AElectroFleet::Tick(float DeltaSeconds)
@@ -672,4 +679,107 @@ FString AElectroFleet::Clock(float M) const
 {
 	const int32 T = FMath::RoundToInt(480.f + M);  // plan minute 0 is 08:00
 	return FString::Printf(TEXT("%02d:%02d"), FMath::FloorToInt(T / 60.f), ((T % 60) + 60) % 60);
+}
+
+void AElectroFleet::PlaceChargers()
+{
+	// one place for the stations at the same point (Open Charge Map lists a place's chargers apart): its road and heading
+	// from the route that comes there, else from the nearest lane within 150 m; the units 6 m apart along it on the
+	// right-hand pavement (4.2 m off the lane's line, short of a wall), facing the road, a green bay before each
+	if (!ChargerMesh)
+	{
+		return;
+	}
+	UInstancedStaticMeshComponent* Units = NewObject<UInstancedStaticMeshComponent>(this);
+	Units->SetStaticMesh(ChargerMesh);
+	Units->SetupAttachment(RootComponent);
+	Units->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	Units->RegisterComponent();
+	UInstancedStaticMeshComponent* Bays = NewObject<UInstancedStaticMeshComponent>(this);
+	Bays->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+	if (BayMaterial)
+	{
+		Bays->SetMaterial(0, BayMaterial);
+	}
+	Bays->SetupAttachment(RootComponent);
+	Bays->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	Bays->SetCastShadow(false);
+	Bays->bAffectDistanceFieldLighting = false;
+	Bays->RegisterComponent();
+	TMap<FIntPoint, TArray<const FNode*>> Places;
+	for (const TPair<FString, FNode>& N : NodeById)
+	{
+		if (N.Value.Kind == 's')
+		{
+			Places.FindOrAdd(FIntPoint(FMath::RoundToInt(N.Value.Pos.X / 300.f), FMath::RoundToInt(N.Value.Pos.Y / 300.f))).Add(&N.Value);
+		}
+	}
+	FCollisionQueryParams Q(TEXT("ElectroChargers"), true, this);
+	for (TActorIterator<AElectroInstances> It(GetWorld()); It; ++It)
+	{
+		Q.AddIgnoredActor(*It);
+	}
+	int32 Placed = 0;
+	for (const TPair<FIntPoint, TArray<const FNode*>>& Pl : Places)
+	{
+		const FNode* Lead = Pl.Value[0];
+		for (const FNode* N : Pl.Value)
+		{
+			if (N->bOnRoute)
+			{
+				Lead = N;
+			}
+		}
+		FVector Road = Lead->bOnRoute ? Lead->Kerb : Lead->Pos;
+		float Yaw = Lead->KerbYaw;
+		bool bRoad = Lead->bOnRoute;
+		if (!bRoad)  // the nearest lane
+		{
+			const FIntPoint C(FMath::FloorToInt(Road.X / 5000.f), FMath::FloorToInt(Road.Y / 5000.f));
+			float Best = 15000.f * 15000.f;
+			for (int32 dx = -3; dx <= 3; ++dx)
+			{
+				for (int32 dy = -3; dy <= 3; ++dy)
+				{
+					if (const TArray<FVector4f>* L = LaneAt.Find(C + FIntPoint(dx, dy)))
+					{
+						for (const FVector4f& V : *L)
+						{
+							const float D = FVector2D::DistSquared(FVector2D(V.X, V.Y), FVector2D(Road));
+							if (D < Best)
+							{
+								Best = D;
+								Road = FVector(V.X, V.Y, V.Z);
+								Yaw = V.W;
+								bRoad = true;
+							}
+						}
+					}
+				}
+			}
+		}
+		const FVector Fwd = FRotator(0.f, Yaw, 0.f).Vector(), Right = FRotator(0.f, Yaw + 90.f, 0.f).Vector();
+		for (int32 u = 0; u < Pl.Value.Num(); ++u)
+		{
+			const FVector Along = Road + Fwd * (600.f * (u - (Pl.Value.Num() - 1) * .5f));
+			float Off = bRoad ? 420.f : 0.f;
+			FHitResult Hit;
+			if (bRoad && GetWorld()->LineTraceSingleByChannel(Hit, Along + Right * 150.f + FVector(0, 0, 100.f), Along + Right * 520.f + FVector(0, 0, 100.f), ECC_Visibility, Q))
+			{
+				Off = FMath::Max(150.f + Hit.Distance - 90.f, 260.f);  // short of the wall
+			}
+			FVector At = Along + Right * Off;
+			At.Z = Ground(FVector2D(At), Along.Z);
+			Units->AddInstance(FTransform(FRotator(0.f, Yaw - 90.f, 0.f), At), true);
+			UE_LOG(LogElectro, Verbose, TEXT("Charger %s at %s yaw %.0f%s"), *Lead->Name, *At.ToString(), Yaw - 90.f, bRoad ? TEXT("") : TEXT(" (no road)"));
+			if (bRoad)
+			{
+				FVector B = Along + Right * 170.f;
+				B.Z = Ground(FVector2D(B), Along.Z) + 1.f;
+				Bays->AddInstance(FTransform(FRotator(0.f, Yaw, 0.f), B, FVector(5.5f, 2.2f, .02f)), true);
+			}
+			++Placed;
+		}
+	}
+	UE_LOG(LogElectro, Display, TEXT("Fleet: %d chargers at %d places"), Placed, Places.Num());
 }

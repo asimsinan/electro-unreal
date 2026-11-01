@@ -29,11 +29,15 @@ public:
 	// on a hub at its centre, rolling as the van goes, the front ones steering
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> WheelMeshes;
 	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> RouteMaterial;  // the route paint, "Color"
+	// the chargers at the plan's stations (make_charger.py, import_charger.py): a unit for each of a place's stations on its
+	// pavement facing the road, a green bay before each on the road
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UStaticMesh> ChargerMesh;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> BayMaterial;
 	UPROPERTY(EditAnywhere, Category = "Electro") float Rate = 1.f / 60.f;  // plan minutes a second: real time (2, 120 times it, sped the vans past)
 	UPROPERTY(EditAnywhere, Category = "Electro") bool bClock = true;  // the time of day follows the plan's clock
 
 	struct FStop { FString Node; float Arr = 0.f, Start = 0.f, Dep = 0.f, Soc = 0.f, SocDep = 0.f, Load = 0.f; };
-	struct FNode { FString Id, Name; TCHAR Kind = 'c'; FVector Pos = FVector::ZeroVector; FVector Kerb = FVector::ZeroVector; float Ready = 0.f, Due = 0.f; };
+	struct FNode { FString Id, Name; TCHAR Kind = 'c'; FVector Pos = FVector::ZeroVector; FVector Kerb = FVector::ZeroVector; float KerbYaw = 0.f; bool bOnRoute = false; float Ready = 0.f, Due = 0.f; };
 	struct FSample { float T; FVector P; float Yaw; bool bUnder; };
 	struct FVehicle
 	{
@@ -94,4 +98,6 @@ private:
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross (Load: the depot's legs on a road)
 	float DrivenSteer = 0.f;
 	void Animate(float DeltaSeconds);  // the wheels, the lamps
+	void PlaceChargers();
+	TMap<FIntPoint, TArray<FVector4f>> LaneAt;  // 50 m cells: the lanes every 5 m (x, y, z, heading), for the chargers
 };
