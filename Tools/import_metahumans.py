@@ -9,6 +9,9 @@ import unreal
 
 eal = unreal.EditorAssetLibrary
 PLAYER = "Bruce"
+# off: in the default T-shirt and shorts all alike they looked worse than Quaternius' people in suits, hoodies, jeans
+# and skirts, who are the crowd (the user, 2026-11-01: no clothes pack); only the player wears a MetaHuman
+DRESSED = False
 CROWD = {"Lorenzo", "Lorenzo2", "Walter", "Walter2", "Victor", "Victor2", "Orlando", "Orlando2", "Vivian", "Vivian2", "Celeste",
          "Celeste2", "Jelena2", "Jelena3"}
 WALK = "/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Walk_Loop_F"
@@ -21,7 +24,7 @@ def say(m):
 classes = []
 for p in sorted(eal.list_assets("/Game/MetaHumans", recursive=True, include_folder=False)):
     name = p.split(".")[0].rsplit("/", 1)[-1]
-    if name.startswith("BP_MH_") and name[6:] in CROWD - {PLAYER}:
+    if DRESSED and name.startswith("BP_MH_") and name[6:] in CROWD - {PLAYER}:
         c = eal.load_blueprint_class(p.split(".")[0])
         if c:
             classes.append(c)

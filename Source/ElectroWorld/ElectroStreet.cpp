@@ -289,6 +289,19 @@ void AElectroCrowd::BeginPlay()
 			}
 		}
 	}
+	TArray<FElectroPath> Lanes;  // where the cars go, for the wanderers to keep off
+	ElectroLoadPaths(TEXT("lanes"), Lanes);
+	for (const FElectroPath& L : Lanes)
+	{
+		for (float S = 0.f; S < L.Length(); S += 200.f)
+		{
+			FVector P, D;
+			L.At(S, P, D);
+			Roads.Add(FIntPoint(FMath::FloorToInt(P.X / 500.f), FMath::FloorToInt(P.Y / 500.f)));
+		}
+	}
+	OpenFirst = Walks.Num();
+	Walks.AddDefaulted(OpenSlots);
 	for (int32 n = 0; n < Count; ++n)
 	{
 		FWalker W;
@@ -307,10 +320,10 @@ void AElectroCrowd::BeginPlay()
 			W.Comp->PlayAnimation(WalkAnims[B], true);
 		}
 		Vary(W.Comp);
-		W.V = Rng.FRandRange(105.f, 150.f);
+		W.V = Rng.FRandRange(85.f, 160.f);  // a stroll to a hurry
 		W.Comp->SetPlayRate(W.V / AnimSpeed);
 		W.Comp->SetPosition(Rng.FRand());
-		W.Side = Rng.FRandRange(10.f, 90.f);  // right of the walk's line, in the walking direction
+		W.Frac = Rng.FRand() < .8f ? Rng.FRandRange(0.f, 1.f) : Rng.FRandRange(-.7f, 0.f);  // mostly keeping right, in the walking direction
 		W.Comp->SetVisibility(false);
 		People.Add(W);
 	}
@@ -416,6 +429,31 @@ void AElectroCrowd::Vary(USkeletalMeshComponent* Comp)
 
 bool AElectroCrowd::Respawn(FWalker& W, const FVector& Cam)
 {
+	// two in five across the open places the walks do not reach (squares, forecourts), if one is found
+	if (Rng.FRand() < .4f && Wander(W, Cam))
+	{
+		return true;
+	}
+	// a quarter of them with company: beside or just behind someone already walking (30 m off the camera or more), at
+	// their pace
+	if (Rng.FRand() < .25f)
+	{
+		for (int32 Try = 0; Try < 5; ++Try)
+		{
+			const FWalker& O = People[Rng.RandRange(0, People.Num() - 1)];
+			const float D = O.Comp->GetVisibleFlag() ? FVector::Dist2D(O.Comp->GetComponentLocation(), Cam) : 0.f;
+			if (&O != &W && D > 3000.f && D < Radius)
+			{
+				W.Walk = O.Walk;
+				W.S = O.S - O.Dir * Rng.FRandRange(-40.f, 110.f);
+				W.Dir = O.Dir;
+				W.V = O.V;
+				W.Frac = FMath::Clamp(O.Frac + (Rng.FRand() < .5f ? -.3f : .3f), -1.f, 1.f);
+				W.Comp->SetPlayRate(W.V / AnimSpeed);
+				return true;
+			}
+		}
+	}
 	for (int32 Try = 0; Try < 12; ++Try)  // a random cell within the circle, a random sample in it
 	{
 		const FVector2D Off = FVector2D(Rng.FRandRange(-1.f, 1.f), Rng.FRandRange(-1.f, 1.f)) * Radius;
@@ -423,11 +461,120 @@ bool AElectroCrowd::Respawn(FWalker& W, const FVector& Cam)
 		if (const TArray<FVector2f>* L = Grid.Find(C))
 		{
 			const FVector2f& Pick = (*L)[Rng.RandRange(0, L->Num() - 1)];
+			const float S = Pick.Y + Rng.FRandRange(0.f, 2000.f);
+			FVector P, D;
+			Walks[int32(Pick.X)].At(S, P, D);
+			bool bFree = true;  // not within 3 m of anyone already walking: no rows, no clumps
+			for (const FWalker& O : People)
+			{
+				if (O.Comp->GetVisibleFlag() && FVector::DistSquared2D(O.Comp->GetComponentLocation(), P) < 300.f * 300.f)
+				{
+					bFree = false;
+					break;
+				}
+			}
+			if (!bFree)
+			{
+				continue;
+			}
 			W.Walk = int32(Pick.X);
-			W.S = Pick.Y + Rng.FRandRange(0.f, 2000.f);
+			W.S = S;
 			W.Dir = Rng.FRand() < .5f ? 1.f : -1.f;
 			return true;
 		}
+	}
+	return false;
+}
+
+bool AElectroCrowd::Wander(FWalker& W, const FVector& Cam)
+{
+	// a free slot (nobody on it now)
+	int32 Slot = -1;
+	for (int32 k = OpenFirst; k < Walks.Num() && Slot < 0; ++k)
+	{
+		Slot = k;
+		for (const FWalker& O : People)
+		{
+			if (O.Walk == k && O.Comp->GetVisibleFlag() && &O != &W)
+			{
+				Slot = -1;
+				break;
+			}
+		}
+	}
+	if (Slot < 0)
+	{
+		return false;
+	}
+	auto ByRoad = [&](const FVector& P)  // a traffic lane within about 5-10 m
+	{
+		const FIntPoint C(FMath::FloorToInt(P.X / 500.f), FMath::FloorToInt(P.Y / 500.f));
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			for (int32 dy = -1; dy <= 1; ++dy)
+			{
+				if (Roads.Contains(C + FIntPoint(dx, dy)))
+				{
+					return true;
+				}
+			}
+		}
+		return false;
+	};
+	FHitResult Hit;
+	for (int32 Try = 0; Try < 12; ++Try)
+	{
+		// a place within the circle at street level (a walk in its 100 m cell gives the level), open to the sky (not in a
+		// building or under an arcade), off the roads
+		const FVector2D Off = FVector2D(Rng.FRandRange(-1.f, 1.f), Rng.FRandRange(-1.f, 1.f)) * Radius;
+		const FIntPoint C(FMath::FloorToInt((Cam.X + Off.X) / 10000.f), FMath::FloorToInt((Cam.Y + Off.Y) / 10000.f));
+		const TArray<FVector2f>* L = Grid.Find(C);
+		if (!L)
+		{
+			continue;
+		}
+		const FVector2f& Ref = (*L)[Rng.RandRange(0, L->Num() - 1)];
+		FVector R, D;
+		Walks[int32(Ref.X)].At(Ref.Y, R, D);
+		FVector A(Cam.X + Off.X, Cam.Y + Off.Y, R.Z);
+		if (ByRoad(A) || !GetWorld()->LineTraceSingleByChannel(Hit, A + FVector(0, 0, 300.f), A - FVector(0, 0, 400.f), ECC_Visibility, GroundQ))
+		{
+			continue;
+		}
+		A.Z = Hit.ImpactPoint.Z;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, A + FVector(0, 0, 50.f), A + FVector(0, 0, 2000.f), ECC_Visibility, GroundQ))
+		{
+			continue;
+		}
+		// 30 m on, a way of its own: no wall at knee height, the ground level (a kerb at most, and a gentle slope), off
+		// the roads all along
+		const FVector Dir = FRotator(0.f, Rng.FRandRange(0.f, 360.f), 0.f).Vector();
+		const float Len = 3000.f;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, A + FVector(0, 0, 60.f), A + Dir * Len + FVector(0, 0, 60.f), ECC_Visibility, GroundQ))
+		{
+			continue;
+		}
+		bool bGood = true;
+		float Z = A.Z;
+		for (float S = 300.f; S <= Len && bGood; S += 300.f)
+		{
+			const FVector P = A + Dir * S;
+			bGood = !ByRoad(P) && GetWorld()->LineTraceSingleByChannel(Hit, FVector(P.X, P.Y, Z + 60.f), FVector(P.X, P.Y, Z - 120.f), ECC_Visibility, GroundQ)
+				&& FMath::Abs(Hit.ImpactPoint.Z - Z) < 25.f;
+			Z = Hit.ImpactPoint.Z;
+		}
+		if (!bGood)
+		{
+			continue;
+		}
+		FElectroPath& Path = Walks[Slot];
+		Path.P = {A, FVector(A.X + Dir.X * Len, A.Y + Dir.Y * Len, Z)};
+		Path.Cum = {0.f, FVector::Dist(Path.P[0], Path.P[1])};
+		Path.V = 1.f;
+		W.Walk = Slot;
+		W.S = Rng.FRandRange(0.f, Len * .3f);
+		W.Dir = 1.f;
+		return true;
 	}
 	return false;
 }
@@ -437,15 +584,57 @@ void AElectroCrowd::Place(FWalker& W)
 	FVector Pos, Dir;
 	Walks[W.Walk].At(W.S, Pos, Dir);
 	Dir *= W.Dir;
-	const FVector Side = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal() * (W.Side + W.Aside);  // UE's y is south: (-y, x) is the right
-	const FVector At = Pos + Side;
-	// the walk's line runs straight between its points, the ground does not (a hump, the kerb's slope): the feet on the
-	// city's triangles, traced from 2 m over to 4 m under about every half second each, eased (no step)
+	const FVector Right = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal();  // UE's y is south: (-y, x) is the right
 	W.TraceIn -= StepDt;
-	if (W.TraceIn <= 0.f || W.bSnap)
+	const bool bTrace = W.TraceIn <= 0.f || W.bSnap;
+	FHitResult Hit;
+	if (bTrace)
 	{
-		FHitResult Hit;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 200.f), At - FVector(0, 0, 400.f), ECC_Visibility, GroundQ))
+		// the width to spread over, about every half second each: from the walk's ground out right and left, every step
+		// of the way a wall at knee height (stop 35 cm short) or the ground off its level by more than a kerb (12 cm, and
+		// the slope across: stop at the last good step), up to 5 m. A pavement keeps them on it, a square or a wide
+		// pedestrian street lets them spread over it
+		float Line = Pos.Z + W.Want;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Pos + FVector(0, 0, W.bSnap ? 120.f : W.Want + 60.f), Pos - FVector(0, 0, 400.f), ECC_Visibility, GroundQ))
+		{
+			Line = Hit.ImpactPoint.Z;
+		}
+		auto Free = [&](const FVector& Out)
+		{
+			const FVector Knee(Pos.X, Pos.Y, Line + 60.f);
+			float Last = 0.f;
+			for (const float D : {60.f, 120.f, 200.f, 320.f, 500.f})
+			{
+				if (GetWorld()->LineTraceSingleByChannel(Hit, Knee + Out * Last, Knee + Out * D, ECC_Visibility, GroundQ))
+				{
+					return FMath::Max(Last + Hit.Distance - 35.f, 0.f);
+				}
+				const FVector B = Knee + Out * D;
+				if (!GetWorld()->LineTraceSingleByChannel(Hit, B, B - FVector(0, 0, 180.f), ECC_Visibility, GroundQ)
+					|| FMath::Abs(Hit.ImpactPoint.Z - Line) > 12.f + .04f * D)
+				{
+					return Last;
+				}
+				Last = D;
+			}
+			return Last;
+		};
+		W.RoomR = Free(Right);
+		W.RoomL = Free(-Right);
+	}
+	// its own place across the width (eased as the width changes), pushed aside by whoever comes near; never past a wall
+	// or the edge
+	const float Keep = W.Frac >= 0.f ? W.Frac * W.RoomR : W.Frac * W.RoomL;
+	W.Side = W.bSnap ? Keep : FMath::FInterpTo(W.Side, Keep, StepDt, 1.5f);
+	const float Off = FMath::Clamp(W.Side + W.Aside, -W.RoomL, W.RoomR);
+	const FVector At = Pos + Right * Off;
+	// the walk's line runs straight between its points, the ground does not (a hump, the kerb's slope): the feet on the
+	// city's triangles, traced from 60 cm over the feet (a kerb or a step up, not an awning or a balcony over the head;
+	// from 1.2 m over the line when just placed) to 4 m under, eased (no step)
+	if (bTrace)
+	{
+		const float Up = W.bSnap ? 120.f : W.Lift + 60.f;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, Up), At - FVector(0, 0, 400.f), ECC_Visibility, GroundQ))
 		{
 			W.Want = Hit.ImpactPoint.Z - At.Z;
 		}
@@ -483,9 +672,10 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
 	StepDt = Dt;
-	// people do not walk through each other or the player: whoever comes near pushes them aside (to their chosen side,
-	// kept while it lasts, so nobody flips from side to side), eased in and out; the one behind slows to the pace
-	// ahead, and nobody walks into the player standing in the way
+	// people do not walk through each other or the player: whoever comes near pushes them aside up to 1 m (to their
+	// chosen side, kept while it lasts, so nobody flips from side to side; never into a wall, Place), eased in and out;
+	// the one behind slows to the pace ahead, one crossing the way lets the other by, and nobody walks into the player
+	// standing in the way
 	TMap<FIntPoint, TArray<int32>> Cells;
 	for (int32 i = 0; i < People.Num(); ++i)
 	{
@@ -540,15 +730,21 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				{
 					for (int32 j : *Cell)
 					{
-						if (j != i && Avoid(People[j].Comp->GetComponentLocation() - L, 90.f, 1.f) && People[j].Dir == W.Dir && People[j].Walk == W.Walk)
+						if (j != i && Avoid(People[j].Comp->GetComponentLocation() - L, 90.f, 1.f))
 						{
-							Pace[i] = FMath::Min(Pace[i], People[j].V * .9f);
+							// the one ahead on the same walk: its pace; anyone else across the way: let them by
+							Pace[i] = FMath::Min(Pace[i], People[j].Dir == W.Dir && People[j].Walk == W.Walk ? People[j].V * .9f : W.V * .3f);
 						}
 					}
 				}
 			}
 		}
-		W.Aside = FMath::FInterpTo(W.Aside, FMath::Clamp(Push * 1.5f, -170.f, 170.f), Dt, 2.5f);
+		const float Out = W.Side + FMath::Clamp(Push * 1.5f, -100.f, 100.f);  // a wall on the side it steps to: the other way, if there is room
+		if ((Push > 0.f && Out > W.RoomR && W.RoomL > 60.f) || (Push < 0.f && -Out > W.RoomL && W.RoomR > 60.f))
+		{
+			W.Dodge = -W.Dodge;
+		}
+		W.Aside = FMath::FInterpTo(W.Aside, FMath::Clamp(Push * 1.5f, -100.f, 100.f), Dt, 2.5f);
 		if (FMath::Abs(W.Aside) < 1.f && Push == 0.f)
 		{
 			W.Aside = 0.f;

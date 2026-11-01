@@ -72,7 +72,7 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> Bodies;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UAnimationAsset>> WalkAnims;  // one per body
-	UPROPERTY(EditAnywhere, Category = "Electro") int32 Count = 360;
+	UPROPERTY(EditAnywhere, Category = "Electro") int32 Count = 220;  // (360 walked like an army: in rows, close)
 	UPROPERTY(EditAnywhere, Category = "Electro") float Radius = 12000.f;  // cm round the camera
 	UPROPERTY(EditAnywhere, Category = "Electro") float MeshYaw = -90.f;  // the bodies' forward against +x (Quaternius' models face Unreal's +y: their eyes, measured)
 	UPROPERTY(EditAnywhere, Category = "Electro") float AnimSpeed = 130.f;  // cm/s the walk animation covers at rate 1
@@ -89,10 +89,17 @@ private:
 	{
 		int32 Walk = 0; float S = 0.f; float Dir = 1.f; float V = 130.f; float Side = 0.f; float Aside = 0.f; float Dodge = 1.f;
 		float Lift = 0.f, Want = 0.f, TraceIn = 0.f;  // the city's ground over or under the walk's line (traced now and then)
+		// how far it may stand right and left of the walk's line: to a wall (35 cm short of it) or the kerb's edge, up to
+		// 5 m (traced with the ground); where across that it keeps (-1 the left edge, 1 the right)
+		float RoomR = 0.f, RoomL = 0.f, Frac = .4f;
 		bool bSnap = true;  // just placed: straight onto the ground
 		TObjectPtr<USkeletalMeshComponent> Comp;
 	};
 	bool Respawn(FWalker& W, const FVector& Cam);
+	bool Wander(FWalker& W, const FVector& Cam);  // a walk of its own across an open paved place (a square, a forecourt)
+	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross: no wandering there
+	int32 OpenFirst = 0;  // Walks from here on: the wanderers' own (OpenSlots of them, reused)
+	static constexpr int32 OpenSlots = 64;
 	void Place(FWalker& W);
 	void Vary(USkeletalMeshComponent* Comp);
 	void Dress(float Dt);  // the MetaHumans onto the nearest walkers

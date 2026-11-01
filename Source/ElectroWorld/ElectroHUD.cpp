@@ -292,7 +292,7 @@ void AElectroHUD::DrawHelp()
 		TEXT("Arazi: AWS Terrain Tiles (SRTM, GMTED ve diğerleri)"),
 		TEXT("\"Galata Kulesi\": Bar0nline, Sketchfab (CC BY 4.0)"),
 		TEXT("\"Maiden's Tower, Istanbul (night lit)\": Dimiter, Sketchfab (CC BY 4.0)"),
-		TEXT("Yakındaki insanlar: MetaHuman (Epic Games)   ·   Yayalar: Quaternius (CC0)"),
+		TEXT("Oyuncunun bedeni: MetaHuman (Epic Games)   ·   Yayalar: Quaternius (CC0)"),
 		TEXT("Dokular: ambientCG (CC0)   ·   Yazı: Roboto (Apache 2.0)"),
 		TEXT("Bank, çöp kutusu, saksı, rögar kapakları, grafiti: Quixel Megascans (Fab)"),
 		TEXT("Kat dağılımı: İBB Açık Veri, Mahalle Bazlı Bina Sayıları 2017 (İBB Açık Veri Lisansı)"),
