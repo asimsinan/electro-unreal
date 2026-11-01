@@ -8,7 +8,7 @@
 import unreal
 
 eal = unreal.EditorAssetLibrary
-PLAYER = "Bruce"
+PLAYER = "Player"
 # off: in the default T-shirt and shorts all alike they looked worse than Quaternius' people in suits, hoodies, jeans
 # and skirts, who are the crowd (the user, 2026-11-01: no clothes pack); only the player wears a MetaHuman
 DRESSED = False
