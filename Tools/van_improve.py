@@ -2,7 +2,9 @@
 # truck_<colour>.glb: its domed glass cab, livery and wheels kept): every edge sharper than 30 degrees rounded off
 # (bevel, 3 cm, four segments, the normals hardened and weighted: the flat panels stay flat, the edges catch the
 # light as a made van's do), a light bar right across the front at the foot of the glass, slim headlamps low in
-# the front panel's corners (a lit strip over two lenses, the indicator), wipers on the windscreen and door handles. The new
+# the front panel's corners (a lit strip over two lenses, the indicator), wipers on the windscreen and door handles;
+# at the back a rounded bumper with a step, upright lamp clusters, a third brake lamp, the doors' split, handles and
+# hinges; on the box's sides the sliding door's edges and its rail's cover. The new
 # parts take the model's own material slots (Unreal's materials go by those names, make_truck.py). Written as
 # Import/van/truck_<colour>.glb for import_van.py; the .blend kept beside it for renders.
 # Run: Blender --background --factory-startup --python Tools/van_improve.py -- <colour>
@@ -56,14 +58,23 @@ bm = bmesh.new()
 bm.from_mesh(body.data)
 keep = [i for i, m in enumerate(body.data.materials) if m.name in ("trk_glass", "trk_livery")]  # (the cab door's logo stays)
 gone = [f for f in bm.faces if f.material_index not in keep and f.calc_center_median().x > NX0 and f.calc_center_median().z < NZ1]
+# the rear's thin tail bars, its indicators and plate, the bumper and the underbody's tail (the doors' livery and the
+# box's paint stay)
+names = [m.name for m in body.data.materials]
+for f in bm.faces:
+    c, m = f.calc_center_median(), names[f.material_index]
+    if f in gone:
+        continue
+    if m == "trk_tail" or (m in ("trk_amber", "trk_plate") and c.x < -2.3) or (m in ("trk_plastic", "trk_chassis", "trk_gloss") and c.x < -2.0 and c.z < 0.62):
+        gone.append(f)
 bmesh.ops.delete(bm, geom=gone, context="FACES")
 bm.to_mesh(body.data)
 bm.free()
 
 
-def rounded(name, mat, x0, x1, y, z0, z1, corner, top, foot, arch=True):
-    """A box x0-x1, -y..y, z0-z1 in the body's frame, its front upright edges rounded by corner, its front top edge by
-    top, its front foot by foot; the front wheel's arch cut out."""
+def rounded(name, mat, x0, x1, y, z0, z1, corner, top, foot, arch=True, back=False):
+    """A box x0-x1, -y..y, z0-z1 in the body's frame, its front (back: rear) upright edges rounded by corner, the top
+    edge there by top, the foot by foot; the front wheel's arch cut out."""
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -71,13 +82,14 @@ def rounded(name, mat, x0, x1, y, z0, z1, corner, top, foot, arch=True):
         v.co.x = x0 if v.co.x < 0 else x1
         v.co.y = -y if v.co.y < 0 else y
         v.co.z = z0 if v.co.z < 0 else z1
-    front = lambda e: all(v.co.x > x1 - 1e-4 for v in e.verts)
+    front = (lambda e: all(v.co.x < x0 + 1e-4 for v in e.verts)) if back else (lambda e: all(v.co.x > x1 - 1e-4 for v in e.verts))
     upright = [e for e in bm.edges if front(e) and abs(e.verts[0].co.z - e.verts[1].co.z) > 1e-4]
     bmesh.ops.bevel(bm, geom=upright, offset=corner, segments=10, profile=0.5, affect="EDGES", clamp_overlap=True)
     for width, zv in ((top, z1), (foot, z0)):
         if width <= 0:
             continue
-        edges = [e for e in bm.edges if all(abs(v.co.z - zv) < 1e-4 and v.co.x > x1 - corner - 1e-3 for v in e.verts)]
+        near = (lambda v: v.co.x < x0 + corner + 1e-3) if back else (lambda v: v.co.x > x1 - corner - 1e-3)
+        edges = [e for e in bm.edges if all(abs(v.co.z - zv) < 1e-4 and near(v) for v in e.verts)]
         bmesh.ops.bevel(bm, geom=edges, offset=width, segments=6, profile=0.5, affect="EDGES", clamp_overlap=True)
     bm.to_mesh(me)
     bm.free()
@@ -110,6 +122,32 @@ for s in (-1.0, 1.0):
     for hx in (1.02, 0.42):
         parts.append(part("handle", "trk_plastic", (0.16, 0.012, 0.028), (hx, s * 0.886, 1.22)))
 parts.append(part("plate", "trk_plate", (0.006, 0.52, 0.11), (NX1 + 0.04, 0, 0.385)))
+
+# ---- the rear: a bumper rounded at its corners with a step in the middle, upright lamp clusters in the corners (the
+# tail lamp over the indicator over the reversing lamp over a reflector, the red turning round onto the side), a third
+# brake lamp on top, the doors' split, handles and hinges, the plate and its lamp
+RX = -2.452  # the rear face
+parts.append(rounded("rear_bumper", "trk_plastic", RX - 0.075, -2.02, NY + 0.012, NZ0, 0.56, 0.12, 0.03, 0.04, arch=False, back=True))
+parts.append(part("step", "trk_gloss", (0.11, 0.86, 0.025), (RX - 0.05, 0, 0.565)))
+for s in (-1.0, 1.0):
+    y = s * 0.80
+    parts.append(part("tail_housing", "trk_gloss", (0.035, 0.15, 0.66), (RX - 0.012, y, 0.97)))
+    parts.append(part("tail", "trk_tail", (0.012, 0.13, 0.25), (RX - 0.031, y, 1.155)))
+    parts.append(part("tail_side", "trk_tail", (0.06, 0.012, 0.25), (RX + 0.03, s * (NY + 0.006), 1.155)))
+    parts.append(part("tail_indicator", "trk_amber", (0.012, 0.13, 0.12), (RX - 0.031, y, 0.96)))
+    parts.append(part("tail_reverse", "trk_plate", (0.012, 0.13, 0.09), (RX - 0.031, y, 0.84)))  # (clear, unlit: not reversing)
+    parts.append(part("tail_reflector", "trk_tail", (0.012, 0.13, 0.05), (RX - 0.031, y, 0.70)))
+    parts.append(part("door_handle", "trk_chrome", (0.02, 0.022, 0.16), (RX - 0.016, s * 0.06, 1.27)))
+    for hz in (0.82, 1.52, 2.14):
+        parts.append(part("hinge", "trk_gloss", (0.03, 0.05, 0.09), (RX - 0.012, s * 0.86, hz)))
+    # the sliding door's edges (narrow dark gaps) and the cover of its rail along the back of the box
+    for gx in (0.70, -0.62):
+        parts.append(part("door_gap", "trk_gloss", (0.008, 0.006, 1.62), (gx, s * (NY + 0.012), 1.42)))
+    parts.append(part("rail_cover", "trk_gloss", (1.36, 0.022, 0.035), (-1.30, s * (NY + 0.014), 2.05)))
+parts.append(part("door_split", "trk_gloss", (0.006, 0.008, 1.72), (RX - 0.004, 0, 1.43)))
+parts.append(part("brake_third", "trk_tail", (0.02, 0.36, 0.03), (RX - 0.012, 0, 2.31)))
+parts.append(part("plate_rear", "trk_plate", (0.006, 0.52, 0.11), (RX - 0.082, 0, 0.43)))
+parts.append(part("plate_lamp", "trk_lamp", (0.01, 0.08, 0.012), (RX - 0.085, 0, 0.495)))
 # the badge: a disc on the panel showing the atlas's round logo (u 0.498-0.613, v 0.601-0.757)
 bpy.ops.mesh.primitive_circle_add(vertices=48, radius=0.075, fill_type="NGON", location=(FX + 0.016, 0, 0.80), rotation=(0, math.radians(90), 0))
 badge = bpy.context.object
