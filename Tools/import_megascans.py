@@ -64,7 +64,10 @@ def sheet_master(name, with_relief):
         mel.connect_material_property(nm, "RGB", unreal.MaterialProperty.MP_NORMAL)
         r = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -600, 600)
         r.set_editor_property("parameter_name", "Rough")
-        r.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+        # masks (the maps are TC_MASKS) and a linear default: Linear Color with the engine's sRGB default did not compile,
+        # and the covers showed the default material
+        r.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        r.set_editor_property("texture", unreal.load_asset(f"{GAME}/manhole_1/manhole_1/Textures/manhole_1_R"))
         mel.connect_material_property(r, "G", unreal.MaterialProperty.MP_ROUGHNESS)
     else:
         k = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -300, 300)
