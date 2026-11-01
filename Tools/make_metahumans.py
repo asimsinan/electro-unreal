@@ -32,10 +32,15 @@ def character(name):
 
 
 def textures(c):
-    t = unreal.MetaHumanCharacterTextureRequestParams()
-    t.blocking = True
-    t.report_progress = False
-    sub.request_texture_sources(c, t)
+    # up to four times: the service answers 403 ("Eula Not Accepted") now and then, and the next request gets them (seen
+    # in the editor too)
+    for _ in range(4):
+        t = unreal.MetaHumanCharacterTextureRequestParams()
+        t.blocking = True
+        t.report_progress = False
+        sub.request_texture_sources(c, t)
+        if c.get_editor_property("has_high_resolution_textures"):
+            return
 
 
 for name in [n.strip() for n in os.environ.get("MH_NAMES", "Ada").split(",") if n.strip()]:
