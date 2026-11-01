@@ -78,6 +78,7 @@ private:
 	int32 DriveVi = -1;  // at the wheel of a vehicle of the fleet (K), -1 not
 	FVector DrivePos = FVector::ZeroVector;  // its ground point (the mesh's origin), heading, speed (cm/s), wheel angle
 	float DriveYaw = 0.f, DriveSpeed = 0.f, Wheel = 0.f;
+	float Lean = 0.f, Sway = 0.f;  // the body's pitch on the springs (accelerating, braking) and roll in a turn, degrees
 	float Throttle = 0.f, Steer = 0.f;  // W/S and D/A this frame
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
 	bool bThird = true;  // walking: from behind

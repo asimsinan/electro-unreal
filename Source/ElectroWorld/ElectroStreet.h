@@ -170,6 +170,7 @@ public:
 	void Step(float Hours) { Hour = FMath::Fmod(Hour + Hours + 24.f, 24.f); Apply(); }
 	void ToggleRun() { DayMinutes = DayMinutes > 0.f ? 0.f : 4.f; }
 	bool IsRunning() const { return DayMinutes > 0.f; }
+	float NightNow() const { return Night; }  // 0 by day, 1 at night
 	void SetHour(float H)  // from the fleet's clock: applied when it moved over half a minute
 	{
 		H = FMath::Fmod(H + 24.f, 24.f);

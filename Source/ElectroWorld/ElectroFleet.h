@@ -25,6 +25,9 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> TruckMeshes;  // one per vehicle, in its colour
+	// four per vehicle (front left, front right, rear left, rear right), their pivot at the van's (the model's frame): each
+	// on a hub at its centre, rolling as the van goes, the front ones steering
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> WheelMeshes;
 	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> RouteMaterial;  // the route paint, "Color"
 	UPROPERTY(EditAnywhere, Category = "Electro") float Rate = 2.f;  // plan minutes a second
 	UPROPERTY(EditAnywhere, Category = "Electro") bool bClock = true;  // the time of day follows the plan's clock
@@ -44,6 +47,13 @@ public:
 		FVector Pos = FVector::ZeroVector;
 		float Yaw = 0.f;
 		bool bUnder = false;
+		// the van's looks: its wheels' hubs, headlamps, tail lamps' material (the brake light); how it went last frame
+		TArray<TObjectPtr<USceneComponent>> Hubs;
+		TArray<TObjectPtr<class USpotLightComponent>> Heads;
+		TObjectPtr<class UMaterialInstanceDynamic> Tail;
+		float Radius = 45.f, Spin = 0.f, Steer = 0.f, Speed = 0.f, Brake = 0.f, LastYaw = 0.f;
+		FVector Last = FVector::ZeroVector;
+		bool bSeen = false;
 	};
 	struct FState { FString Status; float Soc = 0.f; float Load = 0.f; const FStop* Next = nullptr; const FStop* Here = nullptr; };
 
@@ -65,6 +75,7 @@ public:
 	FString Clock(float M) const;
 	// the player at the wheel of vehicle Vi (-1: nobody): the timetable leaves it alone; let go, it is back on it
 	void Drive(int32 Vi) { Driven = Vi; }
+	void SetSteer(float Deg) { DrivenSteer = Deg; }  // the driven van's front wheels, degrees right
 	UStaticMeshComponent* TruckOf(int32 Vi) const { return Fleet.IsValidIndex(Vi) ? Fleet[Vi].Comp.Get() : nullptr; }
 
 private:
@@ -80,4 +91,6 @@ private:
 	float Begin = -35.f, End = 480.f, Min = -35.f;
 	bool bPlaying = true;
 	int32 Driven = -1;
+	float DrivenSteer = 0.f;
+	void Animate(float DeltaSeconds);  // the wheels, the lamps
 };

@@ -578,6 +578,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	{
 		Acc = -FMath::Sign(DriveSpeed) * FMath::Min(150.f, FMath::Abs(DriveSpeed) / FMath::Max(Dt, 1e-3f));
 	}
+	const float Was = DriveSpeed;
 	DriveSpeed = FMath::Clamp(DriveSpeed + Acc * Dt, -330.f, Max);
 	// the wheels turn up to 32° at a crawl, 10° at full speed, and back when let go; a 3 m wheelbase
 	Wheel = FMath::FInterpTo(Wheel, Steer * FMath::Lerp(32.f, 10.f, FMath::Clamp(FMath::Abs(DriveSpeed) / Max, 0.f, 1.f)), Dt, 5.f);
@@ -618,7 +619,11 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	{
 		DriveSpeed = 0.f;
 	}
-	T->SetWorldLocationAndRotation(DrivePos, FRotator(Pitch, DriveYaw, 0.f));
+	// on its springs: the nose up a little accelerating, down braking; leaning out of a turn
+	Lean = FMath::FInterpTo(Lean, FMath::Clamp((DriveSpeed - Was) / Dt / 900.f * 2.f, -2.5f, 1.5f), Dt, 4.f);
+	Sway = FMath::FInterpTo(Sway, FMath::Clamp(-Wheel * DriveSpeed / Max * .25f, -3.f, 3.f), Dt, 4.f);
+	T->SetWorldLocationAndRotation(DrivePos, FRotator(Pitch + Lean, DriveYaw, Sway));
+	F->SetSteer(Wheel);
 	// the camera 8 m behind and 3 m up, eased, looking at it; a wall between pulls it in
 	const FVector Top = DrivePos + FVector(0, 0, 250.f);
 	FVector Want = DrivePos - Fwd * 800.f + FVector(0, 0, 300.f);
@@ -653,6 +658,21 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 	if (DriveVi >= 0)
 	{
 		DriveTick(FMath::Min(DeltaSeconds, .1f));
+		return;
+	}
+	// -LookTruck=N: the camera 9 m off vehicle N's front right, 2 m up, looking at it (the unattended shots)
+	static int32 LookTruck = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("-LookTruck="), N); return N; }();
+	if (LookTruck > 0)
+	{
+		if (const UStaticMeshComponent* T = Fleet() ? Fleet()->TruckOf(LookTruck - 1) : nullptr)
+		{
+			const FVector At = T->GetComponentLocation() + FVector(0, 0, 120.f);
+			SetActorLocation(At + FRotator(0.f, T->GetComponentRotation().Yaw + 50.f, 0.f).Vector() * 900.f + FVector(0, 0, 80.f));
+			if (Controller)
+			{
+				Controller->SetControlRotation((At - GetActorLocation()).Rotation());
+			}
+		}
 		return;
 	}
 	if (UFloatingPawnMovement* Move = Cast<UFloatingPawnMovement>(GetMovementComponent()))

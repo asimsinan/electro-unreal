@@ -4,6 +4,7 @@
 #include "ElectroStreet.h"
 #include "ElectroWorld.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/SpotLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Dom/JsonObject.h"
 #include "Engine/StaticMesh.h"
@@ -284,6 +285,54 @@ void AElectroFleet::BeginPlay()
 		V.Comp->SetMobility(EComponentMobility::Movable);
 		V.Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		V.Comp->RegisterComponent();
+		// the wheels, each on a hub at its centre (the model's wheels pivot at the van's origin)
+		for (int32 w = 0; w < 4; ++w)
+		{
+			UStaticMesh* WM = WheelMeshes.IsValidIndex(vi * 4 + w) ? WheelMeshes[vi * 4 + w].Get() : nullptr;
+			if (!WM)
+			{
+				continue;
+			}
+			const FBox B = WM->GetBoundingBox();
+			USceneComponent* Hub = NewObject<USceneComponent>(this);
+			Hub->SetMobility(EComponentMobility::Movable);
+			Hub->SetupAttachment(V.Comp);
+			Hub->SetRelativeLocation(B.GetCenter());
+			Hub->RegisterComponent();
+			UStaticMeshComponent* Wh = NewObject<UStaticMeshComponent>(this);
+			Wh->SetStaticMesh(WM);
+			Wh->SetMobility(EComponentMobility::Movable);
+			Wh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Wh->SetupAttachment(Hub);
+			Wh->SetRelativeLocation(-B.GetCenter());
+			Wh->RegisterComponent();
+			V.Hubs.Add(Hub);
+			V.Radius = FMath::Max(B.GetExtent().Z, 10.f);
+		}
+		// the headlamps: two spots ahead and a little down, lit at night (no shadows: four vans, cheap)
+		for (const float Side : {-70.f, 70.f})
+		{
+			USpotLightComponent* L = NewObject<USpotLightComponent>(this);
+			L->SetMobility(EComponentMobility::Movable);
+			L->SetupAttachment(V.Comp);
+			L->SetRelativeLocationAndRotation(FVector(300.f, Side, 80.f), FRotator(-6.f, 0.f, 0.f));
+			L->SetIntensityUnits(ELightUnits::Lumens);
+			L->SetIntensity(1800.f);
+			L->SetAttenuationRadius(4500.f);
+			L->SetInnerConeAngle(16.f);
+			L->SetOuterConeAngle(32.f);
+			L->SetLightColor(FLinearColor(1.f, .95f, .85f));
+			L->SetCastShadows(false);
+			L->SetVisibility(false);
+			L->RegisterComponent();
+			V.Heads.Add(L);
+		}
+		// the tail lamps' own material instance: their brake light
+		const int32 TailSlot = V.Comp->GetMaterialIndex(TEXT("trk_tail"));
+		if (TailSlot != INDEX_NONE)
+		{
+			V.Tail = V.Comp->CreateDynamicMaterialInstance(TailSlot);
+		}
 		// the route: a ribbon of thin boxes 60 cm wide along the street, 15 cm over it, in the vehicle's colour (not in
 		// the tunnels)
 		if (Cube && RouteMaterial)
@@ -370,7 +419,65 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		V.bUnder = A.bUnder && B.bUnder;
 		const FVector Right = FRotator(0.f, V.Yaw + 90.f, 0.f).Vector();  // the right-hand lane: 1.6 m off the line
 		V.Comp->SetWorldLocationAndRotation(V.Pos + Right * 160.f, FRotator(0.f, V.Yaw, 0.f));
-		V.Comp->SetVisibility(!V.bUnder);
+		V.Comp->SetVisibility(!V.bUnder, true);
+	}
+	Animate(DeltaSeconds);
+}
+
+void AElectroFleet::Animate(float DeltaSeconds)
+{
+	// for every van, the timetable's and the driven one alike, from how it moved since the last frame: the wheels roll
+	// (the distance over their radius), the front ones steer (the driven van's wheel; the others from the turn rate and
+	// a 4.3 m wheelbase), the brake light shows while it slows, the headlamps are on at night
+	static TWeakObjectPtr<AElectroDayNight> Day;
+	if (!Day.IsValid())
+	{
+		TActorIterator<AElectroDayNight> It(GetWorld());
+		Day = It ? *It : nullptr;
+	}
+	const float Night = Day.IsValid() ? Day->NightNow() : 0.f;
+	const float Dt = FMath::Max(DeltaSeconds, 1e-4f);
+	for (int32 Vi = 0; Vi < Fleet.Num(); ++Vi)
+	{
+		FVehicle& V = Fleet[Vi];
+		if (!V.Comp)
+		{
+			continue;
+		}
+		const FVector P = V.Comp->GetComponentLocation();
+		const float Yaw = V.Comp->GetComponentRotation().Yaw;
+		float Ds = V.bSeen ? FVector::DotProduct(P - V.Last, FRotator(0.f, Yaw, 0.f).Vector()) : 0.f;
+		if (FMath::Abs(Ds) > 5000.f)  // a jump (the day again, let go by the driver): no wheel turns for it
+		{
+			Ds = 0.f;
+		}
+		const float Before = V.Speed;
+		V.Speed = FMath::FInterpTo(V.Speed, Ds / Dt, Dt, 8.f);
+		const float Acc = (V.Speed - Before) / Dt;
+		V.Spin = FMath::Fmod(V.Spin + FMath::RadiansToDegrees(Ds / V.Radius), 360.f);
+		float Want = DrivenSteer;
+		if (Vi != Driven)
+		{
+			const float Turn = FMath::DegreesToRadians(FMath::FindDeltaAngleDegrees(V.LastYaw, Yaw)) / Dt;
+			Want = FMath::Abs(V.Speed) > 50.f ? FMath::RadiansToDegrees(FMath::Atan(430.f * Turn / V.Speed)) : 0.f;
+		}
+		V.Steer = FMath::FInterpTo(V.Steer, FMath::Clamp(Want, -35.f, 35.f), Dt, 8.f);
+		for (int32 w = 0; w < V.Hubs.Num(); ++w)
+		{
+			V.Hubs[w]->SetRelativeRotation(FRotator(-V.Spin, w < 2 ? V.Steer : 0.f, 0.f));  // rolls forward, then steers
+		}
+		V.Brake = FMath::FInterpTo(V.Brake, Acc < -150.f && V.Speed > 20.f ? 1.f : 0.f, Dt, 10.f);
+		if (V.Tail)
+		{
+			V.Tail->SetScalarParameterValue(TEXT("Brake"), V.Brake);
+		}
+		for (USpotLightComponent* L : V.Heads)
+		{
+			L->SetVisibility(Night > .3f && V.Comp->IsVisible());
+		}
+		V.Last = P;
+		V.LastYaw = Yaw;
+		V.bSeen = true;
 	}
 }
 
