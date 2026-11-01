@@ -323,7 +323,37 @@ void AElectroCrowd::BeginPlay()
 	{
 		GroundQ.AddIgnoredActor(*It);
 	}
-	UE_LOG(LogElectro, Display, TEXT("Crowd: %d walks, %d people"), Walks.Num(), People.Num());
+	for (int32 n = 0; MetaHumans.Num() > 0 && n < NearCount; ++n)  // the MetaHumans, hidden until someone near wears them
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AActor* A = MetaHumans[n % MetaHumans.Num()] ? GetWorld()->SpawnActor<AActor>(MetaHumans[n % MetaHumans.Num()], FTransform::Identity, P) : nullptr;
+		if (!A)
+		{
+			continue;
+		}
+		A->SetActorHiddenInGame(true);
+		A->SetActorEnableCollision(false);
+		FNear Nr;
+		Nr.Actor = A;
+		TArray<USkeletalMeshComponent*> Skins;
+		A->GetComponents(Skins);
+		for (USkeletalMeshComponent* K : Skins)
+		{
+			if (K->GetFName() == TEXT("Body"))
+			{
+				Nr.Body = K;
+			}
+		}
+		if (Nr.Body && MetaHumanWalk)
+		{
+			Nr.Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			Nr.Body->PlayAnimation(MetaHumanWalk, true);
+			Nr.Body->SetPosition(Rng.FRand());
+		}
+		Near.Add(Nr);
+	}
+	UE_LOG(LogElectro, Display, TEXT("Crowd: %d walks, %d people, %d MetaHumans"), Walks.Num(), People.Num(), Near.Num());
 }
 
 void AElectroCrowd::Vary(USkeletalMeshComponent* Comp)
@@ -439,12 +469,14 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	{
 		for (FWalker& W : People)
 		{
-			W.Comp->SetVisibility(!bHigh && W.Comp->IsVisible());
+			W.Comp->SetVisibility(!bHigh && W.Comp->GetVisibleFlag());
 		}
 		bHidden = bHigh;
 	}
+	CamAt = Cam;
 	if (bHigh)
 	{
+		Dress(0.f);
 		return;
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
@@ -452,13 +484,13 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	// people do not walk through each other or the player: whoever comes near pushes them aside (to their chosen side,
 	// kept while it lasts, so nobody flips from side to side), eased in and out; the one behind slows to the pace
 	// ahead, and nobody walks into the player standing in the way
-	TMap<FIntPoint, TArray<int32>> Near;
+	TMap<FIntPoint, TArray<int32>> Cells;
 	for (int32 i = 0; i < People.Num(); ++i)
 	{
-		if (People[i].Comp->IsVisible())
+		if (People[i].Comp->GetVisibleFlag())
 		{
 			const FVector L = People[i].Comp->GetComponentLocation();
-			Near.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f))).Add(i);
+			Cells.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f))).Add(i);
 		}
 	}
 	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
@@ -469,7 +501,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	{
 		FWalker& W = People[i];
 		Pace[i] = W.V;
-		if (!W.Comp->IsVisible())
+		if (!W.Comp->GetVisibleFlag())
 		{
 			continue;
 		}
@@ -502,7 +534,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		{
 			for (int32 dy = -1; dy <= 1; ++dy)
 			{
-				if (const TArray<int32>* Cell = Near.Find(C + FIntPoint(dx, dy)))
+				if (const TArray<int32>* Cell = Cells.Find(C + FIntPoint(dx, dy)))
 				{
 					for (int32 j : *Cell)
 					{
@@ -526,7 +558,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		W.S += W.Dir * Pace[i] * Dt;
 		const FElectroPath& Path = Walks[W.Walk];
 		Path.At(W.S, Ground, D);
-		if (!W.Comp->IsVisible() || W.S < 0.f || W.S > Path.Length() || FVector::Dist2D(Ground, Cam) > Radius * 1.25f)
+		if (!W.Comp->GetVisibleFlag() || W.S < 0.f || W.S > Path.Length() || FVector::Dist2D(Ground, Cam) > Radius * 1.25f)
 		{
 			if (!Respawn(W, Cam))
 			{
@@ -537,6 +569,80 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			W.bSnap = true;
 		}
 		Place(W);
+	}
+	Dress(Dt);
+}
+
+void AElectroCrowd::Dress(float Dt)
+{
+	if (Near.Num() == 0)
+	{
+		return;
+	}
+	const bool bHigh = CamAt.Z > 40000.f;
+	DressIn -= Dt;
+	if (bHigh || DressIn <= 0.f)  // who is nearest now: the MetaHumans kept on those still among them, the rest moved
+	{
+		DressIn = .4f;
+		TArray<TPair<float, int32>> Close;
+		if (!bHigh)
+		{
+			for (int32 i = 0; i < People.Num(); ++i)
+			{
+				if (People[i].Comp->GetVisibleFlag())
+				{
+					const float D = FVector::Dist(People[i].Comp->GetComponentLocation(), CamAt);
+					if (D < NearRadius)
+					{
+						Close.Emplace(D, i);
+					}
+				}
+			}
+			Close.Sort([](const TPair<float, int32>& A, const TPair<float, int32>& B) { return A.Key < B.Key; });
+			Close.SetNum(FMath::Min(Close.Num(), Near.Num()));
+		}
+		TSet<int32> Want;
+		for (const TPair<float, int32>& C : Close)
+		{
+			Want.Add(C.Value);
+		}
+		for (FNear& Nr : Near)  // off those who left the nearest
+		{
+			if (Nr.Who >= 0 && !Want.Contains(Nr.Who))
+			{
+				People[Nr.Who].Comp->SetHiddenInGame(false);
+				Nr.Who = -1;
+				Nr.Actor->SetActorHiddenInGame(true);
+			}
+			if (Nr.Who >= 0)
+			{
+				Want.Remove(Nr.Who);
+			}
+		}
+		for (FNear& Nr : Near)  // onto the newly near
+		{
+			if (Nr.Who < 0 && Want.Num() > 0)
+			{
+				const int32 i = *Want.CreateIterator();
+				Want.Remove(i);
+				Nr.Who = i;
+				People[i].Comp->SetHiddenInGame(true);  // (hidden in game only: its visible flag still says it walks)
+				Nr.Actor->SetActorHiddenInGame(false);
+			}
+		}
+	}
+	for (FNear& Nr : Near)  // where the walker is, the way it goes, at its pace
+	{
+		if (Nr.Who < 0)
+		{
+			continue;
+		}
+		const FWalker& W = People[Nr.Who];
+		Nr.Actor->SetActorLocationAndRotation(W.Comp->GetComponentLocation(), W.Comp->GetComponentRotation());
+		if (Nr.Body)
+		{
+			Nr.Body->SetPlayRate(W.V / MetaHumanAnimSpeed);
+		}
 	}
 }
 

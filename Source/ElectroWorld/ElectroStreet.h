@@ -76,6 +76,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Electro") float Radius = 12000.f;  // cm round the camera
 	UPROPERTY(EditAnywhere, Category = "Electro") float MeshYaw = -90.f;  // the bodies' forward against +x (Quaternius' models face Unreal's +y: their eyes, measured)
 	UPROPERTY(EditAnywhere, Category = "Electro") float AnimSpeed = 130.f;  // cm/s the walk animation covers at rate 1
+	// MetaHumans (make_metahumans.py, set by import_metahumans.py) take the place of the people nearest the camera
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TSubclassOf<AActor>> MetaHumans;  // BP_MH_* classes
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UAnimationAsset> MetaHumanWalk;  // the MetaHuman skeleton's walk loop
+	UPROPERTY(EditAnywhere, Category = "Electro") int32 NearCount = 12;
+	UPROPERTY(EditAnywhere, Category = "Electro") float NearRadius = 3500.f;  // cm
+	UPROPERTY(EditAnywhere, Category = "Electro") float MetaHumanAnimSpeed = 150.f;  // cm/s the walk loop covers at rate 1
 
 private:
 	// Side: the walk's own offset (right of its line); Aside: the step out of others' way, eased; Dodge: which way
@@ -89,6 +95,12 @@ private:
 	bool Respawn(FWalker& W, const FVector& Cam);
 	void Place(FWalker& W);
 	void Vary(USkeletalMeshComponent* Comp);
+	void Dress(float Dt);  // the MetaHumans onto the nearest walkers
+
+	struct FNear { TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Body; int32 Who = -1; };
+	TArray<FNear> Near;
+	float DressIn = 0.f;
+	FVector CamAt = FVector::ZeroVector;
 
 	TArray<FElectroPath> Walks;
 	TMap<FIntPoint, TArray<FVector2f>> Grid;  // 100 m cells: (walk, distance) samples, busier walks more often
