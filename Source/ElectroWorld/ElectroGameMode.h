@@ -88,6 +88,10 @@ private:
 	float EscAt = -10.f;  // Esc pressed: again within 2 s quits
 	void Escape();
 	void FrontView();  // walking: the camera round to the front, the face in view (B; again: back behind)
+	bool bCockpit = false;  // driving from the driver's seat (C), else from behind
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Dash;  // the cab seen from the seat: the dashboard and the steering wheel
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> SteeringWheel;
+	void Cockpit(bool bOn);
 	float Lean = 0.f, Sway = 0.f;  // the body's pitch on the springs (accelerating, braking) and roll in a turn, degrees
 	float Throttle = 0.f, Steer = 0.f;  // W/S and D/A this frame
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it

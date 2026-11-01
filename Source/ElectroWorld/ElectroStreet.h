@@ -70,6 +70,9 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	// someone walking in the box ahead of a vehicle (From its front, Dir the way it goes, Len and HalfWidth in cm)
+	bool Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const;
+
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> Bodies;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UAnimationAsset>> WalkAnims;  // one per body
 	UPROPERTY(EditAnywhere, Category = "Electro") int32 Count = 220;  // (360 walked like an army: in rows, close)

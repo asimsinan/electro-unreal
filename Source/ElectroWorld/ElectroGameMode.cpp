@@ -164,8 +164,55 @@ void AElectroFlyPawn::Show(bool bOn)
 	}
 }
 
+void AElectroFlyPawn::Cockpit(bool bOn)
+{
+	bCockpit = bOn;
+	AElectroFleet* F = Fleet();
+	UStaticMeshComponent* T = F && DriveVi >= 0 ? F->TruckOf(DriveVi) : nullptr;
+	if (bOn && T && !Dash)  // the cab's dashboard across under the windscreen and the steering wheel before the left seat
+	{
+		UMaterialInterface* Dark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_TruckRubber1.M_TruckRubber1"));
+		Dash = NewObject<UStaticMeshComponent>(this);
+		Dash->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		SteeringWheel = NewObject<UStaticMeshComponent>(this);
+		SteeringWheel->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
+		for (UStaticMeshComponent* C : {Dash.Get(), SteeringWheel.Get()})
+		{
+			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			C->SetCastShadow(false);
+			if (Dark)
+			{
+				C->SetMaterial(0, Dark);
+			}
+			C->RegisterComponent();
+		}
+	}
+	if (Dash && T)
+	{
+		Dash->AttachToComponent(T, FAttachmentTransformRules::KeepRelativeTransform);
+		Dash->SetRelativeLocationAndRotation(FVector(258.f, 0.f, 128.f), FRotator(-12.f, 0.f, 0.f));
+		Dash->SetRelativeScale3D(FVector(.42f, 1.85f, .16f));  // (the cube is a metre)
+		SteeringWheel->AttachToComponent(T, FAttachmentTransformRules::KeepRelativeTransform);
+		SteeringWheel->SetRelativeLocation(FVector(222.f, -45.f, 158.f));
+		SteeringWheel->SetRelativeScale3D(FVector(.38f, .38f, .03f));
+	}
+	for (UStaticMeshComponent* C : {Dash.Get(), SteeringWheel.Get()})
+	{
+		if (C)
+		{
+			C->SetVisibility(bOn && T);
+		}
+	}
+}
+
 void AElectroFlyPawn::ToggleView()
 {
+	if (DriveVi >= 0)  // driving: the driver's seat or behind
+	{
+		Cockpit(!bCockpit);
+		Say(3, bCockpit ? TEXT("Şoför koltuğu (C: arkadan)") : TEXT("Arkadan (C: şoför koltuğu)"));
+		return;
+	}
 	bThird = !bThird;
 	UpdateView();
 	Say(3, bThird ? TEXT("Üçüncü şahıs (C: gözden)") : TEXT("Birinci şahıs (C: arkadan)"));
@@ -566,6 +613,7 @@ void AElectroFlyPawn::ToggleDrive()
 	{
 		const FVector Left = FRotator(0.f, DriveYaw - 90.f, 0.f).Vector();
 		SetActorLocation(DrivePos + Left * 250.f + FVector(0, 0, 165.f));
+		Cockpit(false);
 		F->Drive(-1);
 		DriveVi = -1;
 		DriveSpeed = 0.f;
@@ -608,7 +656,11 @@ void AElectroFlyPawn::ToggleDrive()
 	FollowVi = -1;
 	bWalk = false;
 	UpdateView();
-	Say(6, FString::Printf(TEXT("%s sende: W ya da yukarı ok gaz, S ya da aşağı ok fren ve geri, A D ya da sol sağ ok direksiyon (K: in)"), *F->Vehicles()[Vi].Id));
+	if (FParse::Param(FCommandLine::Get(), TEXT("Cockpit")))  // (the unattended shots: from the driver's seat)
+	{
+		Cockpit(true);
+	}
+	Say(6, FString::Printf(TEXT("%s sende: W ya da yukarı ok gaz, S ya da aşağı ok fren ve geri, A D ya da sol sağ ok direksiyon, C şoför koltuğu (K: in)"), *F->Vehicles()[Vi].Id));
 }
 
 void AElectroFlyPawn::FrontView()
@@ -699,6 +751,18 @@ void AElectroFlyPawn::DriveTick(float Dt)
 			break;
 		}
 	}
+	// someone in the way (2.4 m wide, the step and a metre and a half ahead): it stops (they step aside: AElectroCrowd)
+	static TWeakObjectPtr<AElectroCrowd> Crowd;
+	if (!Crowd.IsValid())
+	{
+		TActorIterator<AElectroCrowd> It(GetWorld());
+		Crowd = It ? *It : nullptr;
+	}
+	if (Crowd.IsValid() && FMath::Abs(DriveSpeed) > 1.f && Crowd->Blocking(DrivePos + Fwd * (Dir * 250.f), Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 150.f, 120.f))
+	{
+		DriveSpeed = 0.f;
+		Next = DrivePos;
+	}
 	// the axles on the city's ground (from 1.5 m over them to 3 m under): it leans on a slope; no ground there (the sea,
 	// the edge of the city) and it stays
 	float Zf = 0.f, Zr = 0.f;
@@ -731,17 +795,28 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		FRotator R = Controller->GetControlRotation();
 		if (GetWorld()->GetTimeSeconds() - LookedAt > 1.5f)
 		{
-			R = FMath::RInterpTo(R, FRotator(-10.f, DriveYaw, 0.f), Dt, 2.5f);
+			R = FMath::RInterpTo(R, FRotator(bCockpit ? -6.f : -10.f, DriveYaw, 0.f), Dt, 2.5f);
 		}
-		R.Pitch = FMath::ClampAngle(R.Pitch, -40.f, 8.f);
+		R.Pitch = FMath::ClampAngle(R.Pitch, -40.f, bCockpit ? 30.f : 8.f);
 		R.Roll = 0.f;
 		Controller->SetControlRotation(R);
-		FVector At = Pivot - R.Vector() * DriveDist;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Pivot, At, ECC_Visibility, Q))
+		if (bCockpit)  // the driver's eyes over the left seat
 		{
-			At = Hit.ImpactPoint + Hit.ImpactNormal * 40.f;
+			SetActorLocation(T->GetComponentTransform().TransformPosition(FVector(178.f, -45.f, 205.f)));
+			if (SteeringWheel)  // the wheel turned twelve times the road wheels' angle, tilted towards the driver
+			{
+				SteeringWheel->SetRelativeRotation(FQuat(FRotator(60.f, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(Wheel * 12.f)));
+			}
 		}
-		SetActorLocation(At);
+		else
+		{
+			FVector At = Pivot - R.Vector() * DriveDist;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Pivot, At, ECC_Visibility, Q))
+			{
+				At = Hit.ImpactPoint + Hit.ImpactNormal * 40.f;
+			}
+			SetActorLocation(At);
+		}
 	}
 	if (AElectroHUD* H = Hud())
 	{

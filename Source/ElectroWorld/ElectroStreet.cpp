@@ -1,4 +1,5 @@
 #include "ElectroStreet.h"
+#include "ElectroFleet.h"
 #include "ElectroInstances.h"
 #include "ElectroWorld.h"
 #include "Animation/AnimationAsset.h"
@@ -542,7 +543,7 @@ bool AElectroCrowd::Wander(FWalker& W, const FVector& Cam)
 			continue;
 		}
 		A.Z = Hit.ImpactPoint.Z;
-		if (GetWorld()->LineTraceSingleByChannel(Hit, A + FVector(0, 0, 50.f), A + FVector(0, 0, 2000.f), ECC_Visibility, GroundQ))
+		if (A.Z < 250.f || GetWorld()->LineTraceSingleByChannel(Hit, A + FVector(0, 0, 50.f), A + FVector(0, 0, 2000.f), ECC_Visibility, GroundQ))  // (not the sea: its plane 1.2 m up)
 		{
 			continue;
 		}
@@ -560,7 +561,7 @@ bool AElectroCrowd::Wander(FWalker& W, const FVector& Cam)
 		{
 			const FVector P = A + Dir * S;
 			bGood = !ByRoad(P) && GetWorld()->LineTraceSingleByChannel(Hit, FVector(P.X, P.Y, Z + 60.f), FVector(P.X, P.Y, Z - 120.f), ECC_Visibility, GroundQ)
-				&& FMath::Abs(Hit.ImpactPoint.Z - Z) < 25.f;
+				&& FMath::Abs(Hit.ImpactPoint.Z - Z) < 25.f && Hit.ImpactPoint.Z > 250.f;
 			Z = Hit.ImpactPoint.Z;
 		}
 		if (!bGood)
@@ -685,6 +686,17 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			Cells.FindOrAdd(FIntPoint(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f))).Add(i);
 		}
 	}
+	TArray<TPair<FVector, FVector>> Vans;  // the fleet's vans in sight: their middle and their heading
+	for (TActorIterator<AElectroFleet> It(GetWorld()); It; ++It)
+	{
+		for (int32 v = 0; v < It->Vehicles().Num(); ++v)
+		{
+			if (const UStaticMeshComponent* T = It->TruckOf(v); T && T->IsVisible() && FVector::DistSquared2D(T->GetComponentLocation(), Cam) < Radius * Radius)
+			{
+				Vans.Add({T->GetComponentLocation(), FRotator(0.f, T->GetComponentRotation().Yaw, 0.f).Vector()});
+			}
+		}
+	}
 	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
 	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);  // the feet (the pawn is the eyes)
 	TArray<float> Pace;
@@ -721,6 +733,14 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		{
 			Pace[i] = FMath::Min(Pace[i], 25.f);  // the player right in front: nearly stop while stepping round
 		}
+		for (const TPair<FVector, FVector>& Van : Vans)  // a van near: out of its way, waiting if it is right in front
+		{
+			const FVector C = Van.Key + Van.Value * FMath::Clamp(FVector::DotProduct(L - Van.Key, Van.Value), -320.f, 320.f);
+			if (FVector::Dist2D(C, L) < 450.f && Avoid(C - L, 320.f, 2.f) && FVector::Dist2D(C, L) < 220.f)
+			{
+				Pace[i] = FMath::Min(Pace[i], 15.f);
+			}
+		}
 		const FIntPoint C(FMath::FloorToInt(L.X / 200.f), FMath::FloorToInt(L.Y / 200.f));
 		for (int32 dx = -1; dx <= 1; ++dx)
 		{
@@ -739,12 +759,12 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				}
 			}
 		}
-		const float Out = W.Side + FMath::Clamp(Push * 1.5f, -100.f, 100.f);  // a wall on the side it steps to: the other way, if there is room
+		const float Out = W.Side + FMath::Clamp(Push * 1.5f, -170.f, 170.f);  // a wall on the side it steps to: the other way, if there is room
 		if ((Push > 0.f && Out > W.RoomR && W.RoomL > 60.f) || (Push < 0.f && -Out > W.RoomL && W.RoomR > 60.f))
 		{
 			W.Dodge = -W.Dodge;
 		}
-		W.Aside = FMath::FInterpTo(W.Aside, FMath::Clamp(Push * 1.5f, -100.f, 100.f), Dt, 2.5f);
+		W.Aside = FMath::FInterpTo(W.Aside, FMath::Clamp(Push * 1.5f, -170.f, 170.f), Dt, 2.5f);  // (walls hold it: Place)
 		if (FMath::Abs(W.Aside) < 1.f && Push == 0.f)
 		{
 			W.Aside = 0.f;
@@ -1094,4 +1114,22 @@ void AElectroDayNight::Tick(float DeltaSeconds)
 		PlaceLamps();
 		LampTimer = .5f;
 	}
+}
+
+bool AElectroCrowd::Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const
+{
+	for (const FWalker& W : People)
+	{
+		if (!W.Comp->GetVisibleFlag())
+		{
+			continue;
+		}
+		const FVector G = W.Comp->GetComponentLocation() - From;
+		const float Ahead = FVector::DotProduct(G, Dir);
+		if (Ahead > -60.f && Ahead < Len && FMath::Abs(FVector::CrossProduct(Dir, G).Z) < HalfWidth && FMath::Abs(G.Z) < 250.f)
+		{
+			return true;
+		}
+	}
+	return false;
 }
