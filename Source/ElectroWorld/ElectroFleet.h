@@ -63,6 +63,9 @@ public:
 	void Slower();
 	void Restart() { Min = Begin; bPlaying = true; }
 	FString Clock(float M) const;
+	// the player at the wheel of vehicle Vi (-1: nobody): the timetable leaves it alone; let go, it is back on it
+	void Drive(int32 Vi) { Driven = Vi; }
+	UStaticMeshComponent* TruckOf(int32 Vi) const { return Fleet.IsValidIndex(Vi) ? Fleet[Vi].Comp.Get() : nullptr; }
 
 private:
 	bool Load();
@@ -76,4 +79,5 @@ private:
 	int32 Customers = 0;
 	float Begin = -35.f, End = 480.f, Min = -35.f;
 	bool bPlaying = true;
+	int32 Driven = -1;
 };

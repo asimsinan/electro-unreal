@@ -14,7 +14,9 @@
 // player's body walking, running or standing) or through the eyes, C between the two. The mouse turns at a third of the engine's
 // rate ([ and ] change it). T and G move the time an hour on or back, N goes between day and night, P lets it run.
 // The fleet (AElectroFleet): Space plays or stops it, comma and full stop slow or speed it, R starts the day again,
-// Tab follows the next vehicle from behind and above (after the last, free again).
+// Tab follows the next vehicle from behind and above (after the last, free again). K takes the wheel of the vehicle
+// followed or the nearest within 30 m (W A S D: throttle, brake and reverse, steering; the camera behind it), K again
+// gets out on foot and the vehicle goes back to its timetable.
 UCLASS()
 class ELECTROWORLD_API AElectroFlyPawn : public ADefaultPawn
 {
@@ -60,6 +62,8 @@ private:
 	void LookSlower();
 	void LookFaster();
 	void Say(int32 Key, const FString& Text) const;
+	void ToggleDrive();
+	void DriveTick(float Dt);
 	bool Ground(const FVector& At, float& Z) const;
 
 	float Speed = 4000.f;  // cm/s
@@ -71,6 +75,10 @@ private:
 	FRotator BeforeRot;
 	bool bWalk = false;
 	int32 FollowVi = -1;  // following a vehicle of the fleet (Tab), -1 not
+	int32 DriveVi = -1;  // at the wheel of a vehicle of the fleet (K), -1 not
+	FVector DrivePos = FVector::ZeroVector;  // its ground point (the mesh's origin), heading, speed (cm/s), wheel angle
+	float DriveYaw = 0.f, DriveSpeed = 0.f, Wheel = 0.f;
+	float Throttle = 0.f, Steer = 0.f;  // W/S and D/A this frame
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
 	bool bThird = true;  // walking: from behind
 	float FaceYaw = 0.f;  // the body's heading

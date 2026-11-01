@@ -28,6 +28,7 @@ public:
 	void Toast(const FString& Text, float Seconds = 2.5f) { Note = Text; NoteUntil = GetWorld()->GetTimeSeconds() + Seconds; }
 	void ToggleHelp() { bHelp = !bHelp; }
 	bool IsLoading() const { return bLoading; }  // the loading screen still covers the world
+	float Kmh = -1.f;  // driving: the truck's speed, drawn in the lower middle (-1: not driving)
 
 private:
 	FVector2D ToScreen(const FVector2D& World) const;  // full map

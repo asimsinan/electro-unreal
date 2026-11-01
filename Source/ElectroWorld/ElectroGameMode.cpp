@@ -145,6 +145,7 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::Comma, IE_Pressed, this, &AElectroFlyPawn::FleetSlower);
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AElectroFlyPawn::FleetRestart);
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AElectroFlyPawn::FollowNext);
+	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &AElectroFlyPawn::ToggleDrive);
 	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AElectroFlyPawn::LookSlower);
 	PlayerInputComponent->BindKey(EKeys::RightBracket, IE_Pressed, this, &AElectroFlyPawn::LookFaster);
 	PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &AElectroFlyPawn::MapPress);
@@ -226,6 +227,10 @@ void AElectroFlyPawn::FollowNext()
 {
 	AElectroFleet* F = Fleet();
 	if (!F || F->Vehicles().Num() == 0)
+	{
+		return;
+	}
+	if (DriveVi >= 0)
 	{
 		return;
 	}
@@ -445,6 +450,11 @@ void AElectroFlyPawn::ToggleWalk()
 
 void AElectroFlyPawn::MoveForward(float Val)
 {
+	if (DriveVi >= 0)
+	{
+		Throttle = Val;
+		return;
+	}
 	if (!bWalk)
 	{
 		Super::MoveForward(Val);
@@ -458,6 +468,11 @@ void AElectroFlyPawn::MoveForward(float Val)
 
 void AElectroFlyPawn::MoveRight(float Val)
 {
+	if (DriveVi >= 0)
+	{
+		Steer = Val;
+		return;
+	}
 	if (!bWalk)
 	{
 		Super::MoveRight(Val);
@@ -471,15 +486,175 @@ void AElectroFlyPawn::MoveRight(float Val)
 
 void AElectroFlyPawn::MoveUp_World(float Val)
 {
-	if (!bWalk)
+	if (!bWalk && DriveVi < 0)
 	{
 		Super::MoveUp_World(Val);
+	}
+}
+
+void AElectroFlyPawn::ToggleDrive()
+{
+	AElectroFleet* F = Fleet();
+	if (!F)
+	{
+		return;
+	}
+	if (DriveVi >= 0)  // out: on foot beside it, on the nearest pavement; the vehicle back on its timetable
+	{
+		const FVector Left = FRotator(0.f, DriveYaw - 90.f, 0.f).Vector();
+		SetActorLocation(DrivePos + Left * 250.f + FVector(0, 0, 165.f));
+		F->Drive(-1);
+		DriveVi = -1;
+		DriveSpeed = 0.f;
+		if (AElectroHUD* H = Hud())
+		{
+			H->Kmh = -1.f;
+		}
+		bWalk = false;
+		ToggleWalk();
+		return;
+	}
+	// in: the vehicle followed (Tab), else the nearest one in sight within 30 m
+	int32 Vi = FollowVi;
+	if (Vi < 0)
+	{
+		float Best = 3000.f;
+		for (int32 i = 0; i < F->Vehicles().Num(); ++i)
+		{
+			const UStaticMeshComponent* T = F->TruckOf(i);
+			const float D = T && T->IsVisible() ? FVector::Dist(T->GetComponentLocation(), GetActorLocation()) : 1e9f;
+			if (D < Best)
+			{
+				Best = D;
+				Vi = i;
+			}
+		}
+	}
+	UStaticMeshComponent* T = F->TruckOf(Vi);
+	if (!T)
+	{
+		Say(6, TEXT("Yakında kamyon yok: Tab ile birini izle, sonra K"));
+		return;
+	}
+	DriveVi = Vi;
+	DrivePos = T->GetComponentLocation();
+	DriveYaw = T->GetComponentRotation().Yaw;
+	DriveSpeed = Wheel = 0.f;
+	T->SetVisibility(true);
+	F->Drive(Vi);
+	FollowVi = -1;
+	bWalk = false;
+	UpdateView();
+	Say(6, FString::Printf(TEXT("%s sende: W gaz, S fren ve geri, A D direksiyon (K: in)"), *F->Vehicles()[Vi].Id));
+}
+
+void AElectroFlyPawn::DriveTick(float Dt)
+{
+	AElectroFleet* F = Fleet();
+	UStaticMeshComponent* T = F ? F->TruckOf(DriveVi) : nullptr;
+	if (!T)
+	{
+		DriveVi = -1;
+		return;
+	}
+	static const bool bAuto = FString(FCommandLine::Get()).Contains(TEXT("-AutoDrive="));  // (the unattended shots: full throttle)
+	if (bAuto)
+	{
+		Throttle = 1.f;
+	}
+	// an electric van in town: up to 50 km/h (0-50 in about 5 s), brakes at 9 m/s², backs at up to 12 km/h, rolls to a
+	// stop with nothing pressed
+	const float Max = 1390.f;
+	float Acc;
+	if (Throttle > 0.f)
+	{
+		Acc = DriveSpeed < -1.f ? 900.f : 270.f * Throttle;
+	}
+	else if (Throttle < 0.f)
+	{
+		Acc = DriveSpeed > 1.f ? -900.f : 160.f * Throttle;
+	}
+	else
+	{
+		Acc = -FMath::Sign(DriveSpeed) * FMath::Min(150.f, FMath::Abs(DriveSpeed) / FMath::Max(Dt, 1e-3f));
+	}
+	DriveSpeed = FMath::Clamp(DriveSpeed + Acc * Dt, -330.f, Max);
+	// the wheels turn up to 32° at a crawl, 10° at full speed, and back when let go; a 3 m wheelbase
+	Wheel = FMath::FInterpTo(Wheel, Steer * FMath::Lerp(32.f, 10.f, FMath::Clamp(FMath::Abs(DriveSpeed) / Max, 0.f, 1.f)), Dt, 5.f);
+	DriveYaw += FMath::RadiansToDegrees(DriveSpeed / 300.f * FMath::Tan(FMath::DegreesToRadians(Wheel))) * Dt;
+	const FVector Fwd = FRotator(0.f, DriveYaw, 0.f).Vector();
+	const FVector Rt(-Fwd.Y, Fwd.X, 0.f);
+	FCollisionQueryParams Q(TEXT("ElectroDrive"), true, this);
+	Q.AddIgnoredActor(F);
+	FHitResult Hit;
+	FVector Next = DrivePos + Fwd * DriveSpeed * Dt;
+	// a wall, a post or a car at bumper height ahead (or behind, backing): it stops
+	const float Dir = DriveSpeed >= 0.f ? 1.f : -1.f;
+	for (const float Side : {-90.f, 0.f, 90.f})
+	{
+		const FVector From = DrivePos + Fwd * (Dir * 240.f) + Rt * Side + FVector(0, 0, 70.f);
+		if (FMath::Abs(DriveSpeed) > 1.f && GetWorld()->LineTraceSingleByChannel(Hit, From, From + Fwd * (DriveSpeed * Dt + Dir * 30.f), ECC_Visibility, Q))
+		{
+			DriveSpeed = 0.f;
+			Next = DrivePos;
+			break;
+		}
+	}
+	// the axles on the city's ground (from 1.5 m over them to 3 m under): it leans on a slope; no ground there (the sea,
+	// the edge of the city) and it stays
+	float Zf = 0.f, Zr = 0.f;
+	const FVector Front = Next + Fwd * 150.f, Rear = Next - Fwd * 150.f;
+	const bool bF = GetWorld()->LineTraceSingleByChannel(Hit, Front + FVector(0, 0, 150.f), Front - FVector(0, 0, 300.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f;
+	Zf = Hit.ImpactPoint.Z;
+	const bool bR = GetWorld()->LineTraceSingleByChannel(Hit, Rear + FVector(0, 0, 150.f), Rear - FVector(0, 0, 300.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f;
+	Zr = Hit.ImpactPoint.Z;
+	float Pitch = T->GetComponentRotation().Pitch;
+	if (bF && bR)
+	{
+		DrivePos = FVector(Next.X, Next.Y, FMath::FInterpTo(DrivePos.Z, (Zf + Zr) / 2.f, Dt, 15.f));
+		Pitch = FMath::FInterpTo(Pitch, FMath::RadiansToDegrees(FMath::Atan2(Zf - Zr, 300.f)), Dt, 10.f);
+	}
+	else
+	{
+		DriveSpeed = 0.f;
+	}
+	T->SetWorldLocationAndRotation(DrivePos, FRotator(Pitch, DriveYaw, 0.f));
+	// the camera 8 m behind and 3 m up, eased, looking at it; a wall between pulls it in
+	const FVector Top = DrivePos + FVector(0, 0, 250.f);
+	FVector Want = DrivePos - Fwd * 800.f + FVector(0, 0, 300.f);
+	FVector At = FMath::VInterpTo(GetActorLocation(), Want, Dt, 5.f);
+	if (GetWorld()->LineTraceSingleByChannel(Hit, Top, At, ECC_Visibility, Q))
+	{
+		At = Hit.ImpactPoint + Hit.ImpactNormal * 40.f;
+	}
+	SetActorLocation(At);
+	if (Controller)
+	{
+		const FRotator Aim = (DrivePos + FVector(0, 0, 150.f) - GetActorLocation()).Rotation();
+		Controller->SetControlRotation(FMath::RInterpTo(Controller->GetControlRotation(), Aim, Dt, 6.f));
+	}
+	if (AElectroHUD* H = Hud())
+	{
+		H->Kmh = FMath::Abs(DriveSpeed) * .036f;
 	}
 }
 
 void AElectroFlyPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// -AutoDrive=N: at the wheel of vehicle N from the start (the unattended shots)
+	static int32 AutoDrive = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("-AutoDrive="), N); return N; }();
+	if (AutoDrive > 0 && GetWorld()->GetTimeSeconds() > 4.f)
+	{
+		FollowVi = AutoDrive - 1;
+		AutoDrive = 0;
+		ToggleDrive();
+	}
+	if (DriveVi >= 0)
+	{
+		DriveTick(FMath::Min(DeltaSeconds, .1f));
+		return;
+	}
 	if (UFloatingPawnMovement* Move = Cast<UFloatingPawnMovement>(GetMovementComponent()))
 	{
 		const float Height = FMath::Clamp(GetActorLocation().Z / 10000.f, 1.f, 30.f);  // x1 under 100 m, x10 at 1 km

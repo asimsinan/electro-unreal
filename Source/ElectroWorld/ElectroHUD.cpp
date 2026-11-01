@@ -211,7 +211,7 @@ bool AElectroHUD::DrawLoading()
 		TEXT("V: kuşbakışı  ·  tekerlek: hız"),
 		TEXT("N: gece ya da gündüz  ·  P: zaman aksın"),
 		TEXT("H: bütün tuşlar ve kaynaklar"),
-		TEXT("Tab: ELECTRO kamyonlarını izle  ·  Boşluk: filoyu durdur"),
+		TEXT("Tab: ELECTRO kamyonlarını izle  ·  K: kamyonu sür"),
 	};
 	const FString Tip = Tips[int32(Now / 4.f) % UE_ARRAY_COUNT(Tips)];
 	float TW, TH;
@@ -244,6 +244,14 @@ void AElectroHUD::DrawHUD()
 		DrawFleetWorld();
 	}
 	DrawFleetPanel();
+	if (Kmh >= 0.f && !bMap)  // driving: the speed, lower middle
+	{
+		const FString T = FString::Printf(TEXT("%d km/sa"), FMath::RoundToInt(Kmh));
+		float TW, TH;
+		GetTextSize(T, TW, TH, nullptr, 2.2f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), (Canvas->ClipX - TW) / 2.f - 16.f, Canvas->ClipY - TH - 46.f, TW + 32.f, TH + 16.f);
+		DrawText(T, FLinearColor::White, (Canvas->ClipX - TW) / 2.f, Canvas->ClipY - TH - 38.f, nullptr, 2.2f);
+	}
 	if (TActorIterator<AElectroDayNight> It(GetWorld()); It)  // the clock, upper right
 	{
 		const int32 H = FMath::FloorToInt(It->Hour), Min = FMath::FloorToInt((It->Hour - H) * 60.f);
@@ -285,7 +293,7 @@ void AElectroHUD::DrawHelp()
 		TEXT("Tekerlek veya + / -: hız   ·   Shift: hızlı (yürürken koş)"),
 		TEXT("F: yürü / uç   ·   C: arkadan / gözden   ·   V: kuşbakışı   ·   M: harita (tıkla: oraya uç)"),
 		TEXT("N: gece / gündüz   ·   T / G: saat ileri / geri   ·   P: zaman aksın   ·   [ ]: fare hassasiyeti"),
-		TEXT("ELECTRO filosu: Boşluk oynat / durdur   ·   , . hız   ·   Tab: kamyonu izle   ·   R: gün baştan"),
+		TEXT("ELECTRO filosu: Boşluk oynat / durdur   ·   , . hız   ·   Tab: kamyonu izle   ·   K: kamyonu sür   ·   R: gün baştan"),
 		TEXT(""),
 		TEXT("Kaynaklar"),
 		TEXT("Şehir, yollar, binalar, tramvay hattı: © OpenStreetMap katkıcıları (ODbL 1.0)"),
@@ -411,7 +419,7 @@ void AElectroHUD::DrawFleetPanel()
 		DrawRect(Pct > .3f ? FLinearColor(.2f, .85f, .4f) : FLinearColor(.95f, .35f, .2f), X + 210.f, Y + 6.f, 110.f * Pct, 8.f);
 		DrawText(FString::Printf(TEXT("%%%.0f"), Pct * 100.f), FLinearColor::White, X + 326.f, Y, nullptr, 1.f);
 	}
-	DrawText(TEXT("Boşluk: oynat/durdur  ·  , .: hız  ·  Tab: kamyonu izle"), FLinearColor(1.f, 1.f, 1.f, .7f), X + 12.f, 78.f + Row * N + 2.f, nullptr, .95f);
+	DrawText(TEXT("Boşluk: oynat/durdur  ·  , .: hız  ·  Tab: izle  ·  K: sür"), FLinearColor(1.f, 1.f, 1.f, .7f), X + 12.f, 78.f + Row * N + 2.f, nullptr, .95f);
 }
 
 void AElectroHUD::DrawFleetWorld()

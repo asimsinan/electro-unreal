@@ -337,10 +337,11 @@ void AElectroFleet::Tick(float DeltaSeconds)
 			It->SetHour(8.f + Min / 60.f);
 		}
 	}
-	for (FVehicle& V : Fleet)
+	for (int32 Vi = 0; Vi < Fleet.Num(); ++Vi)
 	{
+		FVehicle& V = Fleet[Vi];
 		const TArray<FSample>& S = V.Samples;
-		if (S.Num() == 0 || !V.Comp)
+		if (S.Num() == 0 || !V.Comp || Vi == Driven)
 		{
 			continue;
 		}
