@@ -54,6 +54,39 @@ void AElectroFlyPawn::BeginPlay()
 		Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 	}
 	const TCHAR* Names[3] = {TEXT("/Game/Player/A_Idle.A_Idle"), TEXT("/Game/Player/A_Walk.A_Walk"), TEXT("/Game/Player/A_Run.A_Run")};
+	Skin = Body;
+	// a MetaHuman of its own when built (make_metahumans.py, MH_NAMES=Trey; not on the crowd, import_metahumans.py), with
+	// MetaHuman Creator's idle, walk and run; carried by Body (both meshes face +y)
+	if (UClass* MH = LoadClass<AActor>(nullptr, TEXT("/Game/MetaHumans/Trey/MH_Trey/BP_MH_Trey.BP_MH_Trey_C")))
+	{
+		FActorSpawnParameters P;
+		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		P.Owner = this;
+		Person = GetWorld()->SpawnActor<AActor>(MH, FTransform::Identity, P);
+	}
+	TArray<USkeletalMeshComponent*> Skins;
+	if (Person)
+	{
+		Person->GetComponents(Skins);
+	}
+	for (USkeletalMeshComponent* K : Skins)
+	{
+		if (K->GetFName() == TEXT("Body"))
+		{
+			Person->SetActorEnableCollision(false);
+			Person->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+			Skin = K;
+			Skin->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+			Names[0] = TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop");
+			Names[1] = TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Walk_Loop_F.AS_MH_Neutral_Walk_Loop_F");
+			Names[2] = TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Run_Loop_F.AS_MH_Neutral_Run_Loop_F");
+		}
+	}
+	if (Person && Skin == Body)
+	{
+		Person->Destroy();
+		Person = nullptr;
+	}
 	for (int32 i = 0; i < 3; ++i)
 	{
 		Anims[i] = LoadObject<UAnimationAsset>(nullptr, Names[i]);
@@ -66,8 +99,18 @@ void AElectroFlyPawn::UpdateView()
 	const bool bBehind = bWalk && bThird && Body->GetSkeletalMeshAsset();
 	Arm->TargetArmLength = bBehind ? 380.f : 0.f;
 	Arm->SocketOffset = bBehind ? FVector(0.f, 35.f, 40.f) : FVector::ZeroVector;  // over the right shoulder
-	Body->SetVisibility(bBehind);
+	Show(bBehind);
 	Gait = -1;
+}
+
+void AElectroFlyPawn::Show(bool bOn)
+{
+	bShown = bOn;
+	Body->SetVisibility(bOn && !Person);
+	if (Person)
+	{
+		Person->SetActorHiddenInGame(!bOn);
+	}
 }
 
 void AElectroFlyPawn::ToggleView()
@@ -454,6 +497,12 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		FollowFirst = 0;
 		FollowNext();
 	}
+	// -AutoWalk: on foot, ahead along the heading by itself (the walk in the unattended shots)
+	static const bool bAutoWalk = FParse::Param(FCommandLine::Get(), TEXT("AutoWalk"));
+	if (bAutoWalk && bWalk)
+	{
+		MoveForward(1.f);
+	}
 	// on foot from the start (İstiklal at Taksim, the level's PlayerStart); the unattended shots fly unless -StartWalk
 	static bool bStartWalk = FParse::Param(FCommandLine::Get(), TEXT("StartWalk")) || !FString(FCommandLine::Get()).Contains(TEXT("-AutoShotCam="));
 	if (bStartWalk && GetWorld()->GetTimeSeconds() > 1.f)
@@ -484,7 +533,7 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 	}
 	if (bWalk && bThird && Body->GetSkeletalMeshAsset())  // hidden while a wall brings the camera into the head
 	{
-		Body->SetVisibility(FVector::Dist(Cam->GetComponentLocation(), GetActorLocation()) > 90.f);
+		Show(FVector::Dist(Cam->GetComponentLocation(), GetActorLocation()) > 90.f);
 	}
 	if (FollowVi >= 0)  // following a vehicle: 14 m behind it, 7 m up, looking at it; moving the camera lets it go
 	{
@@ -506,7 +555,7 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			}
 		}
 	}
-	if (Body->IsVisible())  // the body turns to where it goes and walks, runs or stands
+	if (bShown)  // the body turns to where it goes and walks, runs or stands
 	{
 		const FVector V = GetVelocity();
 		const float Sp = V.Size2D();
@@ -518,21 +567,30 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		const int32 G = Sp < 20.f ? 0 : (Sp < 300.f ? 1 : 2);
 		if (G != Gait && Anims[G])
 		{
-			Body->PlayAnimation(Anims[G], true);
+			Skin->PlayAnimation(Anims[G], true);
 			Gait = G;
 		}
 	}
 	if (bWalk)  // the eyes 1.65 m over the ground, following steps and slopes
 	{
 		// the ground near the feet only: from 60 cm over them to 3 m under (not a balcony or an awning over the head,
-		// not the sea's plane under the city); none there (a gap, the edge of the streets) and the step is undone
+		// not the sea's plane under the city); none there (a gap, the edge of the streets) and the step is undone. Under
+		// the middle and 20 cm round it, the highest: at a kerb's edge both feet on top of it, neither in it
 		FVector L = GetActorLocation();
 		const float Feet = L.Z - 165.f;
 		FHitResult Hit;
 		FCollisionQueryParams Q(TEXT("ElectroWalk"), true, this);
-		if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(L.X, L.Y, Feet + 60.f), FVector(L.X, L.Y, Feet - 300.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f)
+		float Top = -1.e9f;
+		for (const FVector2D O : {FVector2D(0.f, 0.f), FVector2D(20.f, 0.f), FVector2D(-20.f, 0.f), FVector2D(0.f, 20.f), FVector2D(0.f, -20.f)})
 		{
-			L.Z = FMath::FInterpTo(L.Z, Hit.ImpactPoint.Z + 165.f, DeltaSeconds, 12.f);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, FVector(L.X + O.X, L.Y + O.Y, Feet + 60.f), FVector(L.X + O.X, L.Y + O.Y, Feet - 300.f), ECC_Visibility, Q) && Hit.ImpactPoint.Z > 150.f)
+			{
+				Top = FMath::Max(Top, Hit.ImpactPoint.Z);
+			}
+		}
+		if (Top > 150.f)
+		{
+			L.Z = FMath::FInterpTo(L.Z, Top + 165.f, DeltaSeconds, 12.f);
 			SetActorLocation(L);
 			LastGood = L;
 		}

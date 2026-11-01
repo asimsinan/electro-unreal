@@ -1,10 +1,12 @@
 # U50.2b: the MetaHumans built by make_metahumans.py (/Game/MetaHumans/<Name>/MH_<Name>/BP_MH_<Name>) onto the crowd:
 # AElectroCrowd ("Crowd") puts them on the people nearest the camera, playing the MetaHuman skeleton's walk loop
-# (MetaHuman Creator's own, /MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion).
+# (MetaHuman Creator's own, /MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion). The player's own
+# (PLAYER, worn by AElectroFlyPawn) is left out: nobody meets their double.
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_metahumans.py
 import unreal
 
 eal = unreal.EditorAssetLibrary
+PLAYER = "Trey"
 WALK = "/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Walk_Loop_F"
 
 
@@ -15,7 +17,7 @@ def say(m):
 classes = []
 for p in sorted(eal.list_assets("/Game/MetaHumans", recursive=True, include_folder=False)):
     name = p.split(".")[0].rsplit("/", 1)[-1]
-    if name.startswith("BP_MH_"):
+    if name.startswith("BP_MH_") and name != f"BP_MH_{PLAYER}":
         c = eal.load_blueprint_class(p.split(".")[0])
         if c:
             classes.append(c)

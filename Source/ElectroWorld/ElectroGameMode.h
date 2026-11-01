@@ -79,6 +79,10 @@ private:
 	UPROPERTY() TObjectPtr<class UCameraComponent> Cam;
 	UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Body;
 	UPROPERTY() TObjectPtr<class UAnimationAsset> Anims[3];
+	UPROPERTY() TObjectPtr<AActor> Person;  // the MetaHuman worn over Body (which then only carries it), when built
+	UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Skin;  // what plays the idle, walk and run: Body or the MetaHuman's
+	bool bShown = false;
+	void Show(bool bOn);
 	float Look = .35f;  // the mouse's turn rate against the engine's
 };
 
