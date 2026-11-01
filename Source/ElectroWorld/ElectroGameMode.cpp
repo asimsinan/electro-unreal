@@ -84,9 +84,13 @@ void AElectroFlyPawn::BeginPlay()
 			Person->AttachToComponent(Body, FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 			Skin = K;
 			Skin->SetAnimationMode(EAnimationMode::AnimationSingleNode);
-			// trainers on the bare feet (make_shoe.py, import_shoe.py): each on its foot bone, placed from the reference
-			// pose: on the ground under the ankle, its toe towards the ball of the foot, its sole flat
-			if (UStaticMesh* Shoe = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Player/Shoe/shoe/StaticMeshes/shoe.shoe")); Shoe && K->GetSkeletalMeshAsset())
+			// shoes on the bare feet: the downloaded pair (prep_shoes.py, import_shoes.py), else make_shoe.py's on both; each
+			// on its foot bone, placed from the reference pose: on the ground under the ankle, its toe towards the ball of
+			// the foot, its sole flat
+			UStaticMesh* Simple = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Player/Shoe/shoe/StaticMeshes/shoe.shoe"));
+			UStaticMesh* Pair[2] = {LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Player/ShoeSF/shoes/StaticMeshes/shoe_l.shoe_l")),
+				LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Player/ShoeSF/shoes/StaticMeshes/shoe_r.shoe_r"))};
+			if ((Simple || (Pair[0] && Pair[1])) && K->GetSkeletalMeshAsset())
 			{
 				const FReferenceSkeleton& Ref = K->GetSkeletalMeshAsset()->GetRefSkeleton();
 				auto InMesh = [&Ref](FName Bone)
@@ -98,8 +102,10 @@ void AElectroFlyPawn::BeginPlay()
 					}
 					return T;
 				};
-				for (const TCHAR* Side : {TEXT("l"), TEXT("r")})
+				for (int32 Si = 0; Si < 2; ++Si)
 				{
+					const TCHAR* Side = Si == 0 ? TEXT("l") : TEXT("r");
+					UStaticMesh* Shoe = Pair[0] && Pair[1] ? Pair[Si] : Simple;
 					const FName Foot(*FString::Printf(TEXT("foot_%s"), Side)), Ball(*FString::Printf(TEXT("ball_%s"), Side));
 					if (Ref.FindBoneIndex(Foot) == INDEX_NONE || Ref.FindBoneIndex(Ball) == INDEX_NONE)
 					{
