@@ -660,14 +660,17 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		DriveTick(FMath::Min(DeltaSeconds, .1f));
 		return;
 	}
-	// -LookTruck=N: the camera 9 m off vehicle N's front right, 2 m up, looking at it (the unattended shots)
+	// -LookTruck=N: the camera 9 m off vehicle N's front right, 2 m up, looking at it (the unattended shots; -LookYaw=
+	// degrees round from its nose, -LookDist= cm)
 	static int32 LookTruck = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("-LookTruck="), N); return N; }();
+	static float LookYaw = [] { float A = 50.f; FParse::Value(FCommandLine::Get(), TEXT("-LookYaw="), A); return A; }();
+	static float LookDist = [] { float D = 900.f; FParse::Value(FCommandLine::Get(), TEXT("-LookDist="), D); return D; }();
 	if (LookTruck > 0)
 	{
 		if (const UStaticMeshComponent* T = Fleet() ? Fleet()->TruckOf(LookTruck - 1) : nullptr)
 		{
 			const FVector At = T->GetComponentLocation() + FVector(0, 0, 120.f);
-			SetActorLocation(At + FRotator(0.f, T->GetComponentRotation().Yaw + 50.f, 0.f).Vector() * 900.f + FVector(0, 0, 80.f));
+			SetActorLocation(At + FRotator(0.f, T->GetComponentRotation().Yaw + LookYaw, 0.f).Vector() * LookDist + FVector(0, 0, 80.f));
 			if (Controller)
 			{
 				Controller->SetControlRotation((At - GetActorLocation()).Rotation());
