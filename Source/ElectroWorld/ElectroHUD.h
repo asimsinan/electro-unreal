@@ -45,6 +45,7 @@ private:
 	void DrawFleetPanel();
 	void DrawFleetWorld();
 	void DrawGauge();
+	void Disc(const FVector2D& At, float R, const FLinearColor& C);  // a filled circle
 	void DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap, const FBox2D& Clip, float Dot);
 	bool DrawLoading();  // true while it covers the screen
 	TArray<uint8> PinSeen;  // per plan node: in sight of the camera (not behind a building), checked a few a frame

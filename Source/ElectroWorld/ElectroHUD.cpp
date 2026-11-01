@@ -455,11 +455,8 @@ void AElectroHUD::DrawFleetWorld()
 			return;
 		}
 		const float R = FMath::Clamp(Px * 3000.f / FMath::Max(D, 1.f), Px * .45f, Px);  // nearer, bigger
-		FCanvasTileItem Ring(S - FVector2D(R + 2.f), GWhiteTexture, FVector2D(2.f * R + 4.f), FLinearColor(1.f, 1.f, 1.f, .9f));
-		Ring.BlendMode = SE_BLEND_Translucent;
-		Canvas->DrawItem(Ring);
-		FCanvasTileItem Dot(S - FVector2D(R), GWhiteTexture, FVector2D(2.f * R), Fill);
-		Canvas->DrawItem(Dot);
+		Disc(S, R + 2.f, FLinearColor(1.f, 1.f, 1.f, .85f));  // a round pin with a white rim
+		Disc(S, R, FLinearColor(Fill.R, Fill.G, Fill.B, .92f));
 		if (Sign && R > 7.f)
 		{
 			float TW, TH;
@@ -488,18 +485,25 @@ void AElectroHUD::DrawFleetWorld()
 		}
 	}
 	PinNext = NN > 0 ? (PinNext + 16) % NN : 0;
-	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles' names over them
-	{
+	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles' names over them: a small dark tag, a dot in the
+	{                                                          // van's colour; not close by (the van itself is in sight) nor far
+		const float D = FVector::Dist(V.Pos, Cam);
 		FVector2D S;
-		if (FVector::Dist(V.Pos, Cam) > 1000000.f || !PC->ProjectWorldLocationToScreen(V.Pos + FVector(0, 0, 450.f), S, true))
+		if (D < 2500.f || D > 400000.f || !PC->ProjectWorldLocationToScreen(V.Pos + FVector(0, 0, 420.f), S, true))
 		{
 			continue;
 		}
 		const FString T = V.bUnder ? V.Id + TEXT(" · tünelde") : V.Id;
+		const float Sz = FMath::Clamp(30000.f / D, .75f, .95f);
 		float TW, TH;
-		GetTextSize(T, TW, TH, nullptr, 1.1f);
-		DrawRect(V.Colour, S.X - TW * .5f - 6.f, S.Y - TH - 4.f, TW + 12.f, TH + 6.f);
-		DrawText(T, FLinearColor::White, S.X - TW * .5f, S.Y - TH - 1.f, nullptr, 1.1f);
+		GetTextSize(T, TW, TH, nullptr, Sz);
+		const float H = TH + 6.f, W = TW + H + 10.f, X = S.X - W * .5f, Y = S.Y - H;
+		const FLinearColor Back(0.f, 0.f, 0.f, .5f);
+		Disc(FVector2D(X + H * .5f, Y + H * .5f), H * .5f, Back);  // a pill: two half discs and a band
+		Disc(FVector2D(X + W - H * .5f, Y + H * .5f), H * .5f, Back);
+		DrawRect(Back, X + H * .5f, Y, W - H, H);
+		Disc(FVector2D(X + H * .5f, Y + H * .5f), H * .28f, FLinearColor(V.Colour.R, V.Colour.G, V.Colour.B, 1.f));
+		DrawText(T, FLinearColor(1.f, 1.f, 1.f, .92f), X + H + 2.f, Y + 3.f, nullptr, Sz);
 	}
 }
 
@@ -608,4 +612,23 @@ void AElectroHUD::DrawGauge()
 		GetTextSize(B, W, H, nullptr, .9f);
 		DrawText(B, FLinearColor(1.f, 1.f, 1.f, .75f), CX - W / 2.f, CY + R + 6.f, nullptr, .9f);
 	}
+}
+
+void AElectroHUD::Disc(const FVector2D& At, float R, const FLinearColor& C)
+{
+	TArray<FCanvasUVTri> Tris;
+	const int32 N = FMath::Clamp(FMath::RoundToInt(R * 1.5f), 12, 40);
+	for (int32 k = 0; k < N; ++k)
+	{
+		const float A0 = 2.f * PI * k / N, A1 = 2.f * PI * (k + 1) / N;
+		FCanvasUVTri T;
+		T.V0_Pos = At;
+		T.V1_Pos = At + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * R;
+		T.V2_Pos = At + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * R;
+		T.V0_Color = T.V1_Color = T.V2_Color = C;
+		Tris.Add(T);
+	}
+	FCanvasTriangleItem Item(Tris, GWhiteTexture);
+	Item.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Item);
 }

@@ -324,7 +324,7 @@ bool AElectroFleet::Load()
 			N.Value.Kerb.Z = Ground(FVector2D(N.Value.Pos), 8000.f);
 		}
 	}
-	Min = Begin;
+	Min = FMath::Clamp(120.f, Begin, End);  // the day opens at 10:00 (plan minute 0 is 08:00): daylight, the vans out on their rounds; R from the start
 	return Fleet.Num() > 0;
 }
 
