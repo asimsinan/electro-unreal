@@ -68,6 +68,7 @@ class Mat:
         return self.node("CollectionParameter", collection=MPC, parameter_name="Night")
 
     def done(self):
+        self.m.set_editor_property("used_with_nanite", True)  # (else the map check warns)
         mel.recompile_material(self.m)
         eal.save_loaded_asset(self.m)
         return self.m

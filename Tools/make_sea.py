@@ -105,6 +105,7 @@ mel.connect_material_property(op("Multiply", sky, fres, 400, -200), "", unreal.M
 base = node("Constant3Vector", 200, 100, constant=unreal.LinearColor(0.006, 0.03, 0.04, 1))
 mel.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
 mel.connect_material_property(const(0.05, 200, 200), "", unreal.MaterialProperty.MP_ROUGHNESS)
+m.set_editor_property("used_with_nanite", True)  # (else the map check warns)
 mel.recompile_material(m)
 eal.save_loaded_asset(m)
 say("material " + path)

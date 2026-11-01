@@ -75,6 +75,7 @@ mel.connect_material_expressions(node("Constant", -500, 250, r=.6), "", cap, "B"
 mel.connect_material_expressions(cap, "", mix, "Alpha")
 mel.connect_material_property(mix, "", unreal.MaterialProperty.MP_BASE_COLOR)
 mel.connect_material_property(node("Constant", -300, 250, r=.95), "", unreal.MaterialProperty.MP_ROUGHNESS)
+m.set_editor_property("used_with_nanite", True)  # (the tiles come in as Nanite: without it the map check warns, a packaged game drops them)
 mel.recompile_material(m)
 eal.save_loaded_asset(m)
 

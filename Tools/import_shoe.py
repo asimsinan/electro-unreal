@@ -27,6 +27,7 @@ def material(name, rgb, rough):
     r = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -400, 200)
     r.set_editor_property("r", rough)
     mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    m.set_editor_property("used_with_nanite", True)  # (else the map check warns)
     mel.recompile_material(m)
     eal.save_loaded_asset(m)
     return m
