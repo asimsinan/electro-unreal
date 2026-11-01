@@ -1,12 +1,16 @@
 # U50.2b: the MetaHumans built by make_metahumans.py (/Game/MetaHumans/<Name>/MH_<Name>/BP_MH_<Name>) onto the crowd:
 # AElectroCrowd ("Crowd") puts them on the people nearest the camera, playing the MetaHuman skeleton's walk loop
-# (MetaHuman Creator's own, /MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion). The player's own
-# (PLAYER, worn by AElectroFlyPawn) is left out: nobody meets their double.
+# (MetaHuman Creator's own, /MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion). Only those in CROWD:
+# faces and skin as people in Istanbul have (the presets Lorenzo, Walter, Victor, Orlando, Vivian, Celeste, and Jelena's
+# variants with dark hair instead of her pink); MetaHumans built earlier stay out. The player's own (PLAYER, worn by
+# AElectroFlyPawn) is not among them: nobody meets their double.
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_metahumans.py
 import unreal
 
 eal = unreal.EditorAssetLibrary
-PLAYER = "Trey"
+PLAYER = "Bruce"
+CROWD = {"Lorenzo", "Lorenzo2", "Walter", "Walter2", "Victor", "Victor2", "Orlando", "Orlando2", "Vivian", "Vivian2", "Celeste",
+         "Celeste2", "Jelena2", "Jelena3"}
 WALK = "/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Walk_Loop_F"
 
 
@@ -17,7 +21,7 @@ def say(m):
 classes = []
 for p in sorted(eal.list_assets("/Game/MetaHumans", recursive=True, include_folder=False)):
     name = p.split(".")[0].rsplit("/", 1)[-1]
-    if name.startswith("BP_MH_") and name != f"BP_MH_{PLAYER}":
+    if name.startswith("BP_MH_") and name[6:] in CROWD - {PLAYER}:
         c = eal.load_blueprint_class(p.split(".")[0])
         if c:
             classes.append(c)

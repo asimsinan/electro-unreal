@@ -55,9 +55,9 @@ void AElectroFlyPawn::BeginPlay()
 	}
 	const TCHAR* Names[3] = {TEXT("/Game/Player/A_Idle.A_Idle"), TEXT("/Game/Player/A_Walk.A_Walk"), TEXT("/Game/Player/A_Run.A_Run")};
 	Skin = Body;
-	// a MetaHuman of its own when built (make_metahumans.py, MH_NAMES=Trey; not on the crowd, import_metahumans.py), with
+	// a MetaHuman of its own when built (make_metahumans.py, MH_NAMES=Bruce; not on the crowd, import_metahumans.py), with
 	// MetaHuman Creator's idle, walk and run; carried by Body (both meshes face +y)
-	if (UClass* MH = LoadClass<AActor>(nullptr, TEXT("/Game/MetaHumans/Trey/MH_Trey/BP_MH_Trey.BP_MH_Trey_C")))
+	if (UClass* MH = LoadClass<AActor>(nullptr, TEXT("/Game/MetaHumans/Bruce/MH_Bruce/BP_MH_Bruce.BP_MH_Bruce_C")))
 	{
 		FActorSpawnParameters P;
 		P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;

@@ -358,10 +358,12 @@ void AElectroCrowd::BeginPlay()
 
 void AElectroCrowd::Vary(USkeletalMeshComponent* Comp)
 {
-	// each person their own: skin from fair to dark, hair from black to fair, and most clothes recoloured from what
-	// people in Istanbul wear (dark coats and jeans, greys, beige, navy, some colour); 0.93-1.07 of the model's height
-	static const FLinearColor Skins[] = {{.85f, .64f, .52f}, {.78f, .55f, .42f}, {.66f, .44f, .32f}, {.52f, .33f, .22f}, {.36f, .22f, .14f}, {.9f, .7f, .6f}};
-	static const FLinearColor Hairs[] = {{.02f, .015f, .01f}, {.06f, .035f, .02f}, {.12f, .07f, .035f}, {.25f, .15f, .07f}, {.45f, .32f, .16f}, {.35f, .35f, .35f}};
+	// each person their own: skin as in Turkey (fair to olive and light brown), hair mostly black or dark brown, some grey,
+	// and most clothes recoloured from what people in Istanbul wear (dark coats and jeans, greys, beige, navy, some
+	// colour); 0.93-1.07 of the model's height
+	// (linear, as the glTF factor: the model's own 0.62 0.42 0.24; an earlier 0.9 0.7 0.6 came out nearly white)
+	static const FLinearColor Skins[] = {{.8f, .56f, .42f}, {.7f, .47f, .33f}, {.62f, .42f, .27f}, {.55f, .35f, .22f}, {.46f, .28f, .17f}};
+	static const FLinearColor Hairs[] = {{.02f, .015f, .01f}, {.03f, .02f, .012f}, {.06f, .035f, .02f}, {.12f, .07f, .035f}, {.25f, .15f, .07f}, {.35f, .35f, .35f}};
 	static const FLinearColor Clothes[] = {{.02f, .02f, .025f}, {.05f, .05f, .06f}, {.12f, .12f, .13f}, {.3f, .3f, .3f}, {.55f, .55f, .53f}, {.03f, .05f, .12f},
 		{.06f, .1f, .25f}, {.35f, .27f, .17f}, {.5f, .42f, .3f}, {.18f, .09f, .05f}, {.28f, .03f, .03f}, {.05f, .15f, .08f}, {.6f, .45f, .1f},
 		{.7f, .7f, .68f}, {.15f, .2f, .3f}, {.4f, .1f, .2f}};

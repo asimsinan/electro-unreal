@@ -6,7 +6,8 @@
 #   face   its landmarks scaled about their middle, wider or narrower (0.95-1.06) and longer or shorter (0.96-1.05);
 #          when that leaves the character unbuildable its face rig is made again (Epic's cloud, joints only); the
 #          downloaded textures stay
-#   hair   another groom from MetaHuman Creator's library (by sex), its melanin (dark to fair); a beard or a moustache
+#   hair   another groom from MetaHuman Creator's library (by sex: the preset's own, Jelena's pink, goes), its melanin
+#          black to dark brown as mostly in Turkey (0.55-0.95); a beard or a moustache
 #          on every other man
 # then assembled like the others (optimized, low) into /Game/MetaHumans/<Name><k>. Repeatable: the choices come from
 # a hash of the name. In the editor (the assembly bakes textures on the GPU), which quits at the end.
@@ -94,13 +95,15 @@ def vary(c, name, woman):
         keys["Beard" if b.startswith(("Beard", "Goatee")) else "Mustache"] = groom(c, "Beard" if b.startswith(("Beard", "Goatee")) else "Mustache",
                                                                                    "Beards" if b.startswith(("Beard", "Goatee")) else "Mustaches", b)
     sub.assemble_for_preview(character=c)
-    melanin = rnd(name, "melanin", .15, .95)
+    melanin = rnd(name, "melanin", .55, .95)
     for key in keys.values():
         if key is None:
             continue
         for prm in c.internal_collection.default_instance.get_instance_parameters(item_path=unreal.MetaHumanPaletteItemPath(item_key=key)):
             if prm.name == "Melanin":
                 prm.set_float(value=melanin)
+            elif "dye" in str(prm.name).lower():
+                say(f"{name}: hair parameter {prm.name}")
     say(f"{name}: hair {hair}, melanin {melanin:.2f}, {[k for k in keys if keys[k]]}")
 
 
