@@ -29,7 +29,7 @@ public:
 	// on a hub at its centre, rolling as the van goes, the front ones steering
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> WheelMeshes;
 	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> RouteMaterial;  // the route paint, "Color"
-	UPROPERTY(EditAnywhere, Category = "Electro") float Rate = 2.f;  // plan minutes a second
+	UPROPERTY(EditAnywhere, Category = "Electro") float Rate = 1.f / 60.f;  // plan minutes a second: real time (2, 120 times it, sped the vans past)
 	UPROPERTY(EditAnywhere, Category = "Electro") bool bClock = true;  // the time of day follows the plan's clock
 
 	struct FStop { FString Node; float Arr = 0.f, Start = 0.f, Dep = 0.f, Soc = 0.f, SocDep = 0.f, Load = 0.f; };

@@ -571,10 +571,10 @@ bool AElectroFleet::IsCharging(const FString& Id, float M) const
 
 void AElectroFleet::Faster()
 {
-	static const float Rates[] = {.5f, 1.f, 2.f, 6.f, 20.f, 60.f};
+	static const float Rates[] = {1.f / 60.f, 2.f / 60.f, 5.f / 60.f, 10.f / 60.f, .5f, 1.f, 2.f, 10.f, 60.f};  // real time x1 ... x3600
 	for (float R : Rates)
 	{
-		if (R > Rate + .01f)
+		if (R > Rate * 1.01f)
 		{
 			Rate = R;
 			return;
@@ -584,10 +584,10 @@ void AElectroFleet::Faster()
 
 void AElectroFleet::Slower()
 {
-	static const float Rates[] = {60.f, 20.f, 6.f, 2.f, 1.f, .5f};
+	static const float Rates[] = {60.f, 10.f, 2.f, 1.f, .5f, 10.f / 60.f, 5.f / 60.f, 2.f / 60.f, 1.f / 60.f};
 	for (float R : Rates)
 	{
-		if (R < Rate - .01f)
+		if (R < Rate * .99f)
 		{
 			Rate = R;
 			return;

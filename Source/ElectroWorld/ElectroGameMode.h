@@ -32,6 +32,9 @@ public:
 	virtual void MoveForward(float Val) override;
 	virtual void MoveRight(float Val) override;
 	virtual void MoveUp_World(float Val) override;
+	// the arrow keys turn the camera (ADefaultPawn's turn and look-up rates): driving, they steer and throttle instead
+	virtual void TurnAtRate(float Rate) override { if (DriveVi < 0) Super::TurnAtRate(Rate); }
+	virtual void LookUpAtRate(float Rate) override { if (DriveVi < 0) Super::LookUpAtRate(Rate); }
 	virtual void AddControllerYawInput(float Val) override { Super::AddControllerYawInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
 	virtual void AddControllerPitchInput(float Val) override { Super::AddControllerPitchInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
 

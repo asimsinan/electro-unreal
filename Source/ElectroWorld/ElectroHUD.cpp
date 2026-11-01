@@ -1,4 +1,5 @@
 #include "ElectroHUD.h"
+#include "GlobalRenderResources.h"
 #include "CanvasItem.h"
 #include "ElectroFleet.h"
 #include "ContentStreaming.h"
@@ -244,13 +245,9 @@ void AElectroHUD::DrawHUD()
 		DrawFleetWorld();
 	}
 	DrawFleetPanel();
-	if (Kmh >= 0.f && !bMap)  // driving: the speed, lower middle
+	if (Kmh >= 0.f && !bMap)  // driving: the gauge, lower right
 	{
-		const FString T = FString::Printf(TEXT("%d km/sa"), FMath::RoundToInt(Kmh));
-		float TW, TH;
-		GetTextSize(T, TW, TH, nullptr, 2.2f);
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), (Canvas->ClipX - TW) / 2.f - 16.f, Canvas->ClipY - TH - 46.f, TW + 32.f, TH + 16.f);
-		DrawText(T, FLinearColor::White, (Canvas->ClipX - TW) / 2.f, Canvas->ClipY - TH - 38.f, nullptr, 2.2f);
+		DrawGauge();
 	}
 	if (TActorIterator<AElectroDayNight> It(GetWorld()); It)  // the clock, upper right
 	{
@@ -403,7 +400,7 @@ void AElectroHUD::DrawFleetPanel()
 	const int32 N = F->Vehicles().Num();
 	const float H = 76.f + Row * N + 26.f;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .58f), X, 16.f, W, H);
-	DrawText(FString::Printf(TEXT("ELECTRO filo  ·  %s  ·  %s %g dk/sn"), *F->Clock(M), F->IsPlaying() ? TEXT("▶") : TEXT("❚❚"), F->Rate), FLinearColor(1.f, .85f, .35f),
+	DrawText(FString::Printf(TEXT("ELECTRO filo  ·  %s  ·  %s ×%d%s"), *F->Clock(M), F->IsPlaying() ? TEXT("▶") : TEXT("❚❚"), FMath::RoundToInt(F->Rate * 60.f), F->Rate * 60.f < 1.5f ? TEXT(" gerçek zaman") : TEXT("")), FLinearColor(1.f, .85f, .35f),
 		X + 12.f, 24.f, nullptr, 1.25f);
 	DrawText(FString::Printf(TEXT("Teslim edilen müşteri: %d / %d"), F->Served(M), F->CustomerCount()), FLinearColor::White, X + 12.f, 50.f, nullptr, 1.05f);
 	for (int32 vi = 0; vi < N; ++vi)
@@ -548,5 +545,67 @@ void AElectroHUD::DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap
 			DrawRect(FLinearColor::White, P.X - Dot - 1.f, P.Y - Dot - 1.f, 2.f * Dot + 2.f, 2.f * Dot + 2.f);
 			DrawRect(V.Colour, P.X - Dot + 1.f, P.Y - Dot + 1.f, 2.f * Dot - 2.f, 2.f * Dot - 2.f);
 		}
+	}
+}
+
+void AElectroHUD::DrawGauge()
+{
+	// a round gauge in the lower right, as a driving game's: a dark disc, the scale 0-60 km/h along 270 degrees with a
+	// tick every 10, the speed's arc filled in ELECTRO's blue, the needle; the speed large in the middle, the gear and
+	// the battery under it
+	const float R = 92.f, CX = Canvas->ClipX - R - 34.f, CY = Canvas->ClipY - R - 52.f;
+	auto At = [&](float Kph, float Rad)  // the scale: 0 at 225 degrees (lower left), 60 at -45 (lower right), clockwise
+	{
+		const float A = FMath::DegreesToRadians(225.f - 270.f * FMath::Clamp(Kph / 60.f, 0.f, 1.f));
+		return FVector2D(CX + FMath::Cos(A) * Rad, CY - FMath::Sin(A) * Rad);
+	};
+	TArray<FCanvasUVTri> Tris;
+	for (int32 k = 0; k < 48; ++k)
+	{
+		const float A0 = 2.f * PI * k / 48.f, A1 = 2.f * PI * (k + 1) / 48.f;
+		FCanvasUVTri T;
+		T.V0_Pos = FVector2D(CX, CY);
+		T.V1_Pos = FVector2D(CX + FMath::Cos(A0) * R, CY + FMath::Sin(A0) * R);
+		T.V2_Pos = FVector2D(CX + FMath::Cos(A1) * R, CY + FMath::Sin(A1) * R);
+		T.V0_Color = FLinearColor(0.02f, .03f, .05f, .78f);
+		T.V1_Color = T.V2_Color = FLinearColor(0.f, 0.f, 0.f, .62f);
+		Tris.Add(T);
+	}
+	FCanvasTriangleItem Disc(Tris, GWhiteTexture);
+	Disc.BlendMode = SE_BLEND_Translucent;
+	Canvas->DrawItem(Disc);
+	const float Kph = FMath::Abs(Kmh);
+	for (int32 k = 0; k < 60; ++k)  // the track and the filled arc
+	{
+		const float S0 = k, S1 = k + 1;
+		const bool bOn = S1 <= Kph + .5f;
+		const FVector2D P0 = At(S0, R - 16.f), P1 = At(S1, R - 16.f);
+		DrawLine(P0.X, P0.Y, P1.X, P1.Y, bOn ? FLinearColor(.18f, .55f, 1.f, 1.f) : FLinearColor(1.f, 1.f, 1.f, .16f), bOn ? 7.f : 4.f);
+	}
+	for (int32 v = 0; v <= 60; v += 10)  // ticks and their figures
+	{
+		const FVector2D A = At(v, R - 3.f), B = At(v, R - 8.f), L = At(v, R - 32.f);  // (outside the arc, short)
+		DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(1.f, 1.f, 1.f, .8f), 2.f);
+		const FString N = FString::FromInt(v);
+		float W, H;
+		GetTextSize(N, W, H, nullptr, .8f);
+		DrawText(N, FLinearColor(1.f, 1.f, 1.f, .7f), L.X - W / 2.f, L.Y - H / 2.f, nullptr, .8f);
+	}
+	const FVector2D Tip = At(Kph, R - 18.f), Root = At(Kph, 20.f);  // the needle
+	DrawLine(Root.X, Root.Y, Tip.X, Tip.Y, FLinearColor(1.f, .32f, .2f, 1.f), 3.f);
+	const FString Big = FString::FromInt(FMath::RoundToInt(Kph));
+	float W, H;
+	GetTextSize(Big, W, H, nullptr, 2.6f);
+	DrawText(Big, FLinearColor::White, CX - W / 2.f, CY - H * .62f, nullptr, 2.6f);
+	GetTextSize(TEXT("km/sa"), W, H, nullptr, .85f);
+	DrawText(TEXT("km/sa"), FLinearColor(1.f, 1.f, 1.f, .6f), CX - W / 2.f, CY + 12.f, nullptr, .85f);
+	const FString G = FString::Printf(TEXT("%c"), Gear);  // the gear inside, the battery under the disc
+	GetTextSize(G, W, H, nullptr, 1.2f);
+	DrawText(G, Gear == 'R' ? FLinearColor(1.f, .6f, .3f) : FLinearColor(.55f, .85f, 1.f), CX - W / 2.f, CY + 30.f, nullptr, 1.2f);
+	if (Charge >= 0.f)
+	{
+		const FString B = FString::Printf(TEXT("batarya %%%d"), FMath::RoundToInt(Charge * 100.f));
+		GetTextSize(B, W, H, nullptr, .9f);
+		DrawText(B, FLinearColor(1.f, 1.f, 1.f, .75f), CX - W / 2.f, CY + R + 6.f, nullptr, .9f);
 	}
 }

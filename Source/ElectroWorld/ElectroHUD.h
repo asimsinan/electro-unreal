@@ -28,7 +28,10 @@ public:
 	void Toast(const FString& Text, float Seconds = 2.5f) { Note = Text; NoteUntil = GetWorld()->GetTimeSeconds() + Seconds; }
 	void ToggleHelp() { bHelp = !bHelp; }
 	bool IsLoading() const { return bLoading; }  // the loading screen still covers the world
-	float Kmh = -1.f;  // driving: the truck's speed, drawn in the lower middle (-1: not driving)
+	// driving: the van's speed (km/h, -1: not driving), its gear ('D', 'R', 'P') and battery (0-1): the gauge, lower right
+	float Kmh = -1.f;
+	TCHAR Gear = 'P';
+	float Charge = -1.f;
 
 private:
 	FVector2D ToScreen(const FVector2D& World) const;  // full map
@@ -41,6 +44,7 @@ private:
 	class AElectroFleet* Fleet() const;
 	void DrawFleetPanel();
 	void DrawFleetWorld();
+	void DrawGauge();
 	void DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap, const FBox2D& Clip, float Dot);
 	bool DrawLoading();  // true while it covers the screen
 	TArray<uint8> PinSeen;  // per plan node: in sight of the camera (not behind a building), checked a few a frame

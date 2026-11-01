@@ -597,7 +597,7 @@ void AElectroFlyPawn::ToggleDrive()
 	FollowVi = -1;
 	bWalk = false;
 	UpdateView();
-	Say(6, FString::Printf(TEXT("%s sende: W gaz, S fren ve geri, A D direksiyon (K: in)"), *F->Vehicles()[Vi].Id));
+	Say(6, FString::Printf(TEXT("%s sende: W ya da yukarı ok gaz, S ya da aşağı ok fren ve geri, A D ya da sol sağ ok direksiyon (K: in)"), *F->Vehicles()[Vi].Id));
 }
 
 void AElectroFlyPawn::FrontView()
@@ -643,6 +643,11 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	if (bAuto)
 	{
 		Throttle = 1.f;
+	}
+	if (const APlayerController* PC = Cast<APlayerController>(GetController()))  // the arrow keys as well as W A S D
+	{
+		Throttle = FMath::Clamp(Throttle + (PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f), -1.f, 1.f);
+		Steer = FMath::Clamp(Steer + (PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f), -1.f, 1.f);
 	}
 	// an electric van in town: up to 50 km/h (0-50 in about 5 s), brakes at 9 m/s², backs at up to 12 km/h, rolls to a
 	// stop with nothing pressed
@@ -730,6 +735,8 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	if (AElectroHUD* H = Hud())
 	{
 		H->Kmh = FMath::Abs(DriveSpeed) * .036f;
+		H->Gear = DriveSpeed < -5.f || (DriveSpeed <= 5.f && Throttle < 0.f) ? 'R' : (FMath::Abs(DriveSpeed) <= 5.f && Throttle == 0.f ? 'P' : 'D');
+		H->Charge = F->Battery() > 0.f ? F->StateOf(DriveVi, F->Minute()).Soc / F->Battery() : -1.f;
 	}
 }
 
