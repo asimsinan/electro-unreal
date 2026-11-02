@@ -165,6 +165,9 @@ private:
 	};
 	TArray<FMarker> Markers;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ring;
+	// the pins' faces by kind (depot, charger, waiting, being served, delivered), held here: one no pin showed yet (the
+	// delivered, for the day's first minutes) was gathered away as garbage, and the pin given it then drew a dead texture
+	UPROPERTY() TArray<TObjectPtr<UTexture>> Faces;
 	void MakeMarkers();
 	void UpdateMarkers(float DeltaSeconds);
 	// the driving guide, only while the player drives (make_arrow.py, import_pins.py): a row of arrows on the road ahead

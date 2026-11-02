@@ -923,13 +923,12 @@ void AElectroFleet::UpdateMarkers(float DeltaSeconds)
 	const float T = GetWorld()->GetTimeSeconds();
 	// the kinds' faces and colours: the depot navy, a charger green (brighter while a van charges there), a delivery
 	// point blue waiting, orange being served, green delivered (smaller)
-	static UTexture* Faces[5] = {};
 	static const TCHAR* Names[5] = {TEXT("depot"), TEXT("charger"), TEXT("customer"), TEXT("serving"), TEXT("delivered")};
-	if (!Faces[0])
+	if (Faces.Num() == 0)
 	{
 		for (int32 i = 0; i < 5; ++i)
 		{
-			Faces[i] = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/UI/Pins/T_face_%s.T_face_%s"), Names[i], Names[i]));
+			Faces.Add(LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/UI/Pins/T_face_%s.T_face_%s"), Names[i], Names[i])));
 		}
 	}
 	static const FLinearColor Tints[5] = {FLinearColor(.02f, .04f, .16f), FLinearColor(.03f, .55f, .2f), FLinearColor(.05f, .25f, .85f), FLinearColor(.95f, .35f, .03f), FLinearColor(.06f, .5f, .16f)};
@@ -999,7 +998,7 @@ void AElectroFleet::UpdateGuide()
 	constexpr float Lead = 800.f, Gap = 900.f, Aside = 140.f;  // the first 8 m ahead of the van's middle, every 9 m, in its lane
 	if (Arrows.Num() == 0)
 	{
-		static UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/UI/Pins/arrow/StaticMeshes/arrow.arrow"));
+		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/UI/Pins/arrow/StaticMeshes/arrow.arrow"));
 		if (!Mesh)
 		{
 			return;
