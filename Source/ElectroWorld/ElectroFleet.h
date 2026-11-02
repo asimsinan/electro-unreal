@@ -177,6 +177,16 @@ private:
 	void UpdateGuide();
 public:
 	bool HasMarkers() const { return Markers.Num() > 0; }
+	// the driving guide's k-th arrow, where it is (false: not shown)
+	bool GuidePoint(int32 K, FVector& Out) const
+	{
+		if (!Arrows.IsValidIndex(K) || !Arrows[K]->IsVisible())
+		{
+			return false;
+		}
+		Out = Arrows[K]->GetComponentLocation();
+		return true;
+	}
 private:
 	float DrivenSteer = 0.f;
 	void Animate(float DeltaSeconds);  // the wheels, the lamps

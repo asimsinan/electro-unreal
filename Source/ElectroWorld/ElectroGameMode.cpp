@@ -804,6 +804,15 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	{
 		Throttle = 1.f;
 	}
+	// -AutoFollow (the unattended tests): along the guide's arrows at 20 km/h, steering for the second one
+	static const bool bFollow = FParse::Param(FCommandLine::Get(), TEXT("AutoFollow"));
+	FVector Aim;
+	if (bFollow && F->GuidePoint(1, Aim))
+	{
+		const float Turn = FMath::FindDeltaAngleDegrees(DriveYaw, FMath::RadiansToDegrees(FMath::Atan2(Aim.Y - DrivePos.Y, Aim.X - DrivePos.X)));
+		Steer = FMath::Clamp(Turn / 20.f, -1.f, 1.f);
+		Throttle = DriveSpeed < 550.f ? 1.f : 0.f;
+	}
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))  // the arrow keys as well as W A S D
 	{
 		// the keys as pedals: forward alone pulls, back alone brakes (then backs); both at once, the one against the way

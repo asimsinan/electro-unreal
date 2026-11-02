@@ -116,15 +116,21 @@ private:
 		// how far it may stand right and left of the walk's line: to a wall (35 cm short of it) or the kerb's edge, up to
 		// 5 m (traced with the ground); where across that it keeps (-1 the left edge, 1 the right)
 		float RoomR = 0.f, RoomL = 0.f, Frac = .4f;
+		float WallR = 0.f, WallL = 0.f;  // to a wall only (35 cm short), past the kerb: how far it may get out of the driven van's way
+		float FlipIn = 0.f;  // the side it steps to just changed (a wall there): not again for a while
+		float TurnIn = 0.f;  // just turned back at the fleet's route: not again for a while (it stands instead)
+		float OffNow = 0.f;  // where across its walk it is now (cm right of the line): follows where it may be at a walking pace
 		bool bSnap = true;  // just placed: straight onto the ground
 		// out of the driven van's way (Clear): for how long yet, the step aside it makes (cm, as Aside), or, crossing its
 		// strip, the hurried pace across (cm/s, 0 not)
 		float Flee = 0.f, FleeAside = 0.f, Rush = 0.f;
+		float FleeSide = 1.f;  // which side of the van's line it gets to (+1 its right), chosen once
 		TObjectPtr<USkeletalMeshComponent> Comp;
 	};
 	FVector ClearFrom = FVector::ZeroVector, ClearDir = FVector::ForwardVector;
 	float ClearLen = 0.f, ClearHalf = 0.f, ClearFor = 0.f;
 	bool Respawn(FWalker& W, const FVector& Cam);
+	static void TurnBack(FWalker& W);  // the other way along its walk, where it stands (its right is now its left)
 	bool Wander(FWalker& W, const FVector& Cam);  // a walk of its own across an open paved place (a square, a forecourt)
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross: no wandering there
 	int32 OpenFirst = 0;  // Walks from here on: the wanderers' own (OpenSlots of them, reused)
