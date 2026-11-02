@@ -191,10 +191,14 @@ def loft(name, mat, us, zs, off):
 def arch(o):
     """The front wheels' arches cut out of o: on each side a well as deep as the wheel (|y| 0.56 out: the wheel is
     0.61-0.82), closed by its liner's back wall, not a tunnel through the nose (seen from aside, the tunnel's far
-    end showed behind the wheel and it looked shifted)."""
+    end showed behind the wheel and it looked shifted); round the wheel's own centre (x 1.84, z 0.36, radius 0.36),
+    9 cm clear of the tyre. The cutter in the body's frame like the pieces it cuts (made in the world's, it had cut at
+    x 1.47 and 0.38 round: the body's 1.25 scale; the wheel's front half was under the nose and the bumper)."""
     for s in (-1.0, 1.0):
-        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.47, depth=0.64, location=(1.84, s * 0.88, 0.36), rotation=(math.radians(90), 0, 0))
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.45, depth=0.64, location=(1.84, s * 0.88, 0.36), rotation=(math.radians(90), 0, 0))
         cyl = bpy.context.object
+        cyl.parent = body
+        cyl.matrix_parent_inverse.identity()
         cyl.data.materials.append(MAT["trk_plastic"])  # (the cut's faces black plastic: the wheel well's liner)
         m = o.modifiers.new("arch", "BOOLEAN")
         m.operation, m.object, m.solver = "DIFFERENCE", cyl, "EXACT"
