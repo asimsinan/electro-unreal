@@ -30,6 +30,8 @@ bool ElectroLoadPaths(const FString& Key, TArray<FElectroPath>& Out);
 
 // The moving traffic: cars along the right-hand lanes at the lane's speed, one instanced component per kind, all moved
 // every frame. At a lane's end a car takes a lane starting within 12 m (not the way back), else starts again elsewhere.
+// None on the lanes the fleet's vans drive (AElectroFleet::RouteCells). Nobody passes through anybody: a car waits
+// for a car, a van, the player or someone walking in front of it (at a junction the one first in the list goes).
 UCLASS()
 class ELECTROWORLD_API AElectroTraffic : public AActor
 {
@@ -40,15 +42,24 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	// a car in the box ahead (From, Dir the way, Len and HalfWidth in cm): the vans stop for it
+	bool Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const;
+	// how far to move a body at P (radius R, cm) to be clear of the cars
+	FVector PushOut(const FVector& P, float R) const;
+
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> Kinds;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<float> Weights;  // how often each kind
 	UPROPERTY(EditAnywhere, Category = "Electro") float Spacing = 6000.f;  // cm of lane per car, on average
 	UPROPERTY(EditAnywhere, Category = "Electro") int32 MaxCars = 3500;
 
 private:
-	struct FCar { int32 Lane = 0; float S = 0.f; int32 Kind = 0; int32 Index = 0; };
+	struct FCar { int32 Lane = 0; float S = 0.f; int32 Kind = 0; int32 Index = 0; float Wait = 0.f; };
 	void Place(FCar& C, FTransform& Out) const;
 	int32 NextLane(int32 Lane);
+	void Spawn();  // the cars, on the first tick: the fleet's routes are known by then
+	bool bSpawned = false;
+	TArray<bool> OnRoute;  // lanes along a van's route: no traffic there
+	TMap<FIntPoint, TArray<int32>> Grid;  // the cars by 10 m cell, this frame
 
 	TArray<FElectroPath> Lanes;
 	TArray<TArray<int32>> Next;
@@ -72,6 +83,8 @@ public:
 
 	// someone walking in the box ahead of a vehicle (From its front, Dir the way it goes, Len and HalfWidth in cm)
 	bool Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const;
+	// how far to move a body at P (radius R, cm) to be clear of the people walking
+	FVector PushOut(const FVector& P, float R) const;
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> Bodies;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UAnimationAsset>> WalkAnims;  // one per body

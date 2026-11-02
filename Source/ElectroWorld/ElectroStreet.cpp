@@ -137,6 +137,30 @@ void AElectroTraffic::BeginPlay()
 			}
 		}
 	}
+}
+
+void AElectroTraffic::Spawn()
+{
+	// the lanes along the fleet's routes (half their points or more in its cells): none of the cars there, now or later
+	OnRoute.Init(false, Lanes.Num());
+	if (TActorIterator<AElectroFleet> It(GetWorld()); It && It->RouteCells().Num())
+	{
+		const TSet<FIntPoint>& Cells = It->RouteCells();
+		int32 Marked = 0;
+		for (int32 i = 0; i < Lanes.Num(); ++i)
+		{
+			int32 In = 0, All = 0;
+			for (float S = 0.f; S <= Lanes[i].Length(); S += 400.f, ++All)
+			{
+				FVector P, D;
+				Lanes[i].At(S, P, D);
+				In += Cells.Contains(AElectroFleet::RouteCell(P)) ? 1 : 0;
+			}
+			OnRoute[i] = All > 0 && In * 2 >= All;
+			Marked += OnRoute[i] ? 1 : 0;
+		}
+		UE_LOG(LogElectro, Display, TEXT("Traffic: %d lanes on the vans' routes, kept clear"), Marked);
+	}
 	// the cars: every lane gets its share by length, at random places along it
 	float WSum = 0.f;
 	for (int32 k = 0; k < Kinds.Num(); ++k)
@@ -146,7 +170,7 @@ void AElectroTraffic::BeginPlay()
 	Xf.SetNum(Kinds.Num());
 	for (int32 i = 0; i < Lanes.Num() && Cars.Num() < MaxCars; ++i)
 	{
-		const int32 N = FMath::FloorToInt(Lanes[i].Length() / Spacing + Rng.FRand());
+		const int32 N = OnRoute[i] ? 0 : FMath::FloorToInt(Lanes[i].Length() / Spacing + Rng.FRand());
 		for (int32 n = 0; n < N && Cars.Num() < MaxCars; ++n)
 		{
 			FCar C;
@@ -186,8 +210,86 @@ void AElectroTraffic::BeginPlay()
 
 int32 AElectroTraffic::NextLane(int32 Lane)
 {
-	const TArray<int32>& N = Next[Lane];
-	return N.Num() ? N[Rng.RandRange(0, N.Num() - 1)] : Rng.RandRange(0, Lanes.Num() - 1);
+	// one of the lanes going on from here, not onto a van's route; none: somewhere else off the routes
+	TArray<int32, TInlineAllocator<8>> Ok;
+	for (int32 j : Next[Lane])
+	{
+		if (!OnRoute.IsValidIndex(j) || !OnRoute[j])
+		{
+			Ok.Add(j);
+		}
+	}
+	if (Ok.Num())
+	{
+		return Ok[Rng.RandRange(0, Ok.Num() - 1)];
+	}
+	for (int32 Try = 0; Try < 32; ++Try)
+	{
+		const int32 j = Rng.RandRange(0, Lanes.Num() - 1);
+		if (!OnRoute.IsValidIndex(j) || !OnRoute[j])
+		{
+			return j;
+		}
+	}
+	return Rng.RandRange(0, Lanes.Num() - 1);
+}
+
+static FIntPoint CarCell(const FVector& P) { return FIntPoint(FMath::FloorToInt(P.X / 1000.f), FMath::FloorToInt(P.Y / 1000.f)); }
+
+bool AElectroTraffic::Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const
+{
+	const FVector To = From + Dir * Len;
+	const FIntPoint A = CarCell(FVector(FMath::Min(From.X, To.X) - HalfWidth - 300.f, FMath::Min(From.Y, To.Y) - HalfWidth - 300.f, 0.f));
+	const FIntPoint B = CarCell(FVector(FMath::Max(From.X, To.X) + HalfWidth + 300.f, FMath::Max(From.Y, To.Y) + HalfWidth + 300.f, 0.f));
+	for (int32 x = A.X; x <= B.X; ++x)
+	{
+		for (int32 y = A.Y; y <= B.Y; ++y)
+		{
+			if (const TArray<int32>* L = Grid.Find(FIntPoint(x, y)))
+			{
+				for (int32 i : *L)
+				{
+					const FCar& C = Cars[i];
+					const FVector G = Xf[C.Kind][C.Index].GetLocation() - From;
+					const float Ahead = FVector::DotProduct(G, Dir);
+					if (Ahead > -230.f && Ahead < Len + 230.f && FMath::Abs(FVector::CrossProduct(Dir, G).Z) < HalfWidth + 95.f && FMath::Abs(G.Z) < 300.f)
+					{
+						return true;
+					}
+				}
+			}
+		}
+	}
+	return false;
+}
+
+FVector AElectroTraffic::PushOut(const FVector& P, float R) const
+{
+	FVector Out = FVector::ZeroVector;
+	const FIntPoint C = CarCell(P);
+	for (int32 dx = -1; dx <= 1; ++dx)
+	{
+		for (int32 dy = -1; dy <= 1; ++dy)
+		{
+			if (const TArray<int32>* L = Grid.Find(C + FIntPoint(dx, dy)))
+			{
+				for (int32 i : *L)
+				{
+					// the car a box 4.6 x 1.9 m: out of its nearer long side or end
+					const FTransform& T = Xf[Cars[i].Kind][Cars[i].Index];
+					const FVector Fwd = T.GetRotation().GetForwardVector(), Rt(-Fwd.Y, Fwd.X, 0.f);
+					const FVector G = P - T.GetLocation();
+					const float A = FVector::DotProduct(G, Fwd), B = FVector::DotProduct(G, Rt);
+					const float Ia = 230.f + R - FMath::Abs(A), Ib = 95.f + R - FMath::Abs(B);
+					if (Ia > 0.f && Ib > 0.f && FMath::Abs(G.Z) < 300.f)
+					{
+						Out += Ia < Ib ? Fwd * FMath::Sign(A) * Ia : Rt * FMath::Sign(B) * Ib;
+					}
+				}
+			}
+		}
+	}
+	return Out;
 }
 
 void AElectroTraffic::Place(FCar& C, FTransform& Out) const
@@ -201,28 +303,116 @@ void AElectroTraffic::Place(FCar& C, FTransform& Out) const
 void AElectroTraffic::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (!bSpawned && Lanes.Num() && Kinds.Num())
+	{
+		bSpawned = true;
+		Spawn();
+		return;
+	}
 	if (Cars.Num() == 0)
 	{
 		return;
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
-	// a car stops for the player in front of it (within 9 m ahead, 1.7 m either side of its line); the queue behind
-	// stops with it
+	Grid.Reset();
+	for (int32 i = 0; i < Cars.Num(); ++i)
+	{
+		Grid.FindOrAdd(CarCell(Xf[Cars[i].Kind][Cars[i].Index].GetLocation())).Add(i);
+	}
+	// what a car stops for, ahead of it on its way (from its middle, 9 m, a bus 11 m; 1.7 m either side of its line):
+	// the player walking, a van of the fleet (2.2 m wide), someone walking (near the camera, where the people are),
+	// another car (two waiting on each other: the first in the list goes; waited 8 s: it goes anyway)
+	static TWeakObjectPtr<AElectroCrowd> Crowd;
+	static TWeakObjectPtr<AElectroFleet> Fleet;
+	if (!Crowd.IsValid())
+	{
+		TActorIterator<AElectroCrowd> It(GetWorld());
+		Crowd = It ? *It : nullptr;
+	}
+	if (!Fleet.IsValid())
+	{
+		TActorIterator<AElectroFleet> It(GetWorld());
+		Fleet = It ? *It : nullptr;
+	}
+	TArray<FVector, TInlineAllocator<8>> Vans;
+	if (Fleet.IsValid())
+	{
+		for (int32 v = 0; v < Fleet->Vehicles().Num(); ++v)
+		{
+			if (const UStaticMeshComponent* T = Fleet->TruckOf(v); T && T->IsVisible())
+			{
+				Vans.Add(T->GetComponentLocation());
+			}
+		}
+	}
 	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
 	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);
-	for (FCar& C : Cars)
+	FVector Cam;
+	const bool bCam = CameraAt(GetWorld(), Cam);
+	TArray<int32> Blocker;
+	Blocker.Init(-1, Cars.Num());
+	TBitArray<> Stop(false, Cars.Num());
+	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
+		const FCar& C = Cars[i];
 		const FTransform& T = Xf[C.Kind][C.Index];
-		const FVector Gap = Me - T.GetLocation();
-		if (Gap.SizeSquared2D() < 1500.f * 1500.f && FMath::Abs(Gap.Z) < 400.f)
+		const FVector Pos = T.GetLocation(), Fwd = T.GetRotation().GetForwardVector(), Rt(-Fwd.Y, Fwd.X, 0.f);
+		const float Reach = C.Kind == Kinds.Num() - 1 ? 1100.f : 900.f;
+		auto InFront = [&](const FVector& P, float Half)
 		{
-			const FVector Fwd = T.GetRotation().GetForwardVector();
-			const float Ahead = FVector::DotProduct(Gap, Fwd);
-			const float Across = FMath::Abs(FVector::DotProduct(Gap, FVector(-Fwd.Y, Fwd.X, 0.f)));
-			if (Ahead > -150.f && Ahead < (C.Kind == Kinds.Num() - 1 ? 1100.f : 900.f) && Across < 170.f)
+			const FVector G = P - Pos;
+			const float A = FVector::DotProduct(G, Fwd);
+			return A > 0.f && A < Reach && FMath::Abs(FVector::DotProduct(G, Rt)) < Half && FMath::Abs(G.Z) < 400.f;
+		};
+		bool bStop = InFront(Me, 170.f);
+		for (const FVector& V : Vans)
+		{
+			bStop = bStop || InFront(V - Fwd * 320.f, 210.f) || InFront(V, 210.f);
+		}
+		if (!bStop && bCam && Crowd.IsValid() && FVector::DistSquared2D(Pos, Cam) < 15000.f * 15000.f)
+		{
+			bStop = Crowd->Blocking(Pos + Fwd * 200.f, Fwd, Reach - 200.f, 150.f);
+		}
+		Stop[i] = bStop;
+		if (bStop)
+		{
+			continue;
+		}
+		float Nearest = 1e9f;
+		const FIntPoint Cc = CarCell(Pos + Fwd * 500.f);
+		for (int32 dx = -1; dx <= 1; ++dx)
+		{
+			for (int32 dy = -1; dy <= 1; ++dy)
 			{
-				continue;  // waits
+				if (const TArray<int32>* L = Grid.Find(Cc + FIntPoint(dx, dy)))
+				{
+					for (int32 j : *L)
+					{
+						const FVector Pj = Xf[Cars[j].Kind][Cars[j].Index].GetLocation();
+						const float D = FVector::DistSquared2D(Pj, Pos);
+						if (j != i && D < Nearest && InFront(Pj, 190.f))
+						{
+							Nearest = D;
+							Blocker[i] = j;
+						}
+					}
+				}
 			}
+		}
+	}
+	for (int32 i = 0; i < Cars.Num(); ++i)
+	{
+		FCar& C = Cars[i];
+		const int32 j = Blocker[i];
+		const bool bWait = Stop[i] || (j >= 0 && !(Blocker[j] == i && i < j));
+		if (bWait && C.Wait < 8.f)
+		{
+			C.Wait += Dt;
+			continue;  // waits
+		}
+		if (!bWait)
+		{
+			C.Wait = 0.f;
 		}
 		C.S += Lanes[C.Lane].V * Dt;
 		while (C.S > Lanes[C.Lane].Length())
@@ -231,8 +421,7 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 			C.Lane = NextLane(C.Lane);
 		}
 	}
-	// the queue on each lane: nobody closer than 8 m (a bus 15 m) behind the car ahead, so cars that came in from
-	// another lane wait instead of passing through each other
+	// the queue on each lane: nobody closer than 8 m (a bus 15 m) behind the car ahead
 	TMap<int32, TArray<int32>> OnLane;
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
@@ -465,6 +654,16 @@ bool AElectroCrowd::Respawn(FWalker& W, const FVector& Cam)
 			const float S = Pick.Y + Rng.FRandRange(0.f, 2000.f);
 			FVector P, D;
 			Walks[int32(Pick.X)].At(S, P, D);
+			static TWeakObjectPtr<AElectroFleet> Fleet;  // not on a van's route (where the walks cross a street)
+			if (!Fleet.IsValid())
+			{
+				TActorIterator<AElectroFleet> It(GetWorld());
+				Fleet = It ? *It : nullptr;
+			}
+			if (Fleet.IsValid() && Fleet->RouteCells().Contains(AElectroFleet::RouteCell(P)))
+			{
+				continue;
+			}
 			bool bFree = true;  // not within 3 m of anyone already walking: no rows, no clumps
 			for (const FWalker& O : People)
 			{
@@ -699,6 +898,12 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	}
 	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
 	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);  // the feet (the pawn is the eyes)
+	static TWeakObjectPtr<AElectroTraffic> Traffic;  // a car in front (crossing a street): wait for it
+	if (!Traffic.IsValid())
+	{
+		TActorIterator<AElectroTraffic> It(GetWorld());
+		Traffic = It ? *It : nullptr;
+	}
 	TArray<float> Pace;
 	Pace.SetNumUninitialized(People.Num());
 	for (int32 i = 0; i < People.Num(); ++i)
@@ -732,6 +937,10 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		if (Avoid(Me - L, 180.f, 1.4f) && FVector::Dist2D(Me, L) < 120.f)
 		{
 			Pace[i] = FMath::Min(Pace[i], 25.f);  // the player right in front: nearly stop while stepping round
+		}
+		if (Traffic.IsValid() && Traffic->Blocking(L, Fwd, 140.f, 60.f))
+		{
+			Pace[i] = 0.f;
 		}
 		for (const TPair<FVector, FVector>& Van : Vans)  // a van near: out of its way, waiting if it is right in front
 		{
@@ -1132,4 +1341,23 @@ bool AElectroCrowd::Blocking(const FVector& From, const FVector& Dir, float Len,
 		}
 	}
 	return false;
+}
+
+FVector AElectroCrowd::PushOut(const FVector& P, float R) const
+{
+	FVector Out = FVector::ZeroVector;
+	for (const FWalker& W : People)
+	{
+		if (!W.Comp->GetVisibleFlag())
+		{
+			continue;
+		}
+		const FVector G = P - W.Comp->GetComponentLocation();
+		const float D = FVector(G.X, G.Y, 0.f).Size(), Min = R + 30.f;
+		if (D < Min && FMath::Abs(G.Z) < 200.f)
+		{
+			Out += (D > 1.f ? FVector(G.X, G.Y, 0.f) / D : FVector::ForwardVector) * (Min - D);
+		}
+	}
+	return Out;
 }

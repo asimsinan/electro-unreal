@@ -332,13 +332,86 @@ bool AElectroFleet::Load()
 	}
 	// the day opens half a minute before the first van leaves the depot (08:30: daylight), playing: the routing
 	// starts by itself as the game opens
-	float First = End;
+	First = End;
 	for (const FVehicle& V : Fleet)
 	{
 		First = FMath::Min(First, V.Stops.Num() ? V.Stops[0].Dep : First);
 	}
 	Min = FMath::Clamp(First - .5f, Begin, End);
+	if (FParse::Param(FCommandLine::Get(), TEXT("DayEnd")))  // (the unattended shots: the day's end, its mission done)
+	{
+		Min = End;
+	}
+	// the routes' streets: every metre along each van's way, from 3.5 m left of the line to 4 m right of it
+	for (const FVehicle& V : Fleet)
+	{
+		for (int32 k = 1; k < V.Samples.Num(); ++k)
+		{
+			const FSample& A = V.Samples[k - 1];
+			const FSample& B = V.Samples[k];
+			const FVector Step = B.P - A.P;
+			const float Len = Step.Size2D();
+			if (Len < 1.f || Len > 20000.f || A.bUnder)
+			{
+				continue;
+			}
+			const FVector Rt = FVector(-Step.Y, Step.X, 0.f) / Len;
+			for (float t = 0.f; t <= Len; t += 100.f)
+			{
+				const FVector P = A.P + Step * (t / Len);
+				for (float o = -350.f; o <= 400.f; o += 100.f)
+				{
+					OnRoute.Add(RouteCell(P + Rt * o));
+				}
+			}
+		}
+	}
 	return Fleet.Num() > 0;
+}
+
+float AElectroFleet::TotalKm() const
+{
+	float Km = 0.f;
+	for (const FVehicle& V : Fleet)
+	{
+		Km += V.Km;
+	}
+	return Km;
+}
+
+void AElectroFleet::ClearParked()
+{
+	// the street props' cars (import_street.py: sedan, hatch, suv, taxi, van) standing on the routes' streets
+	static const TSet<FString> Cars = {TEXT("sedan"), TEXT("hatch"), TEXT("suv"), TEXT("taxi"), TEXT("van")};
+	int32 Gone = 0;
+	for (TActorIterator<AElectroInstances> It(GetWorld()); It; ++It)
+	{
+		TArray<UInstancedStaticMeshComponent*> Comps;
+		It->GetComponents(Comps);
+		for (UInstancedStaticMeshComponent* C : Comps)
+		{
+			if (!C->GetStaticMesh() || !Cars.Contains(C->GetStaticMesh()->GetName()))
+			{
+				continue;
+			}
+			TArray<int32> Out;
+			for (int32 i = 0; i < C->GetInstanceCount(); ++i)
+			{
+				FTransform T;
+				C->GetInstanceTransform(i, T, true);
+				if (OnRoute.Contains(RouteCell(T.GetLocation())))
+				{
+					Out.Add(i);
+				}
+			}
+			if (Out.Num())
+			{
+				C->RemoveInstances(Out);
+				Gone += Out.Num();
+			}
+		}
+	}
+	UE_LOG(LogElectro, Display, TEXT("Fleet: %d parked cars off the routes' streets"), Gone);
 }
 
 void AElectroFleet::BeginPlay()
@@ -453,16 +526,51 @@ void AElectroFleet::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	const AElectroHUD* Hud = PC ? Cast<AElectroHUD>(PC->GetHUD()) : nullptr;
+	if (!bParkedCleared)
+	{
+		bParkedCleared = true;
+		ClearParked();
+	}
 	if (bPlaying && !(Hud && Hud->IsLoading()))  // the day starts when the loading screen lifts
 	{
 		Min += DeltaSeconds * Rate;
-		if (Min > End)  // the last van is back: the day stands still at its end (R: again), not round again by itself
+		if (Min >= End)  // the last van is back (its waits made up): the day stands still at its end (R: again), not round again by itself
 		{
 			Min = End;
-			bPlaying = false;
-			bDone = true;
+			bool bBack = true;
+			for (const FVehicle& V : Fleet)
+			{
+				bBack = bBack && V.Lag <= 1e-3f;
+			}
+			if (bBack)
+			{
+				bPlaying = false;
+				bDone = true;
+			}
 		}
 	}
+	static TWeakObjectPtr<AElectroTraffic> Traffic;
+	static TWeakObjectPtr<AElectroCrowd> Crowd;
+	if (!Traffic.IsValid())
+	{
+		TActorIterator<AElectroTraffic> It(GetWorld());
+		Traffic = It ? *It : nullptr;
+	}
+	if (!Crowd.IsValid())
+	{
+		TActorIterator<AElectroCrowd> It(GetWorld());
+		Crowd = It ? *It : nullptr;
+	}
+	FCollisionQueryParams WallQ(TEXT("ElectroVanRoom"), false, this);
+	for (const TWeakObjectPtr<AActor> A : {TWeakObjectPtr<AActor>(Traffic.Get()), TWeakObjectPtr<AActor>(Crowd.Get())})
+	{
+		if (A.IsValid())
+		{
+			WallQ.AddIgnoredActor(A.Get());
+		}
+	}
+	const APawn* Player = PC ? PC->GetPawn() : nullptr;
+	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);
 	if (bClock)  // the sun follows the plan: minute 0 is 09:00 (the first van leaves at 08:30, in daylight)
 	{
 		for (TActorIterator<AElectroDayNight> It(GetWorld()); It; ++It)
@@ -478,12 +586,13 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		{
 			continue;
 		}
+		const float Tv = Min - V.Lag;  // the van's own time: behind the timetable by what it waited
 		int32 Lo = 0, Hi = S.Num() - 1;
-		if (Min <= S[0].T)
+		if (Tv <= S[0].T)
 		{
 			Hi = 0;
 		}
-		else if (Min >= S.Last().T)
+		else if (Tv >= S.Last().T)
 		{
 			Lo = Hi;
 		}
@@ -492,22 +601,70 @@ void AElectroFleet::Tick(float DeltaSeconds)
 			while (Hi - Lo > 1)
 			{
 				const int32 Mid = (Lo + Hi) / 2;
-				(S[Mid].T <= Min ? Lo : Hi) = Mid;
+				(S[Mid].T <= Tv ? Lo : Hi) = Mid;
 			}
 		}
 		const FSample& A = S[Lo];
 		const FSample& B = S[Hi];
-		const float F = Hi > Lo ? FMath::Clamp((Min - A.T) / FMath::Max(B.T - A.T, 1e-6f), 0.f, 1.f) : 0.f;
+		const float F = Hi > Lo ? FMath::Clamp((Tv - A.T) / FMath::Max(B.T - A.T, 1e-6f), 0.f, 1.f) : 0.f;
 		V.Pos = FMath::Lerp(A.P, B.P, F);
 		V.Yaw = B.T > A.T && FVector::Dist2D(A.P, B.P) > 1.f ? A.Yaw : (Lo > 0 ? A.Yaw : B.Yaw);
 		V.bUnder = A.bUnder && B.bUnder;
-		if (Min <= S[0].T || Min >= S.Last().T)  // at the depot, before the day and after it: one behind the other, 9 m apart
+		if (Tv <= S[0].T || Tv >= S.Last().T)  // at the depot, before the day and after it: one behind the other, 9 m apart
 		{
 			V.Pos -= FRotator(0.f, V.Yaw, 0.f).Vector() * (900.f * Vi);
 			V.Pos.Z = Ground(FVector2D(V.Pos), V.Pos.Z);
 		}
-		const FVector Right = FRotator(0.f, V.Yaw + 90.f, 0.f).Vector();  // the right-hand lane: 1.6 m off the line
-		V.Comp->SetWorldLocationAndRotation(V.Pos + Right * 160.f, FRotator(0.f, V.Yaw, 0.f));
+		const FVector Fwd = FRotator(0.f, V.Yaw, 0.f).Vector();
+		const FVector Right = FRotator(0.f, V.Yaw + 90.f, 0.f).Vector();
+		// the right-hand lane, 1.6 m off the line; but 1.35 m from a wall, a bollard or a parked car either side (its rear,
+		// middle and front traced at 1.2 and 0.6 m up), in the middle where the street is narrower than that
+		float Want = 160.f;
+		if (!V.bUnder)
+		{
+			float R = 450.f, L = 450.f;
+			FHitResult Hit;
+			for (int32 k = 0; k < 6; ++k)  // (at 0.6 m too: the bollards, the parked cars' bumpers)
+			{
+				const FVector O = V.Pos + Fwd * (k % 3 - 1) * 250.f + FVector(0, 0, k < 3 ? 120.f : 60.f);
+				if (GetWorld()->LineTraceSingleByChannel(Hit, O, O + Right * 450.f, ECC_Visibility, WallQ))
+				{
+					R = FMath::Min(R, Hit.Distance);
+				}
+				if (GetWorld()->LineTraceSingleByChannel(Hit, O, O - Right * 450.f, ECC_Visibility, WallQ))
+				{
+					L = FMath::Min(L, Hit.Distance);
+				}
+			}
+			const float Most = R - 135.f, Least = 135.f - L;
+			Want = Most >= Least ? FMath::Clamp(160.f, Least, Most) : (Most + Least) * .5f;
+		}
+		V.Off = V.bSeen ? FMath::FInterpTo(V.Off, Want, DeltaSeconds, 3.f) : Want;
+		const FVector At = V.Pos + Right * V.Off;
+		// someone in front while it drives (a car, a person, the player or the player's van, 5 m ahead of its nose, 2.2 m
+		// wide): it waits, the timetable going on without it; clear, it makes the time up at half as fast again
+		if (bPlaying && Hi > Lo && FVector::Dist2D(A.P, B.P) > 1.f)
+		{
+			const FVector Nose = At + Fwd * 330.f;
+			auto Ahead = [&](const FVector& P, float Half)
+			{
+				const FVector G = P - Nose;
+				const float D = FVector::DotProduct(G, Fwd);
+				return D > -100.f && D < 500.f && FMath::Abs(FVector::DotProduct(G, Right)) < Half && FMath::Abs(G.Z) < 300.f;
+			};
+			bool bBlocked = Ahead(Me, 140.f) || (Traffic.IsValid() && Traffic->Blocking(Nose, Fwd, 500.f, 110.f)) || (Crowd.IsValid() && Crowd->Blocking(Nose, Fwd, 400.f, 130.f));
+			if (Fleet.IsValidIndex(Driven) && Fleet[Driven].Comp)
+			{
+				const FVector P = Fleet[Driven].Comp->GetComponentLocation();
+				bBlocked = bBlocked || Ahead(P - Fwd * 320.f, 220.f) || Ahead(P, 220.f);
+			}
+			V.Lag = bBlocked ? FMath::Min(V.Lag + DeltaSeconds * Rate, 30.f) : FMath::Max(0.f, V.Lag - DeltaSeconds * Rate * .5f);
+		}
+		else if (bPlaying && Min >= End)
+		{
+			V.Lag = FMath::Max(0.f, V.Lag - DeltaSeconds * Rate * .5f);
+		}
+		V.Comp->SetWorldLocationAndRotation(At, FRotator(0.f, V.Yaw, 0.f));
 		V.Comp->SetVisibility(!V.bUnder, true);
 	}
 	Animate(DeltaSeconds);

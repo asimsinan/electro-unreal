@@ -279,6 +279,48 @@ void AElectroHUD::DrawHUD()
 	{
 		DrawHelp();
 	}
+	DrawMissionDone();
+}
+
+void AElectroHUD::DrawMissionDone()
+{
+	const AElectroFleet* F = Fleet();
+	if (!F || !F->IsDone())
+	{
+		DoneAt = -1.f;
+		return;
+	}
+	const float Now = GetWorld()->GetRealTimeSeconds();
+	if (DoneAt < 0.f)
+	{
+		DoneAt = Now;
+	}
+	// a dark band across the middle fading in, the words in gold over their shadow growing to their size, the day's
+	// figures under them, the keys under those
+	const float T = Now - DoneAt, A = FMath::Clamp(T / .6f, 0.f, 1.f), Grow = 1.f + .25f * (1.f - FMath::Clamp(T / .4f, 0.f, 1.f));
+	const float W = Canvas->ClipX, H = Canvas->ClipY, Mid = H * .42f;
+	for (int32 i = 0; i < 110; ++i)  // the band, solid in the middle, fading at its top and bottom (whole pixels: no seams)
+	{
+		const float U = (i + .5f) / 110.f, Edge = FMath::Min(U, 1.f - U) * 2.f;
+		const float Top = FMath::FloorToFloat(Mid - 110.f + 2.f * i), Next = FMath::FloorToFloat(Mid - 110.f + 2.f * (i + 1));
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, A * .72f * FMath::Min(1.f, Edge * 2.5f)), 0.f, Top, W, Next - Top);
+	}
+	const FString Title = TEXT("GÖREV TAMAMLANDI");
+	UFont* Big = GEngine ? GEngine->GetLargeFont() : nullptr;  // (the large font at its size: sharp, not the small one blown up)
+	float TW, TH;
+	const float Size = 3.6f * Grow;
+	GetTextSize(Title, TW, TH, Big, Size);
+	DrawText(Title, FLinearColor(0.f, 0.f, 0.f, A * .8f), (W - TW) * .5f + 4.f, Mid - TH * .78f + 4.f, Big, Size);
+	DrawText(Title, FLinearColor(1.f, .78f, .22f, A), (W - TW) * .5f, Mid - TH * .78f, Big, Size);
+	const FString Km = FString::Printf(TEXT("%.1f"), F->TotalKm()).Replace(TEXT("."), TEXT(","));
+	const FString Sub = FString::Printf(TEXT("Teslim edilen müşteri %d / %d   ·   %d araç   ·   %s km   ·   %s – %s"),
+		F->Served(F->Minute()), F->CustomerCount(), F->Vehicles().Num(), *Km, *F->Clock(F->Vehicles().Num() ? F->FirstDeparture() : 0.f), *F->Clock(F->Minute()));
+	float SW, SH;
+	GetTextSize(Sub, SW, SH, nullptr, 1.35f);
+	DrawText(Sub, FLinearColor(1.f, 1.f, 1.f, A * .95f), (W - SW) * .5f, Mid + 28.f, nullptr, 1.35f);
+	const FString Keys = TEXT("R: günü yeniden oynat   ·   Esc iki kez: çık");
+	GetTextSize(Keys, SW, SH, nullptr, 1.05f);
+	DrawText(Keys, FLinearColor(1.f, 1.f, 1.f, A * .7f), (W - SW) * .5f, Mid + 66.f, nullptr, 1.05f);
 }
 
 void AElectroHUD::DrawHelp()
@@ -400,7 +442,9 @@ void AElectroHUD::DrawFleetPanel()
 	const int32 N = F->Vehicles().Num();
 	const float H = 76.f + Row * N + 26.f;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .58f), X, 16.f, W, H);
-	DrawText(FString::Printf(TEXT("ELECTRO filo  ·  %s  ·  %s ×%d%s"), *F->Clock(M), F->IsDone() ? TEXT("✓ rotalama bitti, R: baştan") : F->IsPlaying() ? TEXT("▶") : TEXT("❚❚"), FMath::RoundToInt(F->Rate * 60.f), F->Rate * 60.f < 1.5f ? TEXT(" gerçek zaman") : TEXT("")), FLinearColor(1.f, .85f, .35f),
+	const FString Status = F->IsDone() ? FString(TEXT("✓ rotalama bitti, R: baştan"))
+		: FString::Printf(TEXT("%s ×%d%s"), F->IsPlaying() ? TEXT("▶") : TEXT("❚❚"), FMath::RoundToInt(F->Rate * 60.f), F->Rate * 60.f < 1.5f ? TEXT(" gerçek zaman") : TEXT(""));
+	DrawText(FString::Printf(TEXT("ELECTRO filo  ·  %s  ·  %s"), *F->Clock(M), *Status), FLinearColor(1.f, .85f, .35f),
 		X + 12.f, 24.f, nullptr, 1.25f);
 	DrawText(FString::Printf(TEXT("Teslim edilen müşteri: %d / %d"), F->Served(M), F->CustomerCount()), FLinearColor::White, X + 12.f, 50.f, nullptr, 1.05f);
 	for (int32 vi = 0; vi < N; ++vi)

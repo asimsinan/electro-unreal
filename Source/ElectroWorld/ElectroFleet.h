@@ -13,7 +13,9 @@ class UMaterialInterface;
 // each stop's departure to the next one's arrival along the real road (densified every 8 m, its height traced on the
 // city), in the right-hand lane 1.6 m off the centre line, hidden in tunnels; standing at the kerb while they serve,
 // wait or charge. Plan minute 0 is 09:00. The routes are ribbons on the streets in each vehicle's colour; the HUD
-// draws the panel, the pins and the routes on the maps from what this actor tells it.
+// draws the panel, the pins and the routes on the maps from what this actor tells it. A van keeps 1.35 m from the
+// walls and parked cars beside it (its lane squeezed in a narrow street) and waits for a car, someone walking or the
+// player in front of it, making the time up after at half as fast again; the routes' streets have no parked cars.
 UCLASS()
 class ELECTROWORLD_API AElectroFleet : public AActor
 {
@@ -58,6 +60,8 @@ public:
 		float Radius = 45.f, Spin = 0.f, Steer = 0.f, Speed = 0.f, Brake = 0.f, LastYaw = 0.f;
 		FVector Last = FVector::ZeroVector;
 		bool bSeen = false;
+		float Lag = 0.f;  // plan minutes behind the timetable: waited for someone in front
+		float Off = 160.f;  // cm right of the route's line (the right-hand lane, less where walls come close)
 	};
 	struct FState { FString Status; float Soc = 0.f; float Load = 0.f; const FStop* Next = nullptr; const FStop* Here = nullptr; };
 
@@ -67,6 +71,12 @@ public:
 	FState StateOf(int32 Vi, float M) const;
 	float Minute() const { return Min; }
 	bool IsPlaying() const { return bPlaying; }
+	// 2 m cells over the routes' streets (3.5 m left of the line to 4 m right): no traffic, no parked car, nobody
+	// walking appears there
+	const TSet<FIntPoint>& RouteCells() const { return OnRoute; }
+	static FIntPoint RouteCell(const FVector& P) { return FIntPoint(FMath::FloorToInt(P.X / 200.f), FMath::FloorToInt(P.Y / 200.f)); }
+	float TotalKm() const;
+	float FirstDeparture() const { return First; }  // plan minute the first van leaves the depot
 	bool IsDone() const { return bDone; }  // the last van is back: the day stands still (R: again)
 	float Battery() const { return BatteryKwh; }
 	int32 Served(float M) const;  // customers whose service has ended by minute M
@@ -76,7 +86,16 @@ public:
 	void TogglePlay() { bPlaying = !bPlaying && !bDone; }
 	void Faster();
 	void Slower();
-	void Restart() { Min = Begin; bPlaying = true; bDone = false; }
+	void Restart()
+	{
+		Min = Begin;
+		bPlaying = true;
+		bDone = false;
+		for (FVehicle& V : Fleet)
+		{
+			V.Lag = 0.f;
+		}
+	}
 	FString Clock(float M) const;
 	// the player at the wheel of vehicle Vi (-1: nobody): the timetable leaves it alone; let go, it is back on it
 	void Drive(int32 Vi) { Driven = Vi; }
@@ -97,6 +116,10 @@ private:
 	bool bPlaying = true, bDone = false;
 	int32 Driven = -1;
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross (Load: the depot's legs on a road)
+	TSet<FIntPoint> OnRoute;
+	float First = 0.f;
+	bool bParkedCleared = false;
+	void ClearParked();  // the parked cars on the routes' streets taken away (the first tick: the props are built by then)
 	float DrivenSteer = 0.f;
 	void Animate(float DeltaSeconds);  // the wheels, the lamps
 	void PlaceChargers();

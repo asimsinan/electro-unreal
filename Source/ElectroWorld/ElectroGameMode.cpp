@@ -19,6 +19,18 @@
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
 
+// the one actor of a kind in the world (the crowd, the traffic), looked up once
+template <class T> static T* The(UWorld* World)
+{
+	static TWeakObjectPtr<T> Found;
+	if (!Found.IsValid() && World)
+	{
+		TActorIterator<T> It(World);
+		Found = It ? *It : nullptr;
+	}
+	return Found.Get();
+}
+
 AElectroFlyPawn::AElectroFlyPawn()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -745,17 +757,39 @@ void AElectroFlyPawn::DriveTick(float Dt)
 			break;
 		}
 	}
-	// someone in the way (2.4 m wide, the step and a metre and a half ahead): it stops (they step aside: AElectroCrowd)
-	static TWeakObjectPtr<AElectroCrowd> Crowd;
-	if (!Crowd.IsValid())
+	// someone in the way (2.4 m wide, the step and a metre and a half ahead): it stops (they step aside: AElectroCrowd);
+	// a car of the traffic or another van of the fleet in the way: it stops too
+	AElectroCrowd* Crowd = The<AElectroCrowd>(GetWorld());
+	AElectroTraffic* Traffic = The<AElectroTraffic>(GetWorld());
+	const FVector Nose = DrivePos + Fwd * (Dir * 250.f);
+	bool bInWay = Crowd && Crowd->Blocking(Nose, Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 150.f, 120.f);
+	bInWay = bInWay || (Traffic && Traffic->Blocking(Nose, Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 80.f, 110.f));
+	for (int32 v = 0; v < F->Vehicles().Num() && !bInWay; ++v)
 	{
-		TActorIterator<AElectroCrowd> It(GetWorld());
-		Crowd = It ? *It : nullptr;
+		if (const UStaticMeshComponent* O = v != DriveVi ? F->TruckOf(v) : nullptr; O && O->IsVisible())
+		{
+			const FVector G = O->GetComponentLocation() - DrivePos;
+			const float Along = FVector::DotProduct(G, Fwd * Dir);
+			bInWay = Along > 0.f && Along < 660.f + FMath::Abs(DriveSpeed) * Dt && FMath::Abs(FVector::DotProduct(G, Rt)) < 230.f && FMath::Abs(G.Z) < 300.f;
+		}
 	}
-	if (Crowd.IsValid() && FMath::Abs(DriveSpeed) > 1.f && Crowd->Blocking(DrivePos + Fwd * (Dir * 250.f), Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 150.f, 120.f))
+	if (FMath::Abs(DriveSpeed) > 1.f && bInWay)
 	{
 		DriveSpeed = 0.f;
 		Next = DrivePos;
+	}
+	// a wall or a parked car at a side (its rear, middle and front, a metre up, traced out to 1.25 m): pushed off it,
+	// sliding along instead of into the building
+	for (const float Along : {-220.f, 0.f, 220.f})
+	{
+		for (const float Side : {-1.f, 1.f})
+		{
+			const FVector O = Next + Fwd * Along + FVector(0, 0, 100.f);
+			if (GetWorld()->LineTraceSingleByChannel(Hit, O, O + Rt * (Side * 125.f), ECC_Visibility, Q))
+			{
+				Next -= Rt * (Side * (125.f - Hit.Distance));
+			}
+		}
 	}
 	// the axles on the city's ground (from 1.5 m over them to 3 m under): it leans on a slope; no ground there (the sea,
 	// the edge of the city) and it stays
@@ -952,6 +986,41 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		{
 			Skin->PlayAnimation(Anims[G], true);
 			Gait = G;
+		}
+	}
+	if (bWalk)  // nobody walked through: out of the people, the cars and the vans (35 cm round the body)
+	{
+		const FVector Feet = GetActorLocation() - FVector(0, 0, 165.f);
+		FVector Push = FVector::ZeroVector;
+		if (const AElectroCrowd* Crowd = The<AElectroCrowd>(GetWorld()))
+		{
+			Push += Crowd->PushOut(Feet, 35.f);
+		}
+		if (const AElectroTraffic* Traffic = The<AElectroTraffic>(GetWorld()))
+		{
+			Push += Traffic->PushOut(Feet, 35.f);
+		}
+		if (const AElectroFleet* F = Fleet())
+		{
+			for (int32 v = 0; v < F->Vehicles().Num(); ++v)
+			{
+				if (const UStaticMeshComponent* T = F->TruckOf(v); T && T->IsVisible())
+				{
+					const FVector Fw = FRotator(0.f, T->GetComponentRotation().Yaw, 0.f).Vector(), Rs(-Fw.Y, Fw.X, 0.f);
+					const FVector G = Feet - T->GetComponentLocation();
+					const float A = FVector::DotProduct(G, Fw), B = FVector::DotProduct(G, Rs);
+					const float Ia = 355.f - FMath::Abs(A), Ib = 147.f - FMath::Abs(B);
+					if (Ia > 0.f && Ib > 0.f && FMath::Abs(G.Z) < 300.f)
+					{
+						Push += Ia < Ib ? Fw * FMath::Sign(A) * Ia : Rs * FMath::Sign(B) * Ib;
+					}
+				}
+			}
+		}
+		Push.Z = 0.f;
+		if (!Push.IsNearlyZero())
+		{
+			SetActorLocation(GetActorLocation() + Push.GetClampedToMaxSize(60.f));
 		}
 	}
 	if (bWalk)  // the eyes 1.65 m over the ground, following steps and slopes

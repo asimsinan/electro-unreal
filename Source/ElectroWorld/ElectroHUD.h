@@ -45,6 +45,8 @@ private:
 	void DrawFleetPanel();
 	void DrawFleetWorld();
 	void DrawGauge();
+	void DrawMissionDone();  // the day's routing done: "GÖREV TAMAMLANDI" across the screen, as a driving game's
+	float DoneAt = -1.f;  // when it was first seen done (the fade in)
 	void Disc(const FVector2D& At, float R, const FLinearColor& C);  // a filled circle
 	void DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap, const FBox2D& Clip, float Dot);
 	bool DrawLoading();  // true while it covers the screen
