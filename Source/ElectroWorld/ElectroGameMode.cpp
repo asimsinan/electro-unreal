@@ -169,32 +169,26 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 	bCockpit = bOn;
 	AElectroFleet* F = Fleet();
 	UStaticMeshComponent* T = F && DriveVi >= 0 ? F->TruckOf(DriveVi) : nullptr;
-	if (bOn && T && !Dash)  // the cab's dashboard across under the windscreen and the steering wheel before the left seat
-	{
-		UMaterialInterface* Dark = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_TruckRubber1.M_TruckRubber1"));
+	if (bOn && T && !Dash)  // the cab (make_cab.py: the dashboard with its screens, the seats, the console, the door panels,
+	{                       // the headliner; in the van's own frame) and the steering wheel before the left seat
 		Dash = NewObject<UStaticMeshComponent>(this);
-		Dash->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
+		Dash->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fleet/Cab/cab/StaticMeshes/cab.cab")));
 		SteeringWheel = NewObject<UStaticMeshComponent>(this);
-		SteeringWheel->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
+		SteeringWheel->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fleet/Cab/steering/StaticMeshes/steering.steering")));
 		for (UStaticMeshComponent* C : {Dash.Get(), SteeringWheel.Get()})
 		{
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->SetCastShadow(false);
-			if (Dark)
-			{
-				C->SetMaterial(0, Dark);
-			}
 			C->RegisterComponent();
 		}
 	}
 	if (Dash && T)
 	{
 		Dash->AttachToComponent(T, FAttachmentTransformRules::KeepRelativeTransform);
-		Dash->SetRelativeLocationAndRotation(FVector(258.f, 0.f, 128.f), FRotator(-12.f, 0.f, 0.f));
-		Dash->SetRelativeScale3D(FVector(.42f, 1.85f, .16f));  // (the cube is a metre)
+		Dash->SetRelativeTransform(FTransform::Identity);
 		SteeringWheel->AttachToComponent(T, FAttachmentTransformRules::KeepRelativeTransform);
 		SteeringWheel->SetRelativeLocation(FVector(222.f, -45.f, 158.f));
-		SteeringWheel->SetRelativeScale3D(FVector(.38f, .38f, .03f));
+		SteeringWheel->SetRelativeScale3D(FVector::OneVector);
 	}
 	for (UStaticMeshComponent* C : {Dash.Get(), SteeringWheel.Get()})
 	{
@@ -795,14 +789,14 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		FRotator R = Controller->GetControlRotation();
 		if (GetWorld()->GetTimeSeconds() - LookedAt > 1.5f)
 		{
-			R = FMath::RInterpTo(R, FRotator(bCockpit ? -6.f : -10.f, DriveYaw, 0.f), Dt, 2.5f);
+			R = FMath::RInterpTo(R, FRotator(bCockpit ? -12.f : -10.f, DriveYaw, 0.f), Dt, 2.5f);
 		}
 		R.Pitch = FMath::ClampAngle(R.Pitch, -40.f, bCockpit ? 30.f : 8.f);
 		R.Roll = 0.f;
 		Controller->SetControlRotation(R);
 		if (bCockpit)  // the driver's eyes over the left seat
 		{
-			SetActorLocation(T->GetComponentTransform().TransformPosition(FVector(178.f, -45.f, 205.f)));
+			SetActorLocation(T->GetComponentTransform().TransformPosition(FVector(178.f, -45.f, 195.f)));
 			if (SteeringWheel)  // the wheel turned twelve times the road wheels' angle, tilted towards the driver
 			{
 				SteeringWheel->SetRelativeRotation(FQuat(FRotator(60.f, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(Wheel * 12.f)));

@@ -454,6 +454,8 @@ for m in ("bevel", "normals"):
 for o in [o for o in CURVED if o.name.startswith(("nose", "bumper"))]:
     bm = bmesh.new()
     bm.from_mesh(o.data)
+    if o.name.startswith("nose"):  # its lid under the glass goes: from the driver's seat it was a white floor at elbow height
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z > 0.99 and abs(f.calc_center_median().z - GZ) < 1e-3], context="FACES")
     for f in bm.faces:
         f.smooth = True
     for e in bm.edges:
