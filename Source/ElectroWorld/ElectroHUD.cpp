@@ -575,6 +575,10 @@ void AElectroHUD::DrawFleetWorld()
 	};
 	for (const TPair<FString, AElectroFleet::FNode>& NP : F->Nodes())  // depot, stations, customers at the kerb, 3 m up
 	{
+		if (F->HasMarkers())  // (the fleet's 3D pins stand there instead)
+		{
+			break;
+		}
 		const AElectroFleet::FNode& N = NP.Value;
 		++Ni;
 		const FVector At = N.Kerb + FVector(0, 0, 300.f);

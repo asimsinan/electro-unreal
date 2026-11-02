@@ -141,6 +141,25 @@ private:
 	float First = 0.f;
 	bool bParkedCleared = false;
 	void ClearParked();  // the parked cars on the routes' streets taken away (the first tick: the props are built by then)
+	// the world's markers, as a driving game's (make_pin.py, import_pins.py): a pin over every place, 3 m up, turning and
+	// bobbing, its face and colour the place's (the depot, a charger, a delivery point waiting, being served,
+	// delivered), bigger further off so it stays in sight (to 4 km); the ring on the ground at the driven van's next stop
+	struct FMarker
+	{
+		TObjectPtr<UStaticMeshComponent> Comp;
+		TObjectPtr<class UMaterialInstanceDynamic> Face, Body;
+		FString Node;
+		TCHAR Kind = 'c', Shown = 0;
+		FVector At = FVector::ZeroVector;
+		float Phase = 0.f;
+	};
+	TArray<FMarker> Markers;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ring;
+	void MakeMarkers();
+	void UpdateMarkers(float DeltaSeconds);
+public:
+	bool HasMarkers() const { return Markers.Num() > 0; }
+private:
 	float DrivenSteer = 0.f;
 	void Animate(float DeltaSeconds);  // the wheels, the lamps
 	void PlaceChargers();

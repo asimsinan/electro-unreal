@@ -600,6 +600,118 @@ void AElectroFleet::BeginPlay()
 	}
 	UE_LOG(LogElectro, Display, TEXT("Fleet: %d vehicles, %d nodes, minutes %.0f to %.0f"), Fleet.Num(), NodeById.Num(), Begin, End);
 	PlaceChargers();
+	MakeMarkers();
+}
+
+void AElectroFleet::MakeMarkers()
+{
+	UStaticMesh* Pin = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/UI/Pins/pin/StaticMeshes/pin.pin"));
+	UStaticMesh* RingMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/UI/Pins/ring/StaticMeshes/ring.ring"));
+	if (!Pin)
+	{
+		return;
+	}
+	int32 k = 0;
+	for (const TPair<FString, FNode>& N : NodeById)
+	{
+		FMarker M;
+		M.Node = N.Key;
+		M.Kind = N.Value.Kind;
+		M.At = (N.Value.Kerb.Z != 0.f ? N.Value.Kerb : N.Value.Pos) + FVector(0, 0, 300.f);
+		M.Phase = (k++ % 17) * .37f;
+		M.Comp = NewObject<UStaticMeshComponent>(this);
+		M.Comp->SetStaticMesh(Pin);
+		M.Comp->SetMobility(EComponentMobility::Movable);
+		M.Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		M.Comp->SetCastShadow(false);
+		M.Comp->bAffectDistanceFieldLighting = false;
+		M.Comp->SetupAttachment(RootComponent);
+		M.Comp->RegisterComponent();
+		M.Comp->SetWorldLocation(M.At);
+		M.Face = M.Comp->CreateDynamicMaterialInstance(M.Comp->GetMaterialIndex(TEXT("pin_face")));
+		M.Body = M.Comp->CreateDynamicMaterialInstance(M.Comp->GetMaterialIndex(TEXT("pin_body")));
+		Markers.Add(M);
+	}
+	if (RingMesh)
+	{
+		Ring = NewObject<UStaticMeshComponent>(this);
+		Ring->SetStaticMesh(RingMesh);
+		Ring->SetMobility(EComponentMobility::Movable);
+		Ring->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Ring->SetCastShadow(false);
+		Ring->SetupAttachment(RootComponent);
+		Ring->RegisterComponent();
+		Ring->SetVisibility(false);
+	}
+	const FNode* Depot = NodeById.Find(TEXT("0"));
+	UE_LOG(LogElectro, Display, TEXT("Fleet: %d markers (the depot's at %s)"), Markers.Num(), Depot ? *Depot->Kerb.ToString() : TEXT("-"));
+}
+
+void AElectroFleet::UpdateMarkers(float DeltaSeconds)
+{
+	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+	if (!PC || !PC->PlayerCameraManager || Markers.Num() == 0)
+	{
+		return;
+	}
+	const FVector Cam = PC->PlayerCameraManager->GetCameraLocation();
+	const float T = GetWorld()->GetTimeSeconds();
+	// the kinds' faces and colours: the depot navy, a charger green (brighter while a van charges there), a delivery
+	// point blue waiting, orange being served, green delivered (smaller)
+	static UTexture* Faces[5] = {};
+	static const TCHAR* Names[5] = {TEXT("depot"), TEXT("charger"), TEXT("customer"), TEXT("serving"), TEXT("delivered")};
+	if (!Faces[0])
+	{
+		for (int32 i = 0; i < 5; ++i)
+		{
+			Faces[i] = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/UI/Pins/T_face_%s.T_face_%s"), Names[i], Names[i]));
+		}
+	}
+	static const FLinearColor Tints[5] = {FLinearColor(.02f, .04f, .16f), FLinearColor(.03f, .55f, .2f), FLinearColor(.05f, .25f, .85f), FLinearColor(.95f, .35f, .03f), FLinearColor(.06f, .5f, .16f)};
+	for (FMarker& M : Markers)
+	{
+		const TCHAR State = M.Kind == 'c' ? CustomerState(M.Node, Min) : M.Kind;
+		const int32 Look = M.Kind == 'd' ? 0 : M.Kind == 's' ? 1 : State == 'd' ? 4 : State == 's' ? 3 : 2;
+		if (M.Shown != TCHAR('0' + Look))
+		{
+			M.Shown = TCHAR('0' + Look);
+			if (M.Face && Faces[Look])
+			{
+				M.Face->SetTextureParameterValue(TEXT("Face"), Faces[Look]);
+			}
+			if (M.Body)
+			{
+				M.Body->SetVectorParameterValue(TEXT("Color"), Tints[Look]);
+			}
+		}
+		const float D = FVector::Dist(M.At, Cam);
+		const bool bShow = D < 400000.f && D > 600.f;
+		M.Comp->SetVisibility(bShow);
+		if (!bShow)
+		{
+			continue;
+		}
+		// twice its model near by (a 2.2 m head, 5 m high), growing from 60 m off so it stays in sight; the delivered
+		// ones smaller, the depot bigger
+		const float Scale = FMath::Clamp(D / 3000.f, 2.f, 40.f) * (Look == 4 ? .7f : Look == 0 ? 1.4f : 1.f);
+		const float Bob = FMath::Sin(T * 2.f + M.Phase) * 25.f * Scale;
+		M.Comp->SetWorldLocationAndRotation(M.At + FVector(0, 0, Bob + (Scale - 2.f) * 120.f), FRotator(0.f, FMath::Fmod(T * 70.f + M.Phase * 57.f, 360.f), 0.f));
+		M.Comp->SetWorldScale3D(FVector(Scale));
+	}
+	// the ring: where the driven van goes next (the plan's next stop), its colour the next stop's kind
+	if (Ring)
+	{
+		const FStop* Next = Fleet.IsValidIndex(Driven) ? StateOf(Driven, Min).Next : nullptr;
+		const FNode* N = Next ? NodeById.Find(Next->Node) : nullptr;
+		Ring->SetVisibility(N != nullptr);
+		if (N)
+		{
+			const FVector At = N->Kerb.Z != 0.f ? N->Kerb : N->Pos;
+			Ring->SetWorldLocation(FVector(At.X, At.Y, Ground(FVector2D(At), At.Z) + 5.f));
+			const float Pulse = 1.f + .06f * FMath::Sin(T * 3.f);
+			Ring->SetWorldScale3D(FVector(Pulse, Pulse, 1.f));
+		}
+	}
 }
 
 void AElectroFleet::Tick(float DeltaSeconds)
@@ -749,6 +861,7 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		V.Comp->SetVisibility(!V.bUnder, true);
 	}
 	Animate(DeltaSeconds);
+	UpdateMarkers(DeltaSeconds);
 }
 
 void AElectroFleet::Animate(float DeltaSeconds)

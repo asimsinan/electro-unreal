@@ -96,3 +96,27 @@ d = ImageDraw.Draw(img)
 d.text((W / 2, H / 2), text, font=f, fill=(234, 186, 58, 255), anchor="mm", stroke_width=5, stroke_fill=(30, 22, 6, 255))
 img.save(os.path.join(OUT, "mission_passed.png"))
 print("UI_IMAGES", sorted(os.listdir(OUT)))
+
+# the 3D pins' faces (make_pin.py's head, both sides): a full disc in the kind's colour, a white rim, its sign in white;
+# 256 px: charger (bolt), customer (parcel), serving (parcel), delivered (tick), depot (warehouse)
+for name, col in (("charger", (30, 170, 90, 255)), ("customer", (50, 120, 230, 255)), ("serving", (240, 130, 30, 255)),
+                  ("delivered", (40, 160, 80, 255)), ("depot", NAVY)):
+    img = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.ellipse([0, 0, 1023, 1023], fill=WHITE)
+    d.ellipse([60, 60, 963, 963], fill=col)
+    if name == "charger":
+        bolt(d, 512, 512, 620, WHITE)
+    elif name == "delivered":
+        d.line([(300, 530), (450, 680), (730, 380)], fill=WHITE, width=95, joint="curve")
+    elif name == "depot":
+        d.polygon([(250, 470), (512, 270), (774, 470), (774, 760), (250, 760)], fill=WHITE)
+        d.rectangle([355, 520, 669, 760], fill=col)
+        for y in range(555, 760, 55):
+            d.rectangle([380, y, 644, y + 26], fill=WHITE)
+    else:
+        d.rectangle([330, 330, 694, 694], fill=WHITE)
+        d.rectangle([330, 330, 694, 410], fill=(225, 225, 225, 255))
+        d.rectangle([475, 330, 549, 694], fill=col)
+    img.resize((256, 256), Image.LANCZOS).save(os.path.join(OUT, f"face_{name}.png"))
+print("PIN_FACES", sorted(f for f in os.listdir(OUT) if f.startswith("face_")))
