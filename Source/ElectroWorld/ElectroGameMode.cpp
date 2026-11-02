@@ -399,12 +399,35 @@ void AElectroFlyPawn::FleetSlower()
 
 void AElectroFlyPawn::FleetRestart()
 {
-	if (AElectroFleet* F = Fleet())
+	AElectroFleet* F = Fleet();
+	if (!F)
 	{
-		F->Restart();
-		F->bClock = true;
-		Say(6, TEXT("Gün baştan: araçlar depoda"));
+		return;
 	}
+	// at the wheel: out of it, the day again, and back in the same van in its bay (from the seat if there before)
+	const int32 Vi = DriveVi;
+	const bool bWasCab = bCockpit;
+	if (Vi >= 0)
+	{
+		ToggleDrive();
+	}
+	F->Restart();
+	F->bClock = true;
+	if (Vi >= 0 && F->Vehicles()[Vi].Samples.Num())
+	{
+		if (UStaticMeshComponent* T = F->TruckOf(Vi))
+		{
+			const auto& Bay = F->Vehicles()[Vi].Samples[0];
+			T->SetWorldLocationAndRotation(Bay.P, FRotator(0.f, Bay.Yaw, 0.f));
+		}
+		FollowVi = Vi;
+		ToggleDrive();
+		if (bWasCab && !bCockpit)
+		{
+			Cockpit(true);
+		}
+	}
+	Say(6, TEXT("Gün baştan: araçlar depoda"));
 }
 
 void AElectroFlyPawn::FollowNext()

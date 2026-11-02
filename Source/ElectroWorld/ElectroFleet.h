@@ -40,7 +40,7 @@ public:
 
 	struct FStop { FString Node; float Arr = 0.f, Start = 0.f, Dep = 0.f, Soc = 0.f, SocDep = 0.f, Load = 0.f; };
 	struct FNode { FString Id, Name; TCHAR Kind = 'c'; FVector Pos = FVector::ZeroVector; FVector Kerb = FVector::ZeroVector; float KerbYaw = 0.f; bool bOnRoute = false; float Ready = 0.f, Due = 0.f; };
-	struct FSample { float T; FVector P; float Yaw; bool bUnder; };
+	struct FSample { float T; FVector P; float Yaw; bool bUnder; bool bYard = false; };  // bYard: in the depot's yard (on its bay's line, not the lane's)
 	struct FVehicle
 	{
 		FString Id;
@@ -62,6 +62,7 @@ public:
 		bool bSeen = false;
 		float Lag = 0.f;  // plan minutes behind the timetable: waited for someone in front
 		float Off = 160.f;  // cm right of the route's line (the right-hand lane, less where walls come close)
+		bool bMoving = false;  // on its way (not standing at a stop or in the yard): a van behind waits for it
 	};
 	struct FState { FString Status; float Soc = 0.f; float Load = 0.f; const FStop* Next = nullptr; const FStop* Here = nullptr; };
 
@@ -140,6 +141,14 @@ private:
 	TSet<FIntPoint> OnRoute;
 	float First = 0.f;
 	bool bParkedCleared = false;
+	// the depot's yard (Load): the plan's depot point is Taksim's square, its monument on it; the vans' ways out start on
+	// the street at the square's edge, their ways back end at the point. A flat, open place on the square between the
+	// two, off the traffic's lanes, found by traces, a bay for each van side by side (3.4 m apart) facing the way out:
+	// they stand there before the day and after it, drive out of it to the street and back into it; its lines painted
+	bool PlaceYard();
+	void PaintYard();
+	bool bYard = false;
+	FVector YardAt = FVector::ZeroVector, YardFwd = FVector::ForwardVector;
 	void ClearParked();  // the parked cars on the routes' streets taken away (the first tick: the props are built by then)
 	// the world's markers, as a driving game's (make_pin.py, import_pins.py): a pin over every place, 3 m up, turning and
 	// bobbing, its face and colour the place's (the depot, a charger, a delivery point waiting, being served,

@@ -323,6 +323,7 @@ bool AElectroFleet::Load()
 		Begin = FMath::Min(Begin, V.Stops.Num() ? V.Stops[0].Dep - 5.f : Begin);
 		Fleet.Add(MoveTemp(V));
 	}
+	bYard = PlaceYard();
 	// the stations and the depot that no route reaches stand on the ground at their place
 	for (TPair<FString, FNode>& N : NodeById)
 	{
@@ -338,7 +339,13 @@ bool AElectroFleet::Load()
 	{
 		First = FMath::Min(First, V.Stops.Num() ? V.Stops[0].Dep : First);
 	}
-	Min = FMath::Clamp(First - .5f, Begin, End);
+	float Out = First;  // the first van out of its bay
+	for (const FVehicle& V : Fleet)
+	{
+		Out = FMath::Min(Out, V.Samples.Num() ? V.Samples[0].T : Out);
+	}
+	// (the vans side by side in their bays for the first 45 seconds; Restart opens the day there too)
+	Min = Begin = FMath::Clamp(FMath::Min(First - .5f, Out - .75f), Begin, End);
 	if (FParse::Param(FCommandLine::Get(), TEXT("DayEnd")))  // (the unattended shots: the day's end, its mission done)
 	{
 		Min = End;
@@ -495,6 +502,260 @@ void AElectroFleet::ClearParked()
 	UE_LOG(LogElectro, Display, TEXT("Fleet: %d parked cars off the routes' streets"), Gone);
 }
 
+bool AElectroFleet::PlaceYard()
+{
+	const int32 N = Fleet.Num();
+	FNode* Depot = NodeById.Find(TEXT("0"));
+	if (!Depot || N == 0)
+	{
+		return false;
+	}
+	for (const FVehicle& V : Fleet)
+	{
+		if (V.Samples.Num() < 3)
+		{
+			return false;
+		}
+	}
+	const FVector Point = Fleet[0].Samples.Last().P;  // where the ways back end: the depot's point, on a road
+	FCollisionQueryParams Q(TEXT("ElectroYard"), true, this);
+	FHitResult Hit;
+	// what is first under a point, from 5 m over Z to 4 m under: the ground, or a prop, a wall, a car on it
+	auto Top = [&](const FVector2D& P, float Z, float& Zt)
+	{
+		if (!GetWorld()->LineTraceSingleByChannel(Hit, FVector(P, Z + 500.f), FVector(P, Z - 400.f), ECC_Visibility, Q))
+		{
+			return false;
+		}
+		Zt = Hit.ImpactPoint.Z;
+		return true;
+	};
+	// a way a van can take: each point on ground within 40 cm of the one before (a kerb, not steps or a wall), nothing
+	// between them at 0.6 or 1.2 m; the points put on that ground
+	auto Drivable = [&](TArray<FVector>& P)
+	{
+		for (int32 k = 1; k < P.Num(); ++k)
+		{
+			float Zt;
+			if (!Top(FVector2D(P[k]), P[k - 1].Z, Zt) || FMath::Abs(Zt - P[k - 1].Z) > 40.f)
+			{
+				return false;
+			}
+			P[k].Z = Zt;
+			for (const float Up : {60.f, 120.f})
+			{
+				if (GetWorld()->LineTraceSingleByChannel(Hit, P[k - 1] + FVector(0, 0, Up), P[k] + FVector(0, 0, Up), ECC_Visibility, Q))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+	// a smooth way from A (going Da) to B (going Db): a cubic curve, a point every 2 m
+	auto Curve = [](const FVector& A, const FVector& Da, const FVector& B, const FVector& Db)
+	{
+		const float L = FVector::Dist2D(A, B) / 3.f;
+		const int32 Steps = FMath::Max(2, FMath::CeilToInt(3.f * L / 200.f));
+		TArray<FVector> P;
+		for (int32 k = 0; k <= Steps; ++k)
+		{
+			const float T = float(k) / Steps, U = 1.f - T;
+			P.Add(U * U * U * A + 3.f * U * U * T * (A + Da * L) + 3.f * U * T * T * (B - Db * L) + T * T * T * B);
+		}
+		return P;
+	};
+	auto YawOf = [](const FVector& A, const FVector& B) { return FMath::RadiansToDegrees(FMath::Atan2(B.Y - A.Y, B.X - A.X)); };
+	// from the point to each way out's start (the plan's first point on a road; the routing's own snap, here 130 m off
+	// along a street between houses): along a way back that passes the start within 15 m, the other way round
+	TArray<TArray<FVector>> Links;
+	for (int32 i = 0; i < N; ++i)
+	{
+		const FVector Start = Fleet[i].Samples[1].P;
+		const float Reach = 3.f * FVector::Dist2D(Point, Start) + 5000.f;
+		TArray<FVector> Link;
+		for (const FVehicle& W : Fleet)
+		{
+			const TArray<FSample>& S = W.Samples;
+			int32 Best = -1;
+			float Near = 1500.f, Along = 0.f;
+			for (int32 m = S.Num() - 1; m > 0 && Along < Reach; --m)
+			{
+				Along += FVector::Dist2D(S[m].P, S[m - 1].P);
+				if (FVector::Dist2D(S[m - 1].P, Start) < Near)
+				{
+					Near = FVector::Dist2D(S[m - 1].P, Start);
+					Best = m - 1;
+				}
+			}
+			if (Best >= 0 && (Link.Num() == 0 || S.Num() - Best < Link.Num()))
+			{
+				Link.Reset();
+				for (int32 m = S.Num() - 1; m >= Best; --m)
+				{
+					if (Link.Num() == 0 || FVector::Dist2D(Link.Last(), S[m].P) > 50.f)
+					{
+						Link.Add(S[m].P);
+					}
+				}
+			}
+		}
+		if (Link.Num() < 2)
+		{
+			UE_LOG(LogElectro, Warning, TEXT("Fleet: no street from the depot's point to %s's way out"), *Fleet[i].Id);
+			return false;
+		}
+		Links.Add(MoveTemp(Link));
+	}
+	// the yard: on the street's level near the point (12 to 60 m off), its bays side by side (Pitch apart, 8 m long)
+	// facing the point, all on flat open ground (within 30 cm: no prop, no step), none on a traffic lane's 5 m cell;
+	// out of each bay a curve to the point, and back into it (nose in) from the point, clear. The nearest such place
+	const float Pitch = 340.f, Depth = 400.f;
+	auto Fits = [&](const FVector2D& C, float Z, const FVector& Fwd, const FVector& Side)
+	{
+		const float Half = N * Pitch * .5f;
+		for (float U = -Depth; U <= Depth + 1.f; U += 200.f)
+		{
+			for (float W = -Half; W <= Half + 1.f; W += 170.f)
+			{
+				const FVector2D P = C + FVector2D(Fwd) * U + FVector2D(Side) * W;
+				float Zt;
+				if (!Top(P, Z, Zt) || FMath::Abs(Zt - Z) > 30.f || Roads.Contains(FIntPoint(FMath::FloorToInt(P.X / 500.f), FMath::FloorToInt(P.Y / 500.f))))
+				{
+					return false;
+				}
+			}
+		}
+		return true;
+	};
+	auto Mins = [](float Cm, float Speed) { return Cm / Speed / 60.f; };  // plan minutes over Cm at Speed cm/s
+	for (float R = 1200.f; R <= 6000.f; R += 300.f)
+	{
+		for (float A = 0.f; A < 360.f; A += 10.f)
+		{
+			const FVector2D C = FVector2D(Point) + FVector2D(FMath::Cos(FMath::DegreesToRadians(A)), FMath::Sin(FMath::DegreesToRadians(A))) * R;
+			const FVector Fwd(FVector2D(FVector2D(Point) - C).GetSafeNormal(), 0.f);
+			const FVector Side(-Fwd.Y, Fwd.X, 0.f);
+			float Z;
+			if (!Top(C, Ground(C, Point.Z), Z) || FMath::Abs(Z - Point.Z) > 200.f || !Fits(C, Z, Fwd, Side))
+			{
+				continue;
+			}
+			TArray<TArray<FVector>> Outs, Ins;
+			bool bOk = true;
+			for (int32 i = 0; i < N && bOk; ++i)
+			{
+				const FVector Bay(C + FVector2D(Side) * ((i - (N - 1) * .5f) * Pitch), Z);
+				const TArray<FVector>& L = Links[i];
+				const FSample& E = Fleet[i].Samples.Last();
+				Outs.Add(Curve(Bay, Fwd, Point, (L[1] - L[0]).GetSafeNormal2D()));
+				Ins.Add(Curve(E.P, FRotator(0.f, E.Yaw, 0.f).Vector(), Bay, -Fwd));
+				bOk = Drivable(Outs.Last()) && Drivable(Ins.Last());
+			}
+			if (!bOk)
+			{
+				continue;
+			}
+			const float YawF = YawOf(FVector::ZeroVector, Fwd);
+			for (int32 i = 0; i < N; ++i)
+			{
+				FVehicle& V = Fleet[i];
+				// out: standing in the bay, the curve to the point (11 km/h), the street to the way's start (22 km/h),
+				// there when the timetable leaves it
+				TArray<FVector> Way = Outs[i];
+				const int32 InYard = Way.Num() - 1;
+				Way.Pop();
+				Way.Append(Links[i]);
+				TArray<FSample> Head;
+				Head.SetNum(Way.Num());
+				float T = V.Samples[1].T;
+				Head.Last() = {T, Way.Last(), V.Samples[1].Yaw, false, false};
+				for (int32 k = Way.Num() - 2; k >= 0; --k)
+				{
+					T -= Mins(FVector::Dist2D(Way[k], Way[k + 1]), k < InYard ? 300.f : 600.f);
+					Head[k] = {T, Way[k], k == 0 ? YawF : YawOf(Way[k], Way[k + 1]), false, k < InYard};
+				}
+				Head.Pop();  // (the way's start: the timetable's own sample)
+				V.Samples.RemoveAt(0);
+				V.Samples.Insert(Head, 0);
+				// back: from the way's end along the curve into the bay, nose in
+				const TArray<FVector>& I = Ins[i];
+				T = V.Samples.Last().T;
+				for (int32 k = 1; k < I.Num(); ++k)
+				{
+					T += Mins(FVector::Dist2D(I[k - 1], I[k]), 300.f);
+					V.Samples.Add({T, I[k], k + 1 < I.Num() ? YawOf(I[k], I[k + 1]) : YawF + 180.f, false, true});
+				}
+				End = FMath::Max(End, T + 1.f);
+			}
+			YardAt = FVector(C, Z);
+			YardFwd = Fwd;
+			Depot->Kerb = YardAt;
+			Depot->KerbYaw = YawF;
+			UE_LOG(LogElectro, Display, TEXT("Fleet: the depot's yard at %s, %.0f m from the point, %d bays"), *YardAt.ToString(), R / 100.f, N);
+			return true;
+		}
+	}
+	UE_LOG(LogElectro, Warning, TEXT("Fleet: no place for the depot's yard (the vans wait on the street)"));
+	return false;
+}
+
+void AElectroFleet::PaintYard()
+{
+	// the bays' lines, white paint (12 cm wide, 7.5 m long) between and either side of the bays, and one across their
+	// backs; in pieces of about a metre, each on the ground under its middle (the square slopes)
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* Paint = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	if (!Cube)
+	{
+		return;
+	}
+	UMaterialInstanceDynamic* White = Paint ? UMaterialInstanceDynamic::Create(Paint, this) : nullptr;
+	if (White)
+	{
+		White->SetVectorParameterValue(TEXT("Color"), FLinearColor(.85f, .85f, .82f));
+	}
+	const int32 N = Fleet.Num();
+	const FVector Side(-YardFwd.Y, YardFwd.X, 0.f);
+	const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(YardFwd.Y, YardFwd.X));
+	FCollisionQueryParams Q(TEXT("ElectroYard"), true, this);
+	auto Piece = [&](const FVector& Mid, float Length, float Turn)
+	{
+		FHitResult Hit;
+		FVector At = Mid;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Mid + FVector(0, 0, 200.f), Mid - FVector(0, 0, 200.f), ECC_Visibility, Q))
+		{
+			At.Z = Hit.ImpactPoint.Z;
+		}
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetStaticMesh(Cube);
+		C->SetupAttachment(RootComponent);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(false);
+		if (White)
+		{
+			C->SetMaterial(0, White);
+		}
+		C->RegisterComponent();
+		C->SetWorldLocationAndRotation(At + FVector(0, 0, 1.f), FRotator(0.f, Yaw + Turn, 0.f));
+		C->SetWorldScale3D(FVector(Length / 100.f, .12f, .03f));
+	};
+	auto Line = [&](const FVector& Mid, float Length, float Turn)
+	{
+		const FVector Dir = FRotator(0.f, Yaw + Turn, 0.f).Vector();
+		const int32 Pieces = FMath::Max(1, FMath::RoundToInt(Length / 100.f));
+		for (int32 k = 0; k < Pieces; ++k)
+		{
+			Piece(Mid + Dir * (Length * ((k + .5f) / Pieces - .5f)), Length / Pieces + 2.f, Turn);
+		}
+	};
+	for (int32 k = 0; k <= N; ++k)
+	{
+		Line(YardAt + Side * ((k - N * .5f) * 340.f) - YardFwd * 25.f, 750.f, 0.f);
+	}
+	Line(YardAt - YardFwd * 400.f, N * 340.f + 12.f, 90.f);
+}
+
 void AElectroFleet::BeginPlay()
 {
 	Super::BeginPlay();
@@ -505,6 +766,10 @@ void AElectroFleet::BeginPlay()
 	if (!Load())
 	{
 		return;
+	}
+	if (bYard)
+	{
+		PaintYard();
 	}
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	for (int32 vi = 0; vi < Fleet.Num(); ++vi)
@@ -803,7 +1068,7 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		V.Pos = FMath::Lerp(A.P, B.P, F);
 		V.Yaw = B.T > A.T && FVector::Dist2D(A.P, B.P) > 1.f ? A.Yaw : (Lo > 0 ? A.Yaw : B.Yaw);
 		V.bUnder = A.bUnder && B.bUnder;
-		if (Tv <= S[0].T || Tv >= S.Last().T)  // at the depot, before the day and after it: one behind the other, 9 m apart
+		if (!bYard && (Tv <= S[0].T || Tv >= S.Last().T))  // at the depot (no yard found), before the day and after it: one behind the other, 9 m apart
 		{
 			V.Pos -= FRotator(0.f, V.Yaw, 0.f).Vector() * (900.f * Vi);
 			V.Pos.Z = Ground(FVector2D(V.Pos), V.Pos.Z);
@@ -813,7 +1078,12 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		// the right-hand lane, 1.6 m off the line; but 1.35 m from a wall, a bollard or a parked car either side (its rear,
 		// middle and front traced at 1.2 and 0.6 m up), in the middle where the street is narrower than that
 		float Want = 160.f;
-		if (!V.bUnder)
+		V.bMoving = Hi > Lo && FVector::Dist2D(A.P, B.P) > 1.f;
+		if (A.bYard || B.bYard || (Lo == Hi && S[Lo].bYard))
+		{
+			Want = 0.f;
+		}
+		else if (!V.bUnder)
 		{
 			float R = 450.f, L = 450.f;
 			FHitResult Hit;
@@ -850,6 +1120,21 @@ void AElectroFleet::Tick(float DeltaSeconds)
 			{
 				const FVector P = Fleet[Driven].Comp->GetComponentLocation();
 				bBlocked = bBlocked || Ahead(P - Fwd * 320.f, 220.f) || Ahead(P, 220.f);
+			}
+			// another van on its way in front (out of the yard one after another, the same street): it waits behind it;
+			// two over each other (the same way out at the same minute), the one later in the list waits (never one
+			// already ahead for one behind it: nobody waits for the other both ways). Through one standing at a stop
+			// it goes as before (the stop's kerb)
+			for (int32 Oi = 0; Oi < Fleet.Num() && !bBlocked && !V.bUnder; ++Oi)
+			{
+				const FVehicle& O = Fleet[Oi];
+				if (Oi != Vi && Oi != Driven && O.Comp && O.bMoving && !O.bUnder)
+				{
+					const FVector P = O.Comp->GetComponentLocation();
+					bBlocked = Ahead(P - Fwd * 320.f, 220.f) || Ahead(P, 220.f)
+						|| (Oi < Vi && FVector::Dist2D(P, At) < 450.f && FVector::DotProduct(P - At, Fwd) > -100.f
+							&& FVector::DotProduct(O.Comp->GetForwardVector(), Fwd) > .5f);
+				}
 			}
 			V.Lag = bBlocked ? FMath::Min(V.Lag + DeltaSeconds * Rate, 30.f) : FMath::Max(0.f, V.Lag - DeltaSeconds * Rate * .5f);
 		}
