@@ -92,6 +92,14 @@ for f in bm.faces:
     if (m == "trk_gloss" and abs(c.y) > 0.87 and 0.88 < c.x < 1.05 and 0.87 < c.z < 0.90) or m == "trk_tail" or (m in ("trk_amber", "trk_plate") and c.x < -2.3) or (m in ("trk_plastic", "trk_chassis", "trk_gloss") and c.x < -2.0 and c.z < 0.62):
         gone.append(f)
 bmesh.ops.delete(bm, geom=gone, context="FACES")
+# what lies flat in the box livery's own plane (|y| 0.8896: the sliding door's rail on the right) 4 mm out over it,
+# else the two draw in turn (a shimmer in Unreal)
+LY = 0.8896
+for f in bm.faces:
+    if names[f.material_index] not in ("trk_livery", "trk_livery_col") and all(abs(abs(v.co.y) - LY) < 0.0015 for v in f.verts) \
+            and -2.35 < f.calc_center_median().x < 0.62:
+        for v in f.verts:
+            v.co.y = math.copysign(LY + 0.004, v.co.y)
 bm.to_mesh(body.data)
 bm.free()
 
@@ -339,7 +347,7 @@ for s in (-1.0, 1.0):
     # the sliding door's edges (narrow dark gaps) and the cover of its rail along the back of the box
     for gx in (0.70, -0.62):
         parts.append(part("door_gap", "trk_gloss", (0.008, 0.006, 1.62), (gx, s * (NY + 0.012), 1.42)))
-    parts.append(part("rail_cover", "trk_gloss", (1.36, 0.022, 0.035), (-1.30, s * (NY + 0.014), 2.05)))
+    parts.append(part("rail_cover", "trk_gloss", (1.36, 0.022, 0.035), (-1.30, s * (NY + 0.016), 2.05)))
 parts.append(part("door_split", "trk_gloss", (0.006, 0.008, 1.72), (RX - 0.004, 0, 1.43)))
 parts.append(part("brake_third", "trk_tail", (0.02, 0.36, 0.03), (RX - 0.012, 0, 2.31)))
 parts.append(part("plate_rear", "trk_plate", (0.006, 0.52, 0.11), (RX - 0.082, 0, 0.43)))
