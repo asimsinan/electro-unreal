@@ -223,8 +223,9 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 
 void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 {
-	// the cab's instrument screen (0.30 x 0.10 m, 1200 x 400): the gear large on the left, the speed in the middle, the
-	// battery on the right with its share and the range it leaves (the plan's kWh a km), under them charging or empty
+	// the cab's instrument screen (0.30 x 0.10 m, 1200 x 400): the speed large on the left with the gear beside it (the
+	// middle is behind the wheel's hub, seen from the seat), the battery on the right with its share and the range it
+	// leaves (the plan's kWh a km), labelled; under them charging or empty
 	AElectroFleet* F = Fleet();
 	if (!ClusterRT || !F)
 	{
@@ -256,16 +257,16 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	const float Kmh = FMath::Abs(DriveSpeed) * .036f;
 	const TCHAR Gear = DriveSpeed < -5.f || (DriveSpeed <= 5.f && Throttle < 0.f) ? 'R' : (FMath::Abs(DriveSpeed) <= 5.f && Throttle == 0.f ? 'P' : 'D');
 	const FLinearColor White(.85f, .9f, .95f), Dim(.25f, .3f, .38f), Green(.1f, .75f, .3f), Red(.9f, .15f, .1f);
-	Text(FString::Printf(TEXT("%c"), Gear), FVector2D(170.f, 190.f), 7.f, Gear == 'R' ? FLinearColor(1.f, .5f, .15f) : FLinearColor(.4f, .7f, 1.f));
-	Text(FString::FromInt(FMath::RoundToInt(Kmh)), FVector2D(560.f, 170.f), 7.5f, White);
-	Text(TEXT("km/sa"), FVector2D(560.f, 300.f), 2.f, Dim);
+	Text(FString::FromInt(FMath::RoundToInt(Kmh)), FVector2D(190.f, 165.f), 7.5f, White);
+	Text(TEXT("km/sa"), FVector2D(190.f, 300.f), 2.f, Dim);
+	Text(FString::Printf(TEXT("%c"), Gear), FVector2D(390.f, 175.f), 4.f, Gear == 'R' ? FLinearColor(1.f, .5f, .15f) : FLinearColor(.4f, .7f, 1.f));
 	const float Share = F->Battery() > 0.f ? FMath::Clamp(Soc / F->Battery(), 0.f, 1.f) : 0.f;
 	Box(850.f, 120.f, 280.f, 100.f, White);  // the battery: its case, its tip, the charge in it
 	Box(858.f, 128.f, 264.f, 84.f, FLinearColor(.002f, .003f, .006f));
 	Box(1130.f, 150.f, 14.f, 40.f, White);
 	Box(866.f, 136.f, 248.f * Share, 68.f, Share < .2f ? Red : Green);
 	const int32 Range = F->ConsumptionKwhKm() > 0.f ? FMath::RoundToInt(Soc / F->ConsumptionKwhKm()) : 0;
-	Text(FString::Printf(TEXT("%%%d  ·  %d km"), FMath::FloorToInt(Share * 100.f), Range), FVector2D(990.f, 270.f), 2.4f, White);
+	Text(FString::Printf(TEXT("%%%d  ·  menzil %d km"), FMath::FloorToInt(Share * 100.f), Range), FVector2D(990.f, 270.f), 2.2f, White);
 	if (bCharging)
 	{
 		Text(FString::Printf(TEXT("ŞARJ OLUYOR  ·  %.0f kW"), F->ChargerKw()), FVector2D(600.f, 360.f), 2.2f, Green);

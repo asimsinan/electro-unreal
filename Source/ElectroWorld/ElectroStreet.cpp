@@ -141,7 +141,8 @@ void AElectroTraffic::BeginPlay()
 
 void AElectroTraffic::Spawn()
 {
-	// the lanes along the fleet's routes (half their points or more in its cells): none of the cars there, now or later
+	// the lanes on the fleet's routes (any point of them in its cells: along them or across them): none of the cars
+	// there, now or later; the vans' streets are theirs alone
 	OnRoute.Init(false, Lanes.Num());
 	if (TActorIterator<AElectroFleet> It(GetWorld()); It && It->RouteCells().Num())
 	{
@@ -156,7 +157,7 @@ void AElectroTraffic::Spawn()
 				Lanes[i].At(S, P, D);
 				In += Cells.Contains(AElectroFleet::RouteCell(P)) ? 1 : 0;
 			}
-			OnRoute[i] = All > 0 && In * 2 >= All;
+			OnRoute[i] = In > 0;
 			Marked += OnRoute[i] ? 1 : 0;
 		}
 		UE_LOG(LogElectro, Display, TEXT("Traffic: %d lanes on the vans' routes, kept clear"), Marked);
@@ -368,6 +369,25 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 		for (const FVector& V : Vans)
 		{
 			bStop = bStop || InFront(V - Fwd * 320.f, 210.f) || InFront(V, 210.f);
+		}
+		// a van's route across its way: on it, it never stops (it gets across); before it, it waits while a van is
+		// within 50 m of where it would cross
+		if (Fleet.IsValid())
+		{
+			const TSet<FIntPoint>& Route = Fleet->RouteCells();
+			if (Route.Contains(AElectroFleet::RouteCell(Pos)))
+			{
+				Stop[i] = false;
+				continue;
+			}
+			const FVector Cross = Pos + Fwd * 600.f;
+			if (Route.Contains(AElectroFleet::RouteCell(Cross)))
+			{
+				for (const FVector& V : Vans)
+				{
+					bStop = bStop || FVector::DistSquared2D(V, Cross) < 5000.f * 5000.f;
+				}
+			}
 		}
 		if (!bStop && bCam && Crowd.IsValid() && FVector::DistSquared2D(Pos, Cam) < 15000.f * 15000.f)
 		{
@@ -898,6 +918,12 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	}
 	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
 	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);  // the feet (the pawn is the eyes)
+	static TWeakObjectPtr<AElectroFleet> FleetRef;
+	if (!FleetRef.IsValid())
+	{
+		TActorIterator<AElectroFleet> It(GetWorld());
+		FleetRef = It ? *It : nullptr;
+	}
 	static TWeakObjectPtr<AElectroTraffic> Traffic;  // a car in front (crossing a street): wait for it
 	if (!Traffic.IsValid())
 	{
@@ -982,10 +1008,25 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	for (int32 i = 0; i < People.Num(); ++i)
 	{
 		FWalker& W = People[i];
-		W.S += W.Dir * Pace[i] * Dt;
 		const FElectroPath& Path = Walks[W.Walk];
+		if (FleetRef.IsValid() && Pace[i] > 0.f)  // the fleet's route ahead (a walk crossing its street): back the way they came
+		{
+			FVector Now, Ahead;
+			Path.At(W.S, Now, D);
+			Path.At(W.S + W.Dir * 150.f, Ahead, D);
+			const TSet<FIntPoint>& Route = FleetRef->RouteCells();
+			if (Route.Contains(AElectroFleet::RouteCell(Ahead)) && !Route.Contains(AElectroFleet::RouteCell(Now)))
+			{
+				W.Dir = -W.Dir;
+			}
+		}
+		W.S += W.Dir * Pace[i] * Dt;
 		Path.At(W.S, Ground, D);
-		if (!W.Comp->GetVisibleFlag() || W.S < 0.f || W.S > Path.Length() || FVector::Dist2D(Ground, Cam) > Radius * 1.25f)
+		// someone on the route all the same (walking a square across it, just started beside someone): out of sight,
+		// they start again elsewhere
+		const bool bOnRoute = FleetRef.IsValid() && FleetRef->RouteCells().Contains(AElectroFleet::RouteCell(Ground));
+		if (!W.Comp->GetVisibleFlag() || W.S < 0.f || W.S > Path.Length() || FVector::Dist2D(Ground, Cam) > Radius * 1.25f
+			|| (bOnRoute && FVector::Dist2D(Ground, Cam) > 3000.f))
 		{
 			if (!Respawn(W, Cam))
 			{
