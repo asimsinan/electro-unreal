@@ -8,7 +8,7 @@
 import unreal
 
 GAME = "/Game/Fleet"
-V = "1"  # the materials' version
+V = "2"  # the materials' version
 COLOURS = ["2c4ee0", "e8590c", "0e9f6e", "c2255c"]  # import_fleet.py's, cityplay.js's
 at = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
@@ -86,8 +86,13 @@ mt = Mat("M_TruckPaint")
 mt.out(mt.node("VectorParameter", parameter_name="Color", default_value=unreal.LinearColor(.8, .82, .84, 1)), P.MP_BASE_COLOR)
 clear_coat(mt, .35, metal=.15)
 M_PAINT = mt.done()
-mt = Mat("M_TruckLivery")
-mt.out(mt.node("TextureSampleParameter2D", parameter_name="Livery", texture=unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture")), P.MP_BASE_COLOR, "RGB")
+mt = Mat("M_TruckLivery")  # the glTF's livery is alpha-blended over the body: where it is clear, the body's white
+tex = mt.node("TextureSampleParameter2D", parameter_name="Livery", texture=unreal.load_asset("/Engine/EngineResources/WhiteSquareTexture"))
+mix = mt.node("LinearInterpolate")
+mel.connect_material_expressions(mt.node("VectorParameter", parameter_name="Body", default_value=unreal.LinearColor(.78, .8, .82, 1)), "", mix, "A")
+mel.connect_material_expressions(tex, "RGB", mix, "B")
+mel.connect_material_expressions(tex, "A", mix, "Alpha")
+mt.out(mix, P.MP_BASE_COLOR)
 clear_coat(mt, .4)
 M_LIVERY = mt.done()
 mt = Mat("M_TruckGlass")  # dark, mirror-smooth: the street and the sky in it
