@@ -91,6 +91,13 @@ for f in bm.faces:
         continue
     if (m == "trk_gloss" and abs(c.y) > 0.87 and 0.88 < c.x < 1.05 and 0.87 < c.z < 0.90) or m == "trk_tail" or (m in ("trk_amber", "trk_plate") and c.x < -2.3) or (m in ("trk_plastic", "trk_chassis", "trk_gloss") and c.x < -2.0 and c.z < 0.62):
         gone.append(f)
+# the old charging flap on the left side, a black square with "CCS · 104 kW" hard under the skirt: its gloss panel and its
+# decal go (a body-coloured one below)
+uvl = bm.loops.layers.uv.active
+for f in bm.faces:
+    c = f.calc_center_median()
+    if f not in gone and c.y > 0.86 and 0.2 < c.x < 0.52 and 0.55 < c.z < 0.8 and names[f.material_index] in ("trk_gloss", "trk_livery", "trk_livery_col"):
+        gone.append(f)
 bmesh.ops.delete(bm, geom=gone, context="FACES")
 # what lies flat in the box livery's own plane (|y| 0.8896: the sliding door's rail on the right) 4 mm out over it,
 # else the two draw in turn (a shimmer in Unreal)
@@ -323,8 +330,52 @@ if "trk_livery_col" in MAT:  # the main scene's: under the lettering its colour 
     bpy.context.scene.collection.objects.link(col)
     parts.append(col)
 
+# the charging flap: body-coloured, its corners 3 cm round, a thin dark seam round it, the brand's bolt disc on it (the
+# cab doors' disc in the atlas: centre 667, 991 px, radius 45)
+def slab(name, mat, cx, cz, a, b, r, y0, y1, uv=None):
+    """A y-facing rounded slab on the left side: x cx +-a, z cz +-b, from y0 out to y1."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    lay = bm.loops.layers.uv.new("UVMap") if uv else None
+    out = rrect(cx, cz, a, b, r, 4, 4)
+    inner = [bm.verts.new((x, y0, z)) for x, z in out]
+    outer = [bm.verts.new((x, y1, z)) for x, z in out]
+    top = bm.faces.new(outer)
+    bm.faces.new(list(reversed(inner)))
+    for i in range(len(out)):
+        j = (i + 1) % len(out)
+        bm.faces.new((inner[i], inner[j], outer[j], outer[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    if uv:
+        for lp in top.loops:
+            lp[lay].uv = uv(lp.vert.co.x, lp.vert.co.z)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    me.materials.append(MAT[mat])
+    o.parent = body
+    o.matrix_parent_inverse.identity()
+    return o
+
+
+FX_, FZ_ = 0.36, 0.64
+parts.append(slab("flap_seam", "trk_gloss", FX_, FZ_, 0.088, 0.078, 0.032, 0.878, 0.8815))
+parts.append(slab("flap", "trk_paint", FX_, FZ_, 0.084, 0.074, 0.028, 0.878, 0.884))
+# (seen from the left, +x is to the left: the texture's u runs the other way)
+disc = slab("flap_badge", "trk_livery", FX_, FZ_, 0.024, 0.024, 0.024, 0.88, 0.8848,
+            uv=lambda x, z: ((667 - (x - FX_) / 0.024 * 45) / 2048, 1 - (991 - (z - FZ_) / 0.024 * 45) / 1536))
+parts.append(disc)
+if "trk_livery_col" in MAT:  # the main scene's: the colour layer under the lettering
+    col = disc.copy()
+    col.data = disc.data.copy()
+    col.data.materials[0] = MAT["trk_livery_col"]
+    col.location.y -= 0.0003
+    bpy.context.scene.collection.objects.link(col)
+    parts.append(col)
+
 CURVED = list(parts)  # (the curved front and what lies on it: kept out of the body's bevel, below)
-parts = [o for o in parts if o.name.startswith(("wiper", "handle"))]
+parts = [o for o in parts if o.name.startswith(("wiper", "handle", "flap"))]
 CURVED = [o for o in CURVED if o not in parts]
 
 # ---- the rear: a bumper rounded at its corners with a step in the middle, upright lamp clusters in the corners (the
