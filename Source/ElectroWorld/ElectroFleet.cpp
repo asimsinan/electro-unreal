@@ -107,6 +107,7 @@ bool AElectroFleet::Load()
 		return false;
 	}
 	BatteryKwh = D->GetNumberField(TEXT("battery"));
+	D->TryGetNumberField(TEXT("consumption"), Consumption);
 	for (const TSharedPtr<FJsonValue>& V : D->GetArrayField(TEXT("nodes")))
 	{
 		const TSharedPtr<FJsonObject> O = V->AsObject();
@@ -342,6 +343,28 @@ bool AElectroFleet::Load()
 	{
 		Min = End;
 	}
+	FParse::Value(FCommandLine::Get(), TEXT("-PlanMinute="), Min);  // (the unattended shots: a moment of the plan, a charge)
+	// the stations' power, from the plan's charging stops (what each charged over how long it took)
+	{
+		double Kwh = 0.0, Mins = 0.0;
+		for (const FVehicle& V : Fleet)
+		{
+			for (const FStop& S : V.Stops)
+			{
+				const FNode* N = NodeById.Find(S.Node);
+				if (N && N->Kind == 's' && S.Dep - S.Start > 1e-3f && S.SocDep > S.Soc)
+				{
+					Kwh += S.SocDep - S.Soc;
+					Mins += S.Dep - S.Start;
+				}
+			}
+		}
+		if (Mins > 0.0)
+		{
+			ChargeKw = float(Kwh / Mins * 60.0);
+		}
+		UE_LOG(LogElectro, Display, TEXT("Fleet: %.2f kWh/km, chargers %.0f kW, battery %.1f kWh"), Consumption, ChargeKw, BatteryKwh);
+	}
 	// the routes' streets: every metre along each van's way, from 3.5 m left of the line to 4 m right of it
 	for (const FVehicle& V : Fleet)
 	{
@@ -367,6 +390,64 @@ bool AElectroFleet::Load()
 		}
 	}
 	return Fleet.Num() > 0;
+}
+
+float AElectroFleet::DriveEnergy(float Dt, float MovedCm, float SpeedCm)
+{
+	DrivenSoc = FMath::Max(0.f, DrivenSoc - FMath::Abs(MovedCm) / 100000.f * Consumption);
+	bDrivenCharging = false;
+	if (Fleet.IsValidIndex(Driven) && Fleet[Driven].Comp && FMath::Abs(SpeedCm) < 30.f && DrivenSoc < BatteryKwh)
+	{
+		const FVector P = Fleet[Driven].Comp->GetComponentLocation();
+		for (const FVector& C : ChargerAt)
+		{
+			if (FVector::DistSquared2D(C, P) < 900.f * 900.f && FMath::Abs(C.Z - P.Z) < 400.f)
+			{
+				bDrivenCharging = true;
+				DrivenSoc = FMath::Min(BatteryKwh, DrivenSoc + ChargeKw * Dt / 3600.f);
+				break;
+			}
+		}
+	}
+	return DrivenSoc;
+}
+
+float AElectroFleet::SocOf(int32 Vi, float M) const
+{
+	return Vi == Driven ? DrivenSoc : (Fleet.IsValidIndex(Vi) ? StateOf(Vi, M - Fleet[Vi].Lag).Soc : 0.f);
+}
+
+bool AElectroFleet::ChargingNow(int32 Vi, float M) const
+{
+	return Vi == Driven ? bDrivenCharging : (Fleet.IsValidIndex(Vi) && StateOf(Vi, M - Fleet[Vi].Lag).Status == TEXT("şarjda"));
+}
+
+float AElectroFleet::Recharged() const
+{
+	float K = 0.f;
+	for (const FVehicle& V : Fleet)
+	{
+		for (const FStop& S : V.Stops)
+		{
+			const FNode* N = NodeById.Find(S.Node);
+			K += N && N->Kind == 's' ? FMath::Max(0.f, S.SocDep - S.Soc) : 0.f;
+		}
+	}
+	return K;
+}
+
+int32 AElectroFleet::ChargeStops() const
+{
+	int32 K = 0;
+	for (const FVehicle& V : Fleet)
+	{
+		for (const FStop& S : V.Stops)
+		{
+			const FNode* N = NodeById.Find(S.Node);
+			K += N && N->Kind == 's' ? 1 : 0;
+		}
+	}
+	return K;
 }
 
 float AElectroFleet::TotalKm() const
@@ -937,6 +1018,7 @@ void AElectroFleet::PlaceChargers()
 			FVector At = Along + Right * Off;
 			At.Z = Ground(FVector2D(At), Along.Z);
 			Units->AddInstance(FTransform(FRotator(0.f, Yaw - 90.f, 0.f), At), true);
+			ChargerAt.Add(At);
 			UE_LOG(LogElectro, Verbose, TEXT("Charger %s at %s yaw %.0f%s"), *Lead->Name, *At.ToString(), Yaw - 90.f, bRoad ? TEXT("") : TEXT(" (no road)"));
 			if (bRoad)
 			{

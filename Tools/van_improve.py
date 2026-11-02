@@ -89,6 +89,9 @@ for f in bm.faces:
     c, m = f.calc_center_median(), names[f.material_index]
     if f in gone:
         continue
+    if (m in ("trk_gloss", "trk_plastic") and abs(c.y) > 0.84 and -2.42 < c.x < 0.74 and c.z > 0.95):
+        gone.append(f)  # the box's sides: the sliding door's rail, frame and handle (dark strokes over the livery)
+        continue
     if (m == "trk_gloss" and abs(c.y) > 0.87 and 0.88 < c.x < 1.05 and 0.87 < c.z < 0.90) or m == "trk_tail" or (m in ("trk_amber", "trk_plate") and c.x < -2.3) or (m in ("trk_plastic", "trk_chassis", "trk_gloss") and c.x < -2.0 and c.z < 0.62):
         gone.append(f)
 # the old charging flap on the left side, a black square with "CCS · 104 kW" hard under the skirt: its gloss panel and its
@@ -316,8 +319,7 @@ for s in (-1.0, 1.0):
     lo, hi = sorted((s * 0.875, s * 0.94))
     parts.append(decal("indicator", "trk_amber", lo, hi, 0.91, 0.955, 0.012, nose_off, lift=0.009))
     parts.append(part("wiper", "trk_gloss", (0.014, 0.50, 0.012), (2.492, s * 0.33, 1.115), rot=(math.radians(s * 4), 0, 0)))
-    for hx in (1.02, 0.42):
-        parts.append(part("handle", "trk_plastic", (0.16, 0.012, 0.028), (hx, s * 0.886, 1.22)))
+    parts.append(part("handle", "trk_plastic", (0.16, 0.012, 0.028), (1.02, s * 0.886, 1.22)))  # the cab door's (the box has no side door)
 parts.append(decal("intake", "trk_gloss", -0.62, 0.62, 0.325, 0.35, 0.0125, bumper_off))
 parts.append(decal("plate", "trk_plate", -0.26, 0.26, 0.36, 0.465, 0.012, bumper_off, lift=0.006))
 # the badge: a disc on the face below the band showing the atlas's round logo: its circle centre u 0.5555, v 0.679 (from
@@ -398,9 +400,7 @@ for s in (-1.0, 1.0):
     parts.append(part("door_handle", "trk_chrome", (0.02, 0.022, 0.16), (RX - 0.016, s * 0.06, 1.27)))
     for hz in (0.82, 1.52, 2.14):
         parts.append(part("hinge", "trk_gloss", (0.03, 0.05, 0.09), (RX - 0.012, s * 0.86, hz)))
-    # the cover of the sliding door's rail along the back of the box (no dark strips for the door's edges: 1 cm off the
-    # box they read as black strokes through the lettering)
-    parts.append(part("rail_cover", "trk_gloss", (1.36, 0.022, 0.035), (-1.30, s * (NY + 0.016), 2.05)))
+    # (no sliding door's rail, frame or edges on the box: over the livery they read as meaningless black strokes)
 parts.append(part("door_split", "trk_gloss", (0.006, 0.008, 1.72), (RX - 0.004, 0, 1.43)))
 parts.append(part("brake_third", "trk_tail", (0.02, 0.36, 0.03), (RX - 0.012, 0, 2.31)))
 parts.append(part("plate_rear", "trk_plate", (0.006, 0.52, 0.11), (RX - 0.082, 0, 0.43)))

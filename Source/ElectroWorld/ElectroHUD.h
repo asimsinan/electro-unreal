@@ -32,6 +32,7 @@ public:
 	float Kmh = -1.f;
 	TCHAR Gear = 'P';
 	float Charge = -1.f;
+	bool bCharging = false;  // the driven van at a charger, charging
 
 private:
 	FVector2D ToScreen(const FVector2D& World) const;  // full map
@@ -59,6 +60,15 @@ private:
 	bool bMap = false;
 	bool bHelp = false;
 	UPROPERTY() TObjectPtr<UTexture2D> Loading;
+	// the maps' icons (make_ui_images.py): charger, delivery point waiting / being served / delivered, depot, van
+	UPROPERTY() TObjectPtr<UTexture2D> IconCharger;
+	UPROPERTY() TObjectPtr<UTexture2D> IconCustomer;
+	UPROPERTY() TObjectPtr<UTexture2D> IconServing;
+	UPROPERTY() TObjectPtr<UTexture2D> IconDelivered;
+	UPROPERTY() TObjectPtr<UTexture2D> IconDepot;
+	UPROPERTY() TObjectPtr<UTexture2D> IconVan;
+	UPROPERTY() TObjectPtr<UTexture2D> MissionTitle;
+	TArray<bool> WasCharging;  // each van last frame: a note when one starts charging
 	bool bLoading = true;
 	float LoadedAt = -1.f;  // when the world was ready (the fade starts)
 	int32 MostPending = 1;

@@ -18,6 +18,11 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Engine/Engine.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/KismetRenderingLibrary.h"
+#include "Engine/TextureRenderTarget2D.h"
+#include "Engine/Canvas.h"
+#include "CanvasItem.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 // the one actor of a kind in the world (the crowd, the traffic), looked up once
 template <class T> static T* The(UWorld* World)
@@ -193,6 +198,11 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 			C->SetCastShadow(false);
 			C->RegisterComponent();
 		}
+		ClusterRT = UKismetRenderingLibrary::CreateRenderTarget2D(this, 1200, 400, RTF_RGBA8_SRGB, FLinearColor::Black);
+		if (UMaterialInstanceDynamic* M = Dash->CreateDynamicMaterialInstance(Dash->GetMaterialIndex(TEXT("cab_cluster"))))
+		{
+			M->SetTextureParameterValue(TEXT("Screen"), ClusterRT);
+		}
 	}
 	if (Dash && T)
 	{
@@ -209,6 +219,62 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 			C->SetVisibility(bOn && T);
 		}
 	}
+}
+
+void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
+{
+	// the cab's instrument screen (0.30 x 0.10 m, 1200 x 400): the gear large on the left, the speed in the middle, the
+	// battery on the right with its share and the range it leaves (the plan's kWh a km), under them charging or empty
+	AElectroFleet* F = Fleet();
+	if (!ClusterRT || !F)
+	{
+		return;
+	}
+	UKismetRenderingLibrary::ClearRenderTarget2D(this, ClusterRT, FLinearColor(.002f, .003f, .006f, 1.f));
+	UCanvas* C = nullptr;
+	FVector2D Size;
+	FDrawToRenderTargetContext Ctx;
+	UKismetRenderingLibrary::BeginDrawCanvasToRenderTarget(this, ClusterRT, C, Size, Ctx);
+	if (!C)
+	{
+		return;
+	}
+	UFont* Font = GEngine->GetLargeFont();
+	auto Text = [&](const FString& S, const FVector2D& At, float Scale, const FLinearColor& Col)
+	{
+		FCanvasTextItem It(At, FText::FromString(S), Font, Col);
+		It.Scale = FVector2D(Scale, Scale);
+		It.bCentreX = It.bCentreY = true;
+		C->DrawItem(It);
+	};
+	auto Box = [&](float X, float Y, float W, float H, const FLinearColor& Col)
+	{
+		FCanvasTileItem It(FVector2D(X, Y), FVector2D(W, H), Col);
+		It.BlendMode = SE_BLEND_Opaque;
+		C->DrawItem(It);
+	};
+	const float Kmh = FMath::Abs(DriveSpeed) * .036f;
+	const TCHAR Gear = DriveSpeed < -5.f || (DriveSpeed <= 5.f && Throttle < 0.f) ? 'R' : (FMath::Abs(DriveSpeed) <= 5.f && Throttle == 0.f ? 'P' : 'D');
+	const FLinearColor White(.85f, .9f, .95f), Dim(.25f, .3f, .38f), Green(.1f, .75f, .3f), Red(.9f, .15f, .1f);
+	Text(FString::Printf(TEXT("%c"), Gear), FVector2D(170.f, 190.f), 7.f, Gear == 'R' ? FLinearColor(1.f, .5f, .15f) : FLinearColor(.4f, .7f, 1.f));
+	Text(FString::FromInt(FMath::RoundToInt(Kmh)), FVector2D(560.f, 170.f), 7.5f, White);
+	Text(TEXT("km/sa"), FVector2D(560.f, 300.f), 2.f, Dim);
+	const float Share = F->Battery() > 0.f ? FMath::Clamp(Soc / F->Battery(), 0.f, 1.f) : 0.f;
+	Box(850.f, 120.f, 280.f, 100.f, White);  // the battery: its case, its tip, the charge in it
+	Box(858.f, 128.f, 264.f, 84.f, FLinearColor(.002f, .003f, .006f));
+	Box(1130.f, 150.f, 14.f, 40.f, White);
+	Box(866.f, 136.f, 248.f * Share, 68.f, Share < .2f ? Red : Green);
+	const int32 Range = F->ConsumptionKwhKm() > 0.f ? FMath::RoundToInt(Soc / F->ConsumptionKwhKm()) : 0;
+	Text(FString::Printf(TEXT("%%%d  ·  %d km"), FMath::FloorToInt(Share * 100.f), Range), FVector2D(990.f, 270.f), 2.4f, White);
+	if (bCharging)
+	{
+		Text(FString::Printf(TEXT("ŞARJ OLUYOR  ·  %.0f kW"), F->ChargerKw()), FVector2D(600.f, 360.f), 2.2f, Green);
+	}
+	else if (Share <= 0.f)
+	{
+		Text(TEXT("BATARYA BİTTİ"), FVector2D(600.f, 360.f), 2.2f, Red);
+	}
+	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Ctx);
 }
 
 void AElectroFlyPawn::ToggleView()
@@ -722,9 +788,15 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	// does), brakes at 9 m/s², backs at up to 12 km/h, rolls to a stop with nothing pressed
 	const float Max = 2780.f;
 	float Acc;
+	const bool bFlat = F->SocOf(DriveVi, F->Minute()) <= 0.f;  // the battery empty: no pull, it only rolls and brakes
+	if (bFlat && !bFlatSaid)
+	{
+		Say(6, TEXT("Batarya bitti: araç çekmiyor. Bir şarj istasyonuna götür (yeşil şimşek)"));
+	}
+	bFlatSaid = bFlat;
 	if (Throttle > 0.f)
 	{
-		Acc = DriveSpeed < -1.f ? 900.f : 270.f * Throttle * FMath::Clamp(1.4f - DriveSpeed / Max, .25f, 1.f);
+		Acc = DriveSpeed < -1.f ? 900.f : (bFlat ? 0.f : 270.f * Throttle * FMath::Clamp(1.4f - DriveSpeed / Max, .25f, 1.f));
 	}
 	else if (Throttle < 0.f)
 	{
@@ -812,6 +884,9 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	// on its springs: the nose up a little accelerating, down braking; leaning out of a turn
 	Lean = FMath::FInterpTo(Lean, FMath::Clamp((DriveSpeed - Was) / Dt / 900.f * 2.f, -2.5f, 1.5f), Dt, 4.f);
 	Sway = FMath::FInterpTo(Sway, FMath::Clamp(-Wheel * DriveSpeed / 1390.f * .25f, -3.f, 3.f), Dt, 4.f);
+	// the battery: what this step drove off it (the plan's kWh a km), or what a charger put in while it stands by one
+	const float Moved = FVector::Dist2D(T->GetComponentLocation(), DrivePos);
+	F->DriveEnergy(Dt, Moved < 2000.f ? Moved : 0.f, DriveSpeed);
 	T->SetWorldLocationAndRotation(DrivePos, FRotator(Pitch + Lean, DriveYaw, Sway));
 	F->SetSteer(Wheel);
 	// the camera as in a driving game: round a point over the van's roof a little ahead of its middle, DriveDist away,
@@ -831,6 +906,11 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		if (bCockpit)  // the driver's eyes over the left seat
 		{
 			SetActorLocation(T->GetComponentTransform().TransformPosition(FVector(178.f, -45.f, 195.f)));
+			if (GetWorld()->GetTimeSeconds() > ClusterAt)  // the instrument screen, five times a second
+			{
+				ClusterAt = GetWorld()->GetTimeSeconds() + .2f;
+				DrawCluster(F->SocOf(DriveVi, F->Minute()), F->ChargingNow(DriveVi, F->Minute()));
+			}
 			if (SteeringWheel)  // the wheel turned twelve times the road wheels' angle, tilted towards the driver
 			{
 				SteeringWheel->SetRelativeRotation(FQuat(FRotator(60.f, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(Wheel * 12.f)));
@@ -850,7 +930,8 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	{
 		H->Kmh = FMath::Abs(DriveSpeed) * .036f;
 		H->Gear = DriveSpeed < -5.f || (DriveSpeed <= 5.f && Throttle < 0.f) ? 'R' : (FMath::Abs(DriveSpeed) <= 5.f && Throttle == 0.f ? 'P' : 'D');
-		H->Charge = F->Battery() > 0.f ? F->StateOf(DriveVi, F->Minute()).Soc / F->Battery() : -1.f;
+		H->Charge = F->Battery() > 0.f ? F->SocOf(DriveVi, F->Minute()) / F->Battery() : -1.f;
+		H->bCharging = F->ChargingNow(DriveVi, F->Minute());
 	}
 }
 

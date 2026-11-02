@@ -98,7 +98,24 @@ public:
 	}
 	FString Clock(float M) const;
 	// the player at the wheel of vehicle Vi (-1: nobody): the timetable leaves it alone; let go, it is back on it
-	void Drive(int32 Vi) { Driven = Vi; }
+	void Drive(int32 Vi)  // (the driven van's battery from where the timetable has it)
+	{
+		if (Vi >= 0 && Vi != Driven && Fleet.IsValidIndex(Vi))
+		{
+			DrivenSoc = StateOf(Vi, Min - Fleet[Vi].Lag).Soc;
+		}
+		Driven = Vi;
+	}
+	// the driven van's battery by the plan's own model: Consumption kWh a km driven, charged at ChargeKw (the stations'
+	// power, from the plan's charging stops) linearly to full while it stands at a charger (within 9 m); kWh now
+	float DriveEnergy(float Dt, float MovedCm, float SpeedCm);
+	float SocOf(int32 Vi, float M) const;  // kWh: the driven van's own, else the timetable's
+	bool IsDriven(int32 Vi) const { return Vi == Driven; }
+	bool ChargingNow(int32 Vi, float M) const;
+	float ConsumptionKwhKm() const { return Consumption; }
+	float ChargerKw() const { return ChargeKw; }
+	float Recharged() const;  // kWh the plan charges over the day
+	int32 ChargeStops() const;  // the plan's charging stops
 	void SetSteer(float Deg) { DrivenSteer = Deg; }  // the driven van's front wheels, degrees right
 	UStaticMeshComponent* TruckOf(int32 Vi) const { return Fleet.IsValidIndex(Vi) ? Fleet[Vi].Comp.Get() : nullptr; }
 
@@ -111,6 +128,10 @@ private:
 	TMap<FString, TArray<FVector4f>> ServiceOf;  // customer -> (vehicle, arrival, start, departure)
 	TMap<FString, TArray<FVector4f>> ChargeOf;  // station -> (vehicle, arrival, start, departure)
 	float BatteryKwh = 41.3f;
+	float Consumption = .59f, ChargeKw = 104.f;
+	float DrivenSoc = 0.f;
+	bool bDrivenCharging = false;
+	TArray<FVector> ChargerAt;  // the charger units
 	int32 Customers = 0;
 	float Begin = -35.f, End = 480.f, Min = -35.f;
 	bool bPlaying = true, bDone = false;

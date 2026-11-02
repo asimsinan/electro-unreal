@@ -92,6 +92,12 @@ private:
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Dash;  // the cab seen from the seat: the dashboard and the steering wheel
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> SteeringWheel;
 	void Cockpit(bool bOn);
+	// the instrument screen in the cab drawn live (the gear, the speed, the battery and its range, charging): a render
+	// target in the screen's material (import_cab.py: "Screen"), drawn again five times a second
+	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> ClusterRT;
+	float ClusterAt = 0.f;
+	void DrawCluster(float Soc, bool bCharging);
+	bool bFlatSaid = false;  // the battery empty: said once
 	float Lean = 0.f, Sway = 0.f;  // the body's pitch on the springs (accelerating, braking) and roll in a turn, degrees
 	float Throttle = 0.f, Steer = 0.f;  // W/S and D/A this frame
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it

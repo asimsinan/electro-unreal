@@ -1,7 +1,7 @@
 # U51: the van's cab (make_cab.py: Import/cab/cab.glb, steering.glb; make_cab_screens.py's images) into /Game/Fleet/Cab
 # in Unreal's materials: the dashboard's soft black, the trims, the seats' fabric, the headliner, the floor's mat, the
 # metal, the vents, the wheel's leather, and the two screens lit (their images as emission, brighter by day for the
-# day's exposure). AElectroFlyPawn::Cockpit puts them in the driven van.
+# day's exposure; the instrument screen's picture a parameter, "Screen": drawn live by the pawn). AElectroFlyPawn::Cockpit puts them in the driven van.
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_cab.py
 import os
 
@@ -36,7 +36,9 @@ def material(name, rgb, rough, metal=0.0, tex=None, glow=0.0, glow_night=0.0):
         eal.delete_asset(path)
     m = at.create_asset(name, GAME, unreal.Material, unreal.MaterialFactoryNew())
     if tex:
-        c = mel.create_material_expression(m, unreal.MaterialExpressionTextureSample, -800, 0)
+        # a parameter "Screen": the pawn sets the instrument screen's live picture into it (its render target)
+        c = mel.create_material_expression(m, unreal.MaterialExpressionTextureSampleParameter2D, -800, 0)
+        c.set_editor_property("parameter_name", "Screen")
         c.set_editor_property("texture", unreal.load_asset(f"{GAME}/{tex}"))
         k = mel.create_material_expression(m, unreal.MaterialExpressionConstant, -800, -150)
         k.set_editor_property("r", 0.15)

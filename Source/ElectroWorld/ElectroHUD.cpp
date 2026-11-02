@@ -26,6 +26,13 @@ void AElectroHUD::BeginPlay()
 	Super::BeginPlay();
 	Map = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Map/T_Map.T_Map"));
 	Loading = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Loading.T_Loading"));
+	IconCharger = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_charger.T_icon_charger"));
+	IconCustomer = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_customer.T_icon_customer"));
+	IconServing = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_serving.T_icon_serving"));
+	IconDelivered = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_delivered.T_icon_delivered"));
+	IconDepot = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_depot.T_icon_depot"));
+	IconVan = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_van.T_icon_van"));
+	MissionTitle = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_mission_passed.T_mission_passed"));
 	bLoading = !FString(FCommandLine::Get()).Contains(TEXT("-AutoShot=")) || FParse::Param(FCommandLine::Get(), TEXT("AutoShotLoading"));  // the unattended shots go straight in
 	if (APlayerController* PC = GetOwningPlayerController())
 	{
@@ -284,6 +291,9 @@ void AElectroHUD::DrawHUD()
 
 void AElectroHUD::DrawMissionDone()
 {
+	// as a driving game's "mission passed": a dark band across the upper middle, the title in gold (make_ui_images.py),
+	// the mission's name, a thin rule, the day's figures each with its value and a tick, a rule, the completion with a
+	// gold coin; the keys in a box, lower right
 	const AElectroFleet* F = Fleet();
 	if (!F || !F->IsDone())
 	{
@@ -295,32 +305,64 @@ void AElectroHUD::DrawMissionDone()
 	{
 		DoneAt = Now;
 	}
-	// a dark band across the middle fading in, the words in gold over their shadow growing to their size, the day's
-	// figures under them, the keys under those
-	const float T = Now - DoneAt, A = FMath::Clamp(T / .6f, 0.f, 1.f), Grow = 1.f + .25f * (1.f - FMath::Clamp(T / .4f, 0.f, 1.f));
-	const float W = Canvas->ClipX, H = Canvas->ClipY, Mid = H * .42f;
-	for (int32 i = 0; i < 110; ++i)  // the band, solid in the middle, fading at its top and bottom (whole pixels: no seams)
+	const float T = Now - DoneAt, A = FMath::Clamp(T / .5f, 0.f, 1.f), Grow = 1.f + .3f * (1.f - FMath::Clamp(T / .35f, 0.f, 1.f));
+	const float W = Canvas->ClipX, H = Canvas->ClipY, Cx = W * .5f;
+	const float Top = H * .13f, Bottom = H * .52f;
+	for (int32 y = FMath::FloorToInt(Top); y < FMath::FloorToInt(Bottom); y += 2)  // the band, its edges soft
 	{
-		const float U = (i + .5f) / 110.f, Edge = FMath::Min(U, 1.f - U) * 2.f;
-		const float Top = FMath::FloorToFloat(Mid - 110.f + 2.f * i), Next = FMath::FloorToFloat(Mid - 110.f + 2.f * (i + 1));
-		DrawRect(FLinearColor(0.f, 0.f, 0.f, A * .72f * FMath::Min(1.f, Edge * 2.5f)), 0.f, Top, W, Next - Top);
+		const float U = (y - Top) / (Bottom - Top), Edge = FMath::Min(U, 1.f - U);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, A * .55f * FMath::Min(1.f, Edge * 12.f)), 0.f, float(y), W, 2.f);
 	}
-	const FString Title = TEXT("GÖREV TAMAMLANDI");
-	UFont* Big = GEngine ? GEngine->GetLargeFont() : nullptr;  // (the large font at its size: sharp, not the small one blown up)
+	float Y = Top + 8.f;
+	if (MissionTitle)
+	{
+		const float TW = W * .46f * Grow, TH = TW * MissionTitle->GetSizeY() / FMath::Max(1, MissionTitle->GetSizeX());
+		DrawTexture(MissionTitle, Cx - TW * .5f, Y - (Grow - 1.f) * TH * .5f, TW, TH, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, A), BLEND_Translucent);
+		Y += W * .46f * MissionTitle->GetSizeY() / FMath::Max(1, MissionTitle->GetSizeX()) - 6.f;
+	}
 	float TW, TH;
-	const float Size = 3.6f * Grow;
-	GetTextSize(Title, TW, TH, Big, Size);
-	DrawText(Title, FLinearColor(0.f, 0.f, 0.f, A * .8f), (W - TW) * .5f + 4.f, Mid - TH * .78f + 4.f, Big, Size);
-	DrawText(Title, FLinearColor(1.f, .78f, .22f, A), (W - TW) * .5f, Mid - TH * .78f, Big, Size);
-	const FString Km = FString::Printf(TEXT("%.1f"), F->TotalKm()).Replace(TEXT("."), TEXT(","));
-	const FString Sub = FString::Printf(TEXT("Teslim edilen müşteri %d / %d   ·   %d araç   ·   %s km   ·   %s – %s"),
-		F->Served(F->Minute()), F->CustomerCount(), F->Vehicles().Num(), *Km, *F->Clock(F->Vehicles().Num() ? F->FirstDeparture() : 0.f), *F->Clock(F->Minute()));
-	float SW, SH;
-	GetTextSize(Sub, SW, SH, nullptr, 1.35f);
-	DrawText(Sub, FLinearColor(1.f, 1.f, 1.f, A * .95f), (W - SW) * .5f, Mid + 28.f, nullptr, 1.35f);
-	const FString Keys = TEXT("R: günü yeniden oynat   ·   Esc iki kez: çık");
-	GetTextSize(Keys, SW, SH, nullptr, 1.05f);
-	DrawText(Keys, FLinearColor(1.f, 1.f, 1.f, A * .7f), (W - SW) * .5f, Mid + 66.f, nullptr, 1.05f);
+	auto Middle = [&](const FString& S, float Scale, const FLinearColor& Col)
+	{
+		GetTextSize(S, TW, TH, nullptr, Scale);
+		DrawText(S, Col, Cx - TW * .5f, Y, nullptr, Scale);
+		Y += TH + 6.f;
+	};
+	Middle(TEXT("İstanbul Teslimat Günü"), 1.5f, FLinearColor(1.f, 1.f, 1.f, A));
+	const float Half = FMath::Min(W * .2f, 300.f);
+	auto Rule = [&]() { DrawRect(FLinearColor(1.f, 1.f, 1.f, A * .7f), Cx - Half, Y + 4.f, 2.f * Half, 1.5f); Y += 14.f; };
+	auto Tick = [&](float X, float Yc)  // a white box with a tick in it
+	{
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, A), X, Yc - 7.f, 14.f, 14.f);
+		DrawLine(X + 3.f, Yc, X + 6.f, Yc + 4.f, FLinearColor(0.f, 0.f, 0.f, A), 2.f);
+		DrawLine(X + 6.f, Yc + 4.f, X + 12.f, Yc - 4.f, FLinearColor(0.f, 0.f, 0.f, A), 2.f);
+	};
+	auto Line = [&](const FString& Label, const FString& Value)
+	{
+		GetTextSize(Label, TW, TH, nullptr, 1.15f);
+		DrawText(Label, FLinearColor(1.f, 1.f, 1.f, A), Cx - Half + 8.f, Y, nullptr, 1.15f);
+		GetTextSize(Value, TW, TH, nullptr, 1.15f);
+		DrawText(Value, FLinearColor(1.f, 1.f, 1.f, A), Cx + Half - 30.f - TW, Y, nullptr, 1.15f);
+		Tick(Cx + Half - 20.f, Y + TH * .5f);
+		Y += TH + 6.f;
+	};
+	Rule();
+	auto Comma = [](float V) { return FString::Printf(TEXT("%.1f"), V).Replace(TEXT("."), TEXT(",")); };
+	const float Start = F->FirstDeparture(), Mins = F->Minute() - Start;
+	Line(TEXT("Görev süresi"), FString::Printf(TEXT("%s – %s  (%d sa %02d dk)"), *F->Clock(Start), *F->Clock(F->Minute()), FMath::FloorToInt(Mins / 60.f), FMath::FloorToInt(FMath::Fmod(Mins, 60.f))));
+	Line(TEXT("Teslimat"), FString::Printf(TEXT("%d / %d"), F->Served(F->Minute()), F->CustomerCount()));
+	Line(TEXT("Mesafe"), FString::Printf(TEXT("%s km  ·  %d araç"), *Comma(F->TotalKm()), F->Vehicles().Num()));
+	Line(TEXT("Enerji"), FString::Printf(TEXT("%s kWh  ·  %d şarj, %s kWh"), *Comma(F->TotalKm() * F->ConsumptionKwhKm()), F->ChargeStops(), *Comma(F->Recharged())));
+	Rule();
+	const int32 Pct = F->CustomerCount() > 0 ? FMath::RoundToInt(100.f * F->Served(F->Minute()) / F->CustomerCount()) : 0;
+	const FString Done = FString::Printf(TEXT("Tamamlama   %%%d"), Pct);
+	GetTextSize(Done, TW, TH, nullptr, 1.35f);
+	DrawText(Done, FLinearColor(1.f, 1.f, 1.f, A), Cx - TW * .5f - 12.f, Y, nullptr, 1.35f);
+	Disc(FVector2D(Cx + TW * .5f + 4.f, Y + TH * .5f), 10.f, FLinearColor(.92f, .72f, .2f, A));  // the gold coin
+	Disc(FVector2D(Cx + TW * .5f + 4.f, Y + TH * .5f), 6.f, FLinearColor(.75f, .55f, .1f, A));
+	const FString Keys = TEXT("Yeniden oyna  R     Çık  Esc Esc");  // the keys, lower right
+	GetTextSize(Keys, TW, TH, nullptr, 1.05f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, A * .75f), W - TW - 44.f, H - TH - 46.f, TW + 24.f, TH + 12.f);
+	DrawText(Keys, FLinearColor(1.f, 1.f, 1.f, A), W - TW - 32.f, H - TH - 40.f, nullptr, 1.05f);
 }
 
 void AElectroHUD::DrawHelp()
@@ -450,15 +492,34 @@ void AElectroHUD::DrawFleetPanel()
 	for (int32 vi = 0; vi < N; ++vi)
 	{
 		const AElectroFleet::FVehicle& V = F->Vehicles()[vi];
-		const AElectroFleet::FState St = F->StateOf(vi, M);
+		const AElectroFleet::FState St = F->StateOf(vi, M - V.Lag);
 		const float Y = 78.f + Row * vi;
+		// the battery as the van has it (the driven one's own, the cab's screen the same); charging: green, a bolt, a
+		// note when it starts
+		const bool bCh = F->ChargingNow(vi, M);
+		if (WasCharging.Num() != N)
+		{
+			WasCharging.Init(false, N);
+		}
+		if (bCh && !WasCharging[vi])
+		{
+			Toast(FString::Printf(TEXT("%s şarj oluyor  ·  %.0f kW"), *V.Id, F->ChargerKw()), 4.f);
+		}
+		WasCharging[vi] = bCh;
+		const bool bMine = Kmh >= 0.f && F->IsDriven(vi);
 		DrawRect(V.Colour, X + 12.f, Y + 4.f, 12.f, 12.f);
 		DrawText(V.Id, FLinearColor::White, X + 32.f, Y, nullptr, 1.05f);
-		DrawText(V.bUnder ? FString(TEXT("tünelde")) : St.Status, FLinearColor(1.f, 1.f, 1.f, .85f), X + 100.f, Y, nullptr, 1.05f);
-		const float Pct = FMath::Clamp(St.Soc / FMath::Max(F->Battery(), 1.f), 0.f, 1.f);  // the battery
+		if (bCh && IconCharger)  // charging: the green bolt before the word
+		{
+			DrawTexture(IconCharger, X + 96.f, Y + 1.f, 18.f, 18.f, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent);
+		}
+		const FString What = bCh ? FString(TEXT("     şarjda")) : bMine ? FString(TEXT("sende")) : V.bUnder ? FString(TEXT("tünelde")) : St.Status;
+		DrawText(What, bCh ? FLinearColor(.3f, 1.f, .5f) : FLinearColor(1.f, 1.f, 1.f, .85f), X + 100.f, Y, nullptr, 1.05f);
+		const float Pct = FMath::Clamp(F->SocOf(vi, M) / FMath::Max(F->Battery(), 1.f), 0.f, 1.f);  // the battery
 		DrawRect(FLinearColor(1.f, 1.f, 1.f, .2f), X + 210.f, Y + 6.f, 110.f, 8.f);
-		DrawRect(Pct > .3f ? FLinearColor(.2f, .85f, .4f) : FLinearColor(.95f, .35f, .2f), X + 210.f, Y + 6.f, 110.f * Pct, 8.f);
-		DrawText(FString::Printf(TEXT("%%%.0f"), Pct * 100.f), FLinearColor::White, X + 326.f, Y, nullptr, 1.f);
+		const float Pulse = bCh ? .75f + .25f * FMath::Sin(GetWorld()->GetRealTimeSeconds() * 6.f) : 1.f;
+		DrawRect((Pct > .3f || bCh ? FLinearColor(.2f, .85f, .4f) : FLinearColor(.95f, .35f, .2f)) * Pulse, X + 210.f, Y + 6.f, 110.f * Pct, 8.f);
+		DrawText(FString::Printf(TEXT("%%%.0f"), FMath::FloorToFloat(Pct * 100.f)), FLinearColor::White, X + 326.f, Y, nullptr, 1.f);
 	}
 	DrawText(TEXT("Boşluk: oynat/durdur  ·  , .: hız  ·  Tab: izle  ·  K: sür"), FLinearColor(1.f, 1.f, 1.f, .7f), X + 12.f, 78.f + Row * N + 2.f, nullptr, .95f);
 }
@@ -501,7 +562,11 @@ void AElectroHUD::DrawFleetWorld()
 		const float R = FMath::Clamp(Px * 3000.f / FMath::Max(D, 1.f), Px * .45f, Px);  // nearer, bigger
 		Disc(S, R + 2.f, FLinearColor(1.f, 1.f, 1.f, .85f));  // a round pin with a white rim
 		Disc(S, R, FLinearColor(Fill.R, Fill.G, Fill.B, .92f));
-		if (Sign && R > 7.f)
+		if (Sign && FCString::Strcmp(Sign, TEXT("BOLT")) == 0 && IconCharger)  // a charger's: the bolt (the font has no ⚡)
+		{
+			DrawTexture(IconCharger, S.X - R - 2.f, S.Y - R - 2.f, 2.f * R + 4.f, 2.f * R + 4.f, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent);
+		}
+		else if (Sign && R > 7.f)
 		{
 			float TW, TH;
 			GetTextSize(Sign, TW, TH, nullptr, R / 9.f);
@@ -519,7 +584,7 @@ void AElectroHUD::DrawFleetWorld()
 		}
 		else if (N.Kind == 's')
 		{
-			Pin(At, F->IsCharging(N.Id, M) ? FLinearColor(.1f, .75f, .3f) : FLinearColor(.95f, .7f, .05f), 600000.f, TEXT("⚡"), 12.f);
+			Pin(At, F->IsCharging(N.Id, M) ? FLinearColor(.1f, .75f, .3f) : FLinearColor(.95f, .7f, .05f), 600000.f, TEXT("BOLT"), 12.f);
 		}
 		else
 		{
@@ -531,13 +596,17 @@ void AElectroHUD::DrawFleetWorld()
 	PinNext = NN > 0 ? (PinNext + 16) % NN : 0;
 	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles' names over them: a small dark tag, a dot in the
 	{                                                          // van's colour; not close by (the van itself is in sight) nor far
-		const float D = FVector::Dist(V.Pos, Cam);
+		const int32 Vi = int32(&V - F->Vehicles().GetData());
+		const bool bCh = F->ChargingNow(Vi, F->Minute());
+		const FVector Top = V.Comp ? V.Comp->GetComponentLocation() : V.Pos;
+		const float D = FVector::Dist(Top, Cam);
 		FVector2D S;
-		if (D < 2500.f || D > 400000.f || !PC->ProjectWorldLocationToScreen(V.Pos + FVector(0, 0, 420.f), S, true))
+		if ((D < 2500.f && !bCh) || D > 400000.f || !PC->ProjectWorldLocationToScreen(Top + FVector(0, 0, 420.f), S, true))
 		{
 			continue;
 		}
-		const FString T = V.bUnder ? V.Id + TEXT(" · tünelde") : V.Id;
+		const FString T = bCh ? FString::Printf(TEXT("%s · şarjda %%%.0f"), *V.Id, FMath::FloorToFloat(F->SocOf(Vi, F->Minute()) / FMath::Max(F->Battery(), 1.f) * 100.f))
+			: V.bUnder ? V.Id + TEXT(" · tünelde") : V.Id;
 		const float Sz = FMath::Clamp(30000.f / D, .75f, .95f);
 		float TW, TH;
 		GetTextSize(T, TW, TH, nullptr, Sz);
@@ -547,7 +616,7 @@ void AElectroHUD::DrawFleetWorld()
 		Disc(FVector2D(X + W - H * .5f, Y + H * .5f), H * .5f, Back);
 		DrawRect(Back, X + H * .5f, Y, W - H, H);
 		Disc(FVector2D(X + H * .5f, Y + H * .5f), H * .28f, FLinearColor(V.Colour.R, V.Colour.G, V.Colour.B, 1.f));
-		DrawText(T, FLinearColor(1.f, 1.f, 1.f, .92f), X + H + 2.f, Y + 3.f, nullptr, Sz);
+		DrawText(T, bCh ? FLinearColor(.4f, 1.f, .55f) : FLinearColor(1.f, 1.f, 1.f, .92f), X + H + 2.f, Y + 3.f, nullptr, Sz);
 	}
 }
 
@@ -579,19 +648,42 @@ void AElectroHUD::DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap
 		{
 			continue;
 		}
+		// icons (make_ui_images.py): a charger a green disc with a bolt, a delivery point a pin (blue waiting, orange
+		// being served, green with a tick delivered) standing on its place, the depot a warehouse
 		const TCHAR C = N.Kind == 'c' ? F->CustomerState(N.Id, M) : 'x';
-		const FLinearColor Col = N.Kind == 'd' ? FLinearColor::White : N.Kind == 's' ? FLinearColor(.95f, .7f, .05f)
-			: C == 'd' ? FLinearColor(.15f, .7f, .35f) : C == 's' ? FLinearColor(.95f, .5f, .1f) : FLinearColor(.4f, .6f, 1.f);
-		const float R = N.Kind == 'c' ? Dot * .45f : Dot * .7f;
-		DrawRect(Col, P.X - R, P.Y - R, 2.f * R, 2.f * R);
-	}
-	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles: a ring in their colour
-	{
-		const FVector2D P = ToMap(FVector2D(V.Pos));
-		if (Inside(P))
+		UTexture2D* Icon = N.Kind == 'd' ? IconDepot.Get() : N.Kind == 's' ? IconCharger.Get() : C == 'd' ? IconDelivered.Get() : C == 's' ? IconServing.Get() : IconCustomer.Get();
+		const float Sz = N.Kind == 'd' ? Dot * 5.f : N.Kind == 's' ? Dot * 3.6f : Dot * 3.4f;
+		if (Icon)
 		{
-			DrawRect(FLinearColor::White, P.X - Dot - 1.f, P.Y - Dot - 1.f, 2.f * Dot + 2.f, 2.f * Dot + 2.f);
-			DrawRect(V.Colour, P.X - Dot + 1.f, P.Y - Dot + 1.f, 2.f * Dot - 2.f, 2.f * Dot - 2.f);
+			const float Up = N.Kind == 'c' ? Sz * .45f : 0.f;  // (a pin's tip on the place)
+			DrawTexture(Icon, P.X - Sz * .5f, P.Y - Sz * .5f - Up, Sz, Sz, 0.f, 0.f, 1.f, 1.f, FLinearColor::White, BLEND_Translucent);
+		}
+		else
+		{
+			DrawRect(FLinearColor::White, P.X - Dot * .5f, P.Y - Dot * .5f, Dot, Dot);
+		}
+	}
+	for (const AElectroFleet::FVehicle& V : F->Vehicles())  // the vehicles: a van from above in their colour, on a dark disc, heading their way
+	{
+		const FVector P3 = V.Comp ? V.Comp->GetComponentLocation() : V.Pos;
+		const float Yaw = V.Comp ? V.Comp->GetComponentRotation().Yaw : V.Yaw;
+		const FVector2D P = ToMap(FVector2D(P3));
+		if (!Inside(P))
+		{
+			continue;
+		}
+		const float Sz = Dot * 5.f;
+		Disc(P, Sz * .52f, FLinearColor(0.f, 0.f, 0.f, .55f));
+		Disc(P, Sz * .46f, FLinearColor(V.Colour.R, V.Colour.G, V.Colour.B, 1.f));
+		if (IconVan)
+		{
+			// the map's x along the world's x, its y along the world's y: the icon (drawn pointing up) turned to the heading
+			const FVector2D Ahead = ToMap(FVector2D(P3) + FVector2D(FMath::Cos(FMath::DegreesToRadians(Yaw)), FMath::Sin(FMath::DegreesToRadians(Yaw))) * 1000.f) - P;
+			FCanvasTileItem It(P - FVector2D(Sz, Sz) * .4f, IconVan->GetResource(), FVector2D(Sz, Sz) * .8f, FLinearColor::White);
+			It.BlendMode = SE_BLEND_Translucent;
+			It.Rotation = FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Ahead.Y, Ahead.X)) + 90.f, 0.f);
+			It.PivotPoint = FVector2D(.5f, .5f);
+			Canvas->DrawItem(It);
 		}
 	}
 }
@@ -653,9 +745,9 @@ void AElectroHUD::DrawGauge()
 	DrawText(G, Gear == 'R' ? FLinearColor(1.f, .6f, .3f) : FLinearColor(.55f, .85f, 1.f), CX - W / 2.f, CY + 30.f, nullptr, 1.2f);
 	if (Charge >= 0.f)
 	{
-		const FString B = FString::Printf(TEXT("batarya %%%d"), FMath::RoundToInt(Charge * 100.f));
+		const FString B = bCharging ? FString::Printf(TEXT("şarj oluyor  %%%d"), FMath::FloorToInt(Charge * 100.f)) : FString::Printf(TEXT("batarya %%%d"), FMath::FloorToInt(Charge * 100.f));
 		GetTextSize(B, W, H, nullptr, .9f);
-		DrawText(B, FLinearColor(1.f, 1.f, 1.f, .75f), CX - W / 2.f, CY + R + 6.f, nullptr, .9f);
+		DrawText(B, bCharging ? FLinearColor(.4f, 1.f, .55f) : Charge <= 0.f ? FLinearColor(1.f, .3f, .2f) : FLinearColor(1.f, 1.f, 1.f, .75f), CX - W / 2.f, CY + R + 6.f, nullptr, .9f);
 	}
 }
 
