@@ -113,7 +113,7 @@ public:
 	}
 	// the driven van's battery by the plan's own model: Consumption kWh a km driven, charged at ChargeKw (the stations'
 	// power, from the plan's charging stops) linearly to full while it stands at a charger (within 9 m); kWh now
-	float DriveEnergy(float Dt, float MovedCm, float SpeedCm);
+	float DriveEnergy(float Dt, float MovedCm, bool bParked);  // bParked: stood still, nothing pressed (charging only then)
 	float SocOf(int32 Vi, float M) const;  // kWh: the driven van's own, else the timetable's
 	bool IsDriven(int32 Vi) const { return Vi == Driven; }
 	int32 DrivenIndex() const { return Driven; }
@@ -190,11 +190,19 @@ private:
 	// forward along them; GuideAt: the route's sample it is at (-1: from where its timetable has it)
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Arrows;
 	UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> ArrowLooks;
-	int32 GuideAt = -1;
+	int32 GuideAt = -1, GuideStop = -1, TurnDir = 0;
+	float TurnCm = -1.f, GoalCm = 0.f;
 	bool bGuideShown = false;
 	void UpdateGuide();
 public:
 	bool HasMarkers() const { return Markers.Num() > 0; }
+	// the way to the player's next stop along the route (UpdateGuide): its samples from the van's place to the stop
+	// (the driven van's), the next turn (metres to it, -1 left, 1 right; none: -1 m) and the metres to the stop
+	int32 GuideFrom() const { return GuideAt; }
+	int32 GuideTo() const { return GuideStop; }
+	float TurnM() const { return TurnCm / 100.f; }
+	int32 TurnSide() const { return TurnDir; }
+	float GoalM() const { return GoalCm / 100.f; }
 	// the driving guide's k-th arrow, where it is (false: not shown)
 	bool GuidePoint(int32 K, FVector& Out) const
 	{

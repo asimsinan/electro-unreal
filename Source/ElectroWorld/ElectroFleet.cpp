@@ -399,11 +399,11 @@ bool AElectroFleet::Load()
 	return Fleet.Num() > 0;
 }
 
-float AElectroFleet::DriveEnergy(float Dt, float MovedCm, float SpeedCm)
+float AElectroFleet::DriveEnergy(float Dt, float MovedCm, bool bParked)
 {
 	DrivenSoc = FMath::Max(0.f, DrivenSoc - FMath::Abs(MovedCm) / 100000.f * Consumption);
 	bDrivenCharging = false;
-	if (Fleet.IsValidIndex(Driven) && Fleet[Driven].Comp && FMath::Abs(SpeedCm) < 30.f && DrivenSoc < BatteryKwh)
+	if (Fleet.IsValidIndex(Driven) && Fleet[Driven].Comp && bParked && DrivenSoc < BatteryKwh)
 	{
 		const FVector P = Fleet[Driven].Comp->GetComponentLocation();
 		for (const FVector& C : ChargerAt)
@@ -1060,6 +1060,34 @@ void AElectroFleet::UpdateGuide()
 		}
 	}
 	GuideAt = Best;
+	GuideStop = Stop;
+	// how far to the stop along the route, and the first turn on the way: where the road's heading 15 m on differs from
+	// its heading coming in by more than 35 degrees (UE's yaw: more is to the right)
+	{
+		float Run = FVector::Dist2D(Proj, S[FMath::Min(GuideAt + 1, Stop)].P);
+		TurnCm = -1.f;
+		TurnDir = 0;
+		for (int32 k = GuideAt + 1; k < Stop; ++k)
+		{
+			if (TurnCm < 0.f && k > GuideAt + 1 && FVector::Dist2D(S[k - 1].P, S[k].P) > 50.f)
+			{
+				int32 m = k + 1;
+				while (m < Stop && FVector::Dist2D(S[k].P, S[m].P) < 1500.f)
+				{
+					++m;
+				}
+				const FVector In = S[k].P - S[k - 1].P, Out = S[FMath::Min(m, Stop)].P - S[k].P;
+				const float Delta = FMath::FindDeltaAngleDegrees(FMath::RadiansToDegrees(FMath::Atan2(In.Y, In.X)), FMath::RadiansToDegrees(FMath::Atan2(Out.Y, Out.X)));
+				if (FMath::Abs(Delta) > 35.f && Out.Size2D() > 300.f)
+				{
+					TurnCm = Run;
+					TurnDir = Delta > 0.f ? 1 : -1;
+				}
+			}
+			Run += FVector::Dist2D(S[k].P, S[k + 1].P);
+		}
+		GoalCm = Run;
+	}
 	// a point so far along the route from the van's own place on it (the stop's at most); false past the stop
 	auto Along = [&](float D, FVector& Out, bool& bUnder)
 	{
@@ -1099,10 +1127,9 @@ void AElectroFleet::UpdateGuide()
 		const FVector Dir = Ahead - Back;
 		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
 		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Dir.Z, FMath::Max(Dir.Size2D(), 1.f)));
-		// standing up off the road, its tip raised 30 degrees towards the driver (laid flat it read thin from the seat and
-		// a crest cut into it): its middle 65 cm up, its tail just over the routes' ribbons
+		// flat along the road (tilted with it), 25 cm over it: over the routes' ribbons (15 cm), clear of a crest's rise
 		const FVector Lane = P + FRotator(0.f, Yaw + 90.f, 0.f).Vector() * Aside;
-		A->SetWorldLocationAndRotation(FVector(Lane.X, Lane.Y, Ground(FVector2D(Lane), P.Z) + 65.f), FRotator(Pitch + 30.f, Yaw, 0.f));
+		A->SetWorldLocationAndRotation(FVector(Lane.X, Lane.Y, Ground(FVector2D(Lane), P.Z) + 25.f), FRotator(Pitch, Yaw, 0.f));
 		if (UMaterialInstanceDynamic* Look = ArrowLooks[a])
 		{
 			// the near ones full, fading off ahead; a bright pulse running forward along the row
@@ -1130,10 +1157,11 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		if (Min >= End)  // the last van is back (its waits made up): the day stands still at its end (R: again), not round again by itself
 		{
 			Min = End;
-			bool bBack = true;
-			for (const FVehicle& V : Fleet)
+			// (and the player's own round, if they are on one: the day is not done while they still have stops to do)
+			bool bBack = !(Fleet.IsValidIndex(Driven) && DriverStop >= 0);
+			for (int32 Vi = 0; Vi < Fleet.Num(); ++Vi)
 			{
-				bBack = bBack && V.Lag <= 1e-3f;
+				bBack = bBack && (Vi == Driven || Fleet[Vi].Lag <= 1e-3f);
 			}
 			if (bBack)
 			{
@@ -1522,8 +1550,15 @@ void AElectroFleet::UpdateDriver(float Dt)
 	{
 		// the plan's charging stop: done once charged here to the plan's level on leaving it (or near full); passed by
 		// (stood at the stop after it): left out
+		// (not needed, the battery already at the plan's level there: passed at once, no stop to make)
 		const FNode* After = V.Stops.IsValidIndex(DriverStop + 1) ? NodeById.Find(V.Stops[DriverStop + 1].Node) : nullptr;
-		if (bHere && DrivenSoc >= FMath::Min(St.SocDep, BatteryKwh * .97f) - .05f)
+		const bool bEnough = DrivenSoc >= FMath::Min(St.SocDep, BatteryKwh * .97f) - .05f;
+		if (bEnough && !bHere)
+		{
+			UE_LOG(LogElectro, Display, TEXT("Driver: charge enough, %s left out"), *St.Node);
+			Next();
+		}
+		else if (bHere && bStill && bEnough)
 		{
 			UE_LOG(LogElectro, Display, TEXT("Driver: charged at %s"), *St.Node);
 			if (Hud)

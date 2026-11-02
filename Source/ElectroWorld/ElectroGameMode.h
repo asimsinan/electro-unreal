@@ -95,6 +95,8 @@ private:
 	// the instrument screen in the cab drawn live (the gear, the speed, the battery and its range, charging): a render
 	// target in the screen's material (import_cab.py: "Screen"), drawn again five times a second
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> ClusterRT;
+	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> NavRT;  // the navigation screen's picture (DrawNav)
+	void DrawNav();
 	float ClusterAt = 0.f;
 	void DrawCluster(float Soc, bool bCharging);
 	bool bFlatSaid = false;  // the battery empty: said once

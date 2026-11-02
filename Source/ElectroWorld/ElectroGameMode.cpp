@@ -203,6 +203,11 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 		{
 			M->SetTextureParameterValue(TEXT("Screen"), ClusterRT);
 		}
+		NavRT = UKismetRenderingLibrary::CreateRenderTarget2D(this, 1000, 620, RTF_RGBA8_SRGB, FLinearColor::Black);
+		if (UMaterialInstanceDynamic* M = Dash->CreateDynamicMaterialInstance(Dash->GetMaterialIndex(TEXT("cab_nav"))))
+		{
+			M->SetTextureParameterValue(TEXT("Screen"), NavRT);
+		}
 	}
 	if (Dash && T)
 	{
@@ -219,6 +224,139 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 			C->SetVisibility(bOn && T);
 		}
 	}
+}
+
+void AElectroFlyPawn::DrawNav()
+{
+	// the cab's navigation screen (1000 x 620), live: across the top the next turn (an arrow, how far, which way) and
+	// the stop it leads to; under it the city map round the van (north up, 500 m across, more of it ahead), the way
+	// to the stop along the route in the van's colour, the stop, the van an arrow on its heading; at the foot the
+	// player's own count and the day's
+	AElectroFleet* F = Fleet();
+	AElectroHUD* H = Hud();
+	if (!NavRT || !F || DriveVi < 0)
+	{
+		return;
+	}
+	UKismetRenderingLibrary::ClearRenderTarget2D(this, NavRT, FLinearColor(.006f, .008f, .014f, 1.f));
+	UCanvas* C = nullptr;
+	FVector2D Size;
+	FDrawToRenderTargetContext Ctx;
+	UKismetRenderingLibrary::BeginDrawCanvasToRenderTarget(this, NavRT, C, Size, Ctx);
+	if (!C)
+	{
+		return;
+	}
+	UFont* Font = GEngine->GetLargeFont();
+	auto Text = [&](const FString& S, const FVector2D& At, float Scale, const FLinearColor& Col, bool bCentre = false)
+	{
+		FCanvasTextItem It(At, FText::FromString(S), Font, Col);
+		It.Scale = FVector2D(Scale, Scale);
+		It.bCentreX = bCentre;
+		C->DrawItem(It);
+	};
+	auto Box = [&](float X, float Y, float W, float Hh, const FLinearColor& Col)
+	{
+		FCanvasTileItem It(FVector2D(X, Y), FVector2D(W, Hh), Col);
+		It.BlendMode = SE_BLEND_Translucent;
+		C->DrawItem(It);
+	};
+	auto Line = [&](const FVector2D& A, const FVector2D& B, float Thick, const FLinearColor& Col)
+	{
+		FCanvasLineItem It(A, B);
+		It.LineThickness = Thick;
+		It.SetColor(Col);
+		C->DrawItem(It);
+	};
+	auto Tri = [&](const FVector2D& A, const FVector2D& B, const FVector2D& Cc, const FLinearColor& Col)
+	{
+		FCanvasTriangleItem It(A, B, Cc, GWhiteTexture);
+		It.SetColor(Col);
+		C->DrawItem(It);
+	};
+	auto Metres = [](float M) { return M < 1000.f ? FString::Printf(TEXT("%d m"), FMath::RoundToInt(M / 10.f) * 10) : FString::Printf(TEXT("%.1f km"), M / 1000.f).Replace(TEXT("."), TEXT(",")); };
+	const float Top = 130.f, Foot = 54.f, AreaH = Size.Y - Top - Foot;
+	const AElectroFleet::FVehicle& V = F->Vehicles()[DriveVi];
+	const FVector2D Van(DrivePos), Fwd(FMath::Cos(FMath::DegreesToRadians(DriveYaw)), FMath::Sin(FMath::DegreesToRadians(DriveYaw)));
+	// the map
+	const float Width = 50000.f, Scale = Size.X / Width, WidthV = AreaH / Scale;
+	const FVector2D Mid = Van + Fwd * Width * .16f;
+	const FVector2D AreaMid(Size.X * .5f, Top + AreaH * .5f);
+	auto ToScreen = [&](const FVector2D& W) { return AreaMid + (W - Mid) * Scale; };
+	float MX0 = 0.f, MY0 = 0.f, MSpan = 1.f;
+	if (UTexture2D* Map = H ? H->MapTexture(MX0, MY0, MSpan) : nullptr)
+	{
+		const FVector2D UV0((Mid.X - Width * .5f - MX0) / MSpan, (Mid.Y - WidthV * .5f - MY0) / MSpan);
+		FCanvasTileItem It(FVector2D(0.f, Top), Map->GetResource(), FVector2D(Size.X, AreaH), UV0, UV0 + FVector2D(Width, WidthV) / MSpan, FLinearColor(.62f, .64f, .7f));
+		It.BlendMode = SE_BLEND_Opaque;
+		C->DrawItem(It);
+	}
+	const FLinearColor Col = V.Colour;
+	const AElectroFleet::FNode* Goal = F->DriverGoal();
+	if (Goal && V.Samples.IsValidIndex(F->GuideFrom()) && V.Samples.IsValidIndex(F->GuideTo()))
+	{
+		FVector2D Last = Van;
+		for (int32 k = F->GuideFrom() + 1; k <= F->GuideTo(); ++k)
+		{
+			const FVector2D P(V.Samples[k].P);
+			if (FVector2D::Distance(P, Last) > 300.f || k == F->GuideTo())
+			{
+				Line(ToScreen(Last), ToScreen(P), 12.f, Col);
+				Last = P;
+			}
+		}
+		const FVector2D G = ToScreen(FVector2D(Goal->Kerb.Z != 0.f ? Goal->Kerb : Goal->Pos));
+		FCanvasNGonItem Ring(G, FVector2D(19.f, 19.f), 24, FLinearColor::White);
+		C->DrawItem(Ring);
+		FCanvasNGonItem Dot(G, FVector2D(14.f, 14.f), 24, Goal->Kind == 'c' ? FLinearColor(.2f, .45f, 1.f) : Goal->Kind == 's' ? FLinearColor(.1f, .75f, .3f) : FLinearColor(.1f, .14f, .4f));
+		C->DrawItem(Dot);
+	}
+	{  // the van: an arrow on its heading, white edged
+		const FVector2D P = ToScreen(Van), Side(-Fwd.Y, Fwd.X);
+		Tri(P + Fwd * 30.f, P - Fwd * 18.f + Side * 21.f, P - Fwd * 18.f - Side * 21.f, FLinearColor::White);
+		Tri(P + Fwd * 22.f, P - Fwd * 12.f + Side * 14.f, P - Fwd * 12.f - Side * 14.f, Col);
+	}
+	// the bar: the turn
+	Box(0.f, 0.f, Size.X, Top, FLinearColor(.02f, .025f, .04f, 1.f));
+	const int32 Side = F->TurnSide();
+	const bool bTurn = Goal && Side != 0 && F->TurnM() >= 0.f && F->TurnM() < F->GoalM();
+	{
+		const FVector2D O(70.f, 98.f);  // the arrow: up, then (turning) off to the side
+		const FLinearColor W(.95f, .97f, 1.f);
+		if (bTurn)
+		{
+			const FVector2D Knee = O + FVector2D(0.f, -48.f), Tip = Knee + FVector2D(Side * 34.f, 0.f);
+			Line(O, Knee, 13.f, W);
+			Line(Knee + FVector2D(0.f, 0.f), Tip, 13.f, W);
+			Tri(Tip + FVector2D(Side * 22.f, 0.f), Tip + FVector2D(0.f, -18.f), Tip + FVector2D(0.f, 18.f), W);
+		}
+		else if (Goal)
+		{
+			Line(O, O + FVector2D(0.f, -52.f), 13.f, W);
+			Tri(O + FVector2D(0.f, -76.f), O + FVector2D(-18.f, -52.f), O + FVector2D(18.f, -52.f), W);
+		}
+	}
+	const FString What = !Goal ? TEXT("Tur bitti") : Goal->Kind == 'c' ? FString::Printf(TEXT("Müşteri %s"), *Goal->Id) : Goal->Kind == 's' ? TEXT("Şarj durağı") : TEXT("Depo");
+	if (F->HandOver() >= 0.f)
+	{
+		Text(TEXT("Teslim ediliyor"), FVector2D(140.f, 18.f), 3.2f, FLinearColor(.5f, 1.f, .6f));
+		Text(FString::Printf(TEXT("kıpırdama  ·  %.0f sn"), FMath::CeilToFloat((1.f - F->HandOver()) * 5.f)), FVector2D(142.f, 78.f), 2.2f, FLinearColor::White);
+	}
+	else if (Goal)
+	{
+		Text(bTurn ? Metres(F->TurnM()) : Metres(F->GoalM()), FVector2D(140.f, 14.f), 3.6f, FLinearColor::White);
+		Text(bTurn ? (Side > 0 ? TEXT("sonra sağa dön") : TEXT("sonra sola dön")) : (F->GoalM() < 15.f ? TEXT("dur: teslim için 5 sn") : TEXT("düz devam")), FVector2D(142.f, 82.f), 2.f, FLinearColor(.75f, .8f, .9f));
+		Text(What, FVector2D(Size.X - 24.f - 360.f, 22.f), 2.2f, FLinearColor(.75f, .85f, 1.f));
+		Text(Metres(F->GoalM()), FVector2D(Size.X - 24.f - 360.f, 74.f), 2.f, FLinearColor(.6f, .65f, .75f));
+	}
+	else
+	{
+		Text(What, FVector2D(140.f, 30.f), 3.2f, FLinearColor::White);
+	}
+	// the foot
+	Box(0.f, Size.Y - Foot, Size.X, Foot, FLinearColor(.02f, .025f, .04f, 1.f));
+	Text(FString::Printf(TEXT("Senin teslimatın: %d   ·   Gün: %d / %d"), F->HandedOver(), F->Served(F->Minute()), F->CustomerCount()), FVector2D(24.f, Size.Y - Foot + 10.f), 1.9f, FLinearColor(.55f, .95f, .6f));
+	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Ctx);
 }
 
 void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
@@ -947,7 +1085,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	Sway = FMath::FInterpTo(Sway, FMath::Clamp(-Wheel * DriveSpeed / 1390.f * .25f, -3.f, 3.f), Dt, 4.f);
 	// the battery: what this step drove off it (the plan's kWh a km), or what a charger put in while it stands by one
 	const float Moved = FVector::Dist2D(T->GetComponentLocation(), DrivePos);
-	F->DriveEnergy(Dt, Moved < 2000.f ? Moved : 0.f, DriveSpeed);
+	F->DriveEnergy(Dt, Moved < 2000.f ? Moved : 0.f, FMath::Abs(DriveSpeed) < 5.f && Throttle == 0.f);  // (charging parked only, not rolling by)
 	T->SetWorldLocationAndRotation(DrivePos, FRotator(Pitch + Lean, DriveYaw, Sway));
 	F->SetSteer(Wheel);
 	// the camera as in a driving game: round a point over the van's roof a little ahead of its middle, DriveDist away,
@@ -971,6 +1109,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 			{
 				ClusterAt = GetWorld()->GetTimeSeconds() + .2f;
 				DrawCluster(F->SocOf(DriveVi, F->Minute()), F->ChargingNow(DriveVi, F->Minute()));
+				DrawNav();
 			}
 			if (SteeringWheel)  // the wheel turned twelve times the road wheels' angle, tilted towards the driver
 			{

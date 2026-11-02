@@ -89,6 +89,9 @@ for f in bm.faces:
     c, m = f.calc_center_median(), names[f.material_index]
     if f in gone:
         continue
+    if m == "trk_gloss" and abs(c.y) > 0.9 and 1.9 < c.x < 2.2 and 1.25 < c.z < 1.55:
+        gone.append(f)  # the web model's door mirror, a small black box on the pillar (a new one below)
+        continue
     if (m in ("trk_gloss", "trk_plastic") and abs(c.y) > 0.84 and -2.42 < c.x < 0.74 and c.z > 0.95):
         gone.append(f)  # the box's sides: the sliding door's rail, frame and handle (dark strokes over the livery)
         continue
@@ -386,6 +389,62 @@ if "trk_livery_col" in MAT:  # the main scene's: the colour layer under the lett
 CURVED = list(parts)  # (the curved front and what lies on it: kept out of the body's bevel, below)
 parts = [o for o in parts if o.name.startswith(("wiper", "handle", "flap"))]
 CURVED = [o for o in CURVED if o not in parts]
+
+
+# ---- the door mirrors, as a van's: on each side a base on the door's front corner under the window, two arms out to a
+# tall housing (gloss black, every edge rounded 2.2 cm) standing 15 cm off the side; on its back the mirror glass
+# (chrome) over a smaller wide-angle glass, a slim amber repeater along the housing's outer foot. Made round here and
+# kept out of the body's bevel (it crumples small round pieces)
+def rbox(name, mat, centre, size, round_):
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co.x, v.co.y, v.co.z = v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]
+    bmesh.ops.bevel(bm, geom=list(bm.edges), offset=round_, segments=4, profile=0.5, affect="EDGES", clamp_overlap=True)
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    me.materials.append(MAT[mat])
+    o.location = centre
+    o.parent = body
+    o.matrix_parent_inverse.identity()
+    return o
+
+
+def rod(name, mat, a, b, r):
+    from mathutils import Vector
+    a, b = Vector(a), Vector(b)
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=14, radius1=r, radius2=r * 0.85, depth=(b - a).length)
+    for f in bm.faces:
+        f.smooth = True
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    me.materials.append(MAT[mat])
+    o.location = (a + b) / 2
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = (b - a).to_track_quat("Z", "Y")
+    o.parent = body
+    o.matrix_parent_inverse.identity()
+    return o
+
+
+MX, MY, MZ = 2.0, 1.065, 1.40  # the housing's middle (body frame; 1.25 bigger in the world)
+for s in (-1.0, 1.0):
+    CURVED.append(rbox("mirror_base", "trk_plastic", (2.06, s * 0.89, 1.25), (0.13, 0.025, 0.08), 0.01))
+    CURVED.append(rod("mirror_arm", "trk_plastic", (2.06, s * 0.89, 1.29), (MX + 0.004, s * (MY - 0.06), MZ + 0.08), 0.011))
+    CURVED.append(rod("mirror_arm", "trk_plastic", (2.07, s * 0.89, 1.22), (MX + 0.004, s * (MY - 0.06), MZ - 0.08), 0.011))
+    CURVED.append(rbox("mirror_housing", "trk_gloss", (MX, s * MY, MZ), (0.075, 0.165, 0.25), 0.022))
+    CURVED.append(rbox("mirror_glass", "trk_chrome", (MX - 0.036, s * MY, MZ + 0.035), (0.006, 0.138, 0.155), 0.004))
+    CURVED.append(rbox("mirror_wide", "trk_chrome", (MX - 0.036, s * MY, MZ - 0.083), (0.006, 0.138, 0.055), 0.004))
+    CURVED.append(rbox("mirror_repeater", "trk_amber", (MX + 0.02, s * (MY + 0.06), MZ - 0.11), (0.03, 0.05, 0.012), 0.004))
 
 # ---- the rear: a bumper rounded at its corners with a step in the middle, upright lamp clusters in the corners (the
 # tail lamp over the indicator over the reversing lamp over a reflector, the red turning round onto the side), a third
