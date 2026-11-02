@@ -7,7 +7,7 @@
 # hinges; on the box's sides the sliding door's edges and its rail's cover. The new
 # parts take the model's own material slots (Unreal's materials go by those names, make_truck.py). Written as
 # Import/van/truck_<colour>.glb for import_van.py; the .blend kept beside it for renders.
-# Run: Blender --background --factory-startup --python Tools/van_improve.py -- <colour>
+# Run: Blender --background --factory-startup --python Tools/van_improve.py -- <colour | index>
 import math
 import os
 import sys
@@ -18,10 +18,14 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(os.path.dirname(HERE), "electro-web", "kafe", "assets", "cesium")
 OUT = os.path.join(HERE, "Import", "van")
 colour = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "2c4ee0"
+# "index": the web's main scene's van (kafe/assets/electro_truck.glb: the same body, its colour a mask and its lettering
+# a layer per language, tinted on the page) written as Import/van/electro_truck.glb
+NAME = "electro_truck" if colour == "index" else f"truck_{colour}"
+SRC_FILE = os.path.join(os.path.dirname(SRC), "electro_truck.glb") if colour == "index" else os.path.join(SRC, f"truck_{colour}.glb")
 os.makedirs(OUT, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
-bpy.ops.import_scene.gltf(filepath=os.path.join(SRC, f"truck_{colour}.glb"))
+bpy.ops.import_scene.gltf(filepath=SRC_FILE)
 body = bpy.data.objects["electro_truck"]
 MAT = {m.name: m for m in bpy.data.materials}  # (the body's and the wheels': chrome is only on these)
 
@@ -56,7 +60,7 @@ import bmesh
 NX0, NX1, NZ0, NZ1, NY = 0.95, 2.49, 0.30, 1.068, 0.88
 bm = bmesh.new()
 bm.from_mesh(body.data)
-keep = [i for i, m in enumerate(body.data.materials) if m.name in ("trk_glass", "trk_livery")]  # (the cab door's logo stays)
+keep = [i for i, m in enumerate(body.data.materials) if m.name in ("trk_glass", "trk_livery", "trk_livery_col")]  # (the cab door's logo stays)
 gone = [f for f in bm.faces if f.material_index not in keep and f.calc_center_median().x > NX0 and f.calc_center_median().z < NZ1]
 # the rear's thin tail bars, its indicators and plate, the bumper and the underbody's tail (the doors' livery and the
 # box's paint stay)
@@ -162,6 +166,13 @@ for loop in badge.data.loops:
 badge.parent = body
 badge.matrix_parent_inverse.identity()
 parts.append(badge)
+if "trk_livery_col" in MAT:  # the main scene's: under the lettering its colour layer, the same disc a hair behind
+    col = badge.copy()
+    col.data = badge.data.copy()
+    col.data.materials[0] = MAT["trk_livery_col"]
+    col.location.x -= 0.001
+    bpy.context.scene.collection.objects.link(col)
+    parts.append(col)
 for o in parts:  # the model's colour is its vertex colour times the material's: the new parts' white
     if "Color" not in o.data.color_attributes:
         col = o.data.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
@@ -185,6 +196,6 @@ bev.use_clamp_overlap = True
 wn = body.modifiers.new("normals", "WEIGHTED_NORMAL")
 wn.keep_sharp = True
 
-bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f"truck_{colour}.blend"))
-bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"truck_{colour}.glb"), export_format="GLB", export_apply=True)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, f"{NAME}.blend"))
+bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"{NAME}.glb"), export_format="GLB", export_apply=True)
 print("VAN_IMPROVE", colour, len(parts), "parts")
