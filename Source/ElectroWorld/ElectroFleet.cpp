@@ -965,8 +965,7 @@ void AElectroFleet::UpdateMarkers(float DeltaSeconds)
 	// the ring: where the driven van goes next (the plan's next stop), its colour the next stop's kind
 	if (Ring)
 	{
-		const FStop* Next = Fleet.IsValidIndex(Driven) ? StateOf(Driven, Min).Next : nullptr;
-		const FNode* N = Next ? NodeById.Find(Next->Node) : nullptr;
+		const FNode* N = DriverGoal();  // (the player's round: the next stop to do)
 		Ring->SetVisibility(N != nullptr);
 		if (N)
 		{
@@ -994,8 +993,8 @@ void AElectroFleet::UpdateGuide()
 		GuideAt = -1;
 		return;
 	}
-	constexpr int32 Count = 14;
-	constexpr float Lead = 800.f, Gap = 900.f, Aside = 140.f;  // the first 8 m ahead of the van's middle, every 9 m, in its lane
+	constexpr int32 Count = 18;
+	constexpr float Lead = 1000.f, Gap = 900.f, Aside = 140.f;  // the first 10 m ahead of the van's middle, every 9 m, in its lane
 	if (Arrows.Num() == 0)
 	{
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/UI/Pins/arrow/StaticMeshes/arrow.arrow"));
@@ -1012,7 +1011,7 @@ void AElectroFleet::UpdateGuide()
 			A->SetCastShadow(false);
 			A->SetupAttachment(RootComponent);
 			A->RegisterComponent();
-			A->SetWorldScale3D(FVector(1.9f));  // (2.1 m long, 3.2 m across: the lane's width)
+			A->SetWorldScale3D(FVector(1.6f));  // (1.8 m long, 2.7 m across)
 			UMaterialInstanceDynamic* Look = A->CreateDynamicMaterialInstance(0);
 			Arrows.Add(A);
 			ArrowLooks.Add(Look);
@@ -1032,10 +1031,25 @@ void AElectroFleet::UpdateGuide()
 			++GuideAt;
 		}
 	}
+	// the player's next stop: where the route reaches its kerb, ahead (none: on along the route); the van's place on
+	// the route sought no further than it (the route passing near again later had taken the guide past the stop)
+	int32 Stop = S.Num() - 1;
+	if (const FNode* Goal = DriverGoal())
+	{
+		const FVector G = Goal->Kerb.Z != 0.f ? Goal->Kerb : Goal->Pos;
+		for (int32 k = GuideAt + 1; k < S.Num(); ++k)
+		{
+			if (FVector::Dist2D(S[k].P, G) < 100.f)
+			{
+				Stop = k;
+				break;
+			}
+		}
+	}
 	int32 Best = GuideAt;
 	float Near = 4000.f;
 	FVector Proj = S[GuideAt].P;
-	for (int32 k = FMath::Max(0, GuideAt - 20); k + 1 < FMath::Min(S.Num(), GuideAt + 300); ++k)
+	for (int32 k = FMath::Max(0, GuideAt - 20); k + 1 < FMath::Min(S.Num(), FMath::Min(GuideAt + 300, Stop + 1)); ++k)
 	{
 		const FVector C = FMath::ClosestPointOnSegment(Van, S[k].P, S[k + 1].P);
 		if (FVector::Dist2D(C, Van) < Near)
@@ -1046,16 +1060,6 @@ void AElectroFleet::UpdateGuide()
 		}
 	}
 	GuideAt = Best;
-	// to the next stop: where it stands (an arrival and its standing sample at one place, later)
-	int32 Stop = S.Num() - 1;
-	for (int32 k = GuideAt + 1; k + 1 < S.Num(); ++k)
-	{
-		if (FVector::Dist2D(S[k].P, S[k + 1].P) < 1.f && S[k + 1].T - S[k].T > 1e-4f)
-		{
-			Stop = k;
-			break;
-		}
-	}
 	// a point so far along the route from the van's own place on it (the stop's at most); false past the stop
 	auto Along = [&](float D, FVector& Out, bool& bUnder)
 	{
@@ -1095,13 +1099,15 @@ void AElectroFleet::UpdateGuide()
 		const FVector Dir = Ahead - Back;
 		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
 		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Dir.Z, FMath::Max(Dir.Size2D(), 1.f)));
+		// standing up off the road, its tip raised 30 degrees towards the driver (laid flat it read thin from the seat and
+		// a crest cut into it): its middle 65 cm up, its tail just over the routes' ribbons
 		const FVector Lane = P + FRotator(0.f, Yaw + 90.f, 0.f).Vector() * Aside;
-		A->SetWorldLocationAndRotation(FVector(Lane.X, Lane.Y, Ground(FVector2D(Lane), P.Z) + 22.f), FRotator(Pitch, Yaw, 0.f));  // (over the routes' ribbons, 15 cm up)
+		A->SetWorldLocationAndRotation(FVector(Lane.X, Lane.Y, Ground(FVector2D(Lane), P.Z) + 65.f), FRotator(Pitch + 30.f, Yaw, 0.f));
 		if (UMaterialInstanceDynamic* Look = ArrowLooks[a])
 		{
 			// the near ones full, fading off ahead; a bright pulse running forward along the row
 			Look->SetVectorParameterValue(TEXT("Color"), V.Colour);
-			Look->SetScalarParameterValue(TEXT("Fade"), FMath::Clamp(1.f - .055f * a, .25f, 1.f) * FMath::Clamp((D - 500.f) / 400.f, 0.f, 1.f));
+			Look->SetScalarParameterValue(TEXT("Fade"), FMath::Clamp(1.f - .03f * a, .55f, 1.f) * FMath::Clamp((D - 700.f) / 400.f, 0.f, 1.f));
 			Look->SetScalarParameterValue(TEXT("Glow"), 1.f + 1.6f * FMath::Pow(FMath::Max(0.f, FMath::Sin(Now * 4.f - a * .55f)), 6.f));
 		}
 	}
@@ -1313,6 +1319,7 @@ void AElectroFleet::Tick(float DeltaSeconds)
 	}
 	Animate(DeltaSeconds);
 	UpdateMarkers(DeltaSeconds);
+	UpdateDriver(FMath::Min(DeltaSeconds, .1f));
 	UpdateGuide();
 }
 
@@ -1419,16 +1426,143 @@ int32 AElectroFleet::Served(float M) const
 	int32 N = 0;
 	for (const TPair<FString, TArray<FVector4f>>& S : ServiceOf)
 	{
-		for (const FVector4f& V : S.Value)
-		{
-			N += V.W <= M;
-		}
+		N += CustomerState(S.Key, M) == 'd';
 	}
 	return N;
 }
 
+void AElectroFleet::StartRound(int32 Vi)
+{
+	// taken at the wheel: its round goes on from the stop its timetable had it going to; the customers left on it are
+	// the player's to hand over (the timetable no longer does them); let go, the timetable again
+	DriverOwed.Reset();
+	DriverStop = -1;
+	HandOverT = -1.f;
+	if (!Fleet.IsValidIndex(Vi))
+	{
+		return;
+	}
+	const TArray<FStop>& S = Fleet[Vi].Stops;
+	const FStop* Next = StateOf(Vi, Min - Fleet[Vi].Lag).Next;
+	if (!Next)
+	{
+		return;
+	}
+	DriverStop = int32(Next - S.GetData());
+	while (S.IsValidIndex(DriverStop) && DriverDone.Contains(S[DriverStop].Node))
+	{
+		++DriverStop;
+	}
+	for (int32 k = DriverStop; k < S.Num(); ++k)
+	{
+		const FNode* N = NodeById.Find(S[k].Node);
+		if (N && N->Kind == 'c' && !DriverDone.Contains(S[k].Node))
+		{
+			DriverOwed.Add(S[k].Node);
+		}
+	}
+}
+
+const AElectroFleet::FNode* AElectroFleet::DriverGoal() const
+{
+	return Fleet.IsValidIndex(Driven) && Fleet[Driven].Stops.IsValidIndex(DriverStop) ? NodeById.Find(Fleet[Driven].Stops[DriverStop].Node) : nullptr;
+}
+
+void AElectroFleet::UpdateDriver(float Dt)
+{
+	const FNode* N = DriverGoal();
+	if (!N || !Fleet[Driven].Comp)
+	{
+		HandOverT = -1.f;
+		return;
+	}
+	FVehicle& V = Fleet[Driven];
+	const FStop& St = V.Stops[DriverStop];
+	const FVector Van = V.Comp->GetComponentLocation();
+	auto Kerb = [](const FNode* Nd) { return Nd->Kerb.Z != 0.f ? Nd->Kerb : Nd->Pos; };
+	const bool bHere = FVector::Dist2D(Van, Kerb(N)) < 1500.f, bStill = FMath::Abs(V.Speed) < 15.f;  // (still: under 0.5 km/h)
+	AElectroHUD* Hud = nullptr;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
+	{
+		Hud = Cast<AElectroHUD>(PC->GetHUD());
+	}
+	auto Next = [&]()
+	{
+		++DriverStop;
+		while (V.Stops.IsValidIndex(DriverStop) && DriverDone.Contains(V.Stops[DriverStop].Node))
+		{
+			++DriverStop;
+		}
+		HandOverT = -1.f;
+	};
+	if (N->Kind == 'c')
+	{
+		if (!(bHere && bStill))
+		{
+			HandOverT = -1.f;
+			return;
+		}
+		HandOverT = FMath::Max(HandOverT, 0.f) + Dt / 5.f;
+		if (HandOverT >= 1.f)
+		{
+			DriverDone.Add(St.Node);
+			DriverOwed.Remove(St.Node);
+			UE_LOG(LogElectro, Display, TEXT("Driver: handed over customer %s (%d by the player, %d in all)"), *St.Node, DriverDone.Num(), Served(Min));
+			if (Hud)
+			{
+				Hud->Delivered(FString::Printf(TEXT("TESLİM EDİLDİ  ·  Müşteri %s"), *St.Node),
+					FString::Printf(TEXT("Senin teslimatın: %d   ·   gün toplamı %d / %d"), DriverDone.Num(), Served(Min), Customers));
+			}
+			Next();
+		}
+		return;
+	}
+	HandOverT = -1.f;
+	if (N->Kind == 's')
+	{
+		// the plan's charging stop: done once charged here to the plan's level on leaving it (or near full); passed by
+		// (stood at the stop after it): left out
+		const FNode* After = V.Stops.IsValidIndex(DriverStop + 1) ? NodeById.Find(V.Stops[DriverStop + 1].Node) : nullptr;
+		if (bHere && DrivenSoc >= FMath::Min(St.SocDep, BatteryKwh * .97f) - .05f)
+		{
+			UE_LOG(LogElectro, Display, TEXT("Driver: charged at %s"), *St.Node);
+			if (Hud)
+			{
+				Hud->Delivered(TEXT("ŞARJ TAMAM"), TEXT("Sıradaki durağa: oklar gösteriyor"));
+			}
+			Next();
+		}
+		else if (After && bStill && FVector::Dist2D(Van, Kerb(After)) < 1500.f)
+		{
+			UE_LOG(LogElectro, Display, TEXT("Driver: passed the charging stop %s"), *St.Node);
+			Next();
+		}
+		return;
+	}
+	if (bHere && bStill)  // the depot: the round done
+	{
+		if (Hud)
+		{
+			Hud->Delivered(TEXT("DEPOYA DÖNDÜN"), FString::Printf(TEXT("Bugün senin teslimatın: %d"), DriverDone.Num()));
+		}
+		DriverStop = -1;
+	}
+}
+
+
+
 TCHAR AElectroFleet::CustomerState(const FString& Id, float M) const
 {
+	// the player's own: handed over, being handed over, still to do (not by the timetable while they drive its van)
+	if (DriverDone.Contains(Id))
+	{
+		return 'd';
+	}
+	if (DriverOwed.Contains(Id))
+	{
+		const FNode* Goal = DriverGoal();
+		return HandOverT >= 0.f && Goal && Goal->Id == Id ? 's' : 'w';
+	}
 	if (const TArray<FVector4f>* S = ServiceOf.Find(Id))
 	{
 		for (const FVector4f& V : *S)

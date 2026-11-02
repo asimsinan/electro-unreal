@@ -96,6 +96,8 @@ public:
 		{
 			V.Lag = 0.f;
 		}
+		DriverDone.Reset();
+		StartRound(-1);
 	}
 	FString Clock(float M) const;
 	// the player at the wheel of vehicle Vi (-1: nobody): the timetable leaves it alone; let go, it is back on it
@@ -107,12 +109,20 @@ public:
 		}
 		Driven = Vi;
 		GuideAt = -1;
+		StartRound(Vi);
 	}
 	// the driven van's battery by the plan's own model: Consumption kWh a km driven, charged at ChargeKw (the stations'
 	// power, from the plan's charging stops) linearly to full while it stands at a charger (within 9 m); kWh now
 	float DriveEnergy(float Dt, float MovedCm, float SpeedCm);
 	float SocOf(int32 Vi, float M) const;  // kWh: the driven van's own, else the timetable's
 	bool IsDriven(int32 Vi) const { return Vi == Driven; }
+	int32 DrivenIndex() const { return Driven; }
+	// the player's own round with the van they drive (UpdateDriver): the next stop of its route to do (stood still within
+	// 15 m of a customer's kerb for 5 s (moved: from the start again), it is handed over; at a charger, charged to the plan's level there; at the depot,
+	// back), the hand-over under way (0-1; -1 none), how many they handed over
+	const FNode* DriverGoal() const;
+	float HandOver() const { return HandOverT; }
+	int32 HandedOver() const { return DriverDone.Num(); }
 	bool ChargingNow(int32 Vi, float M) const;
 	float ConsumptionKwhKm() const { return Consumption; }
 	float ChargerKw() const { return ChargeKw; }
@@ -138,6 +148,11 @@ private:
 	float Begin = -35.f, End = 480.f, Min = -35.f;
 	bool bPlaying = true, bDone = false;
 	int32 Driven = -1;
+	int32 DriverStop = -1;  // the driven van's next stop to do (its index in its stops)
+	float HandOverT = -1.f;
+	TSet<FString> DriverDone, DriverOwed;  // customers the player handed over; the driven van's still to do (not the timetable's while it is driven)
+	void StartRound(int32 Vi);
+	void UpdateDriver(float Dt);
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross (Load: the depot's legs on a road)
 	TSet<FIntPoint> OnRoute;
 	float First = 0.f;

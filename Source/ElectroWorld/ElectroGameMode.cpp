@@ -804,14 +804,24 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	{
 		Throttle = 1.f;
 	}
-	// -AutoFollow (the unattended tests): along the guide's arrows at 20 km/h, steering for the second one
+	// -AutoFollow (the unattended tests): along the guide's arrows at 20 km/h, steering for the first one; within 12 m
+	// of the next stop it stops there (the hand-over)
 	static const bool bFollow = FParse::Param(FCommandLine::Get(), TEXT("AutoFollow"));
 	FVector Aim;
-	if (bFollow && F->GuidePoint(1, Aim))
+	if (bFollow)
 	{
-		const float Turn = FMath::FindDeltaAngleDegrees(DriveYaw, FMath::RadiansToDegrees(FMath::Atan2(Aim.Y - DrivePos.Y, Aim.X - DrivePos.X)));
-		Steer = FMath::Clamp(Turn / 20.f, -1.f, 1.f);
-		Throttle = DriveSpeed < 550.f ? 1.f : 0.f;
+		const AElectroFleet::FNode* Goal = F->DriverGoal();
+		if (Goal && FVector::Dist2D(DrivePos, Goal->Kerb.Z != 0.f ? Goal->Kerb : Goal->Pos) < 1200.f)
+		{
+			Throttle = DriveSpeed > 1.f ? -1.f : 0.f;
+			Steer = 0.f;
+		}
+		else if (F->GuidePoint(0, Aim) || F->GuidePoint(1, Aim))
+		{
+			const float Turn = FMath::FindDeltaAngleDegrees(DriveYaw, FMath::RadiansToDegrees(FMath::Atan2(Aim.Y - DrivePos.Y, Aim.X - DrivePos.X)));
+			Steer = FMath::Clamp(Turn / 20.f, -1.f, 1.f);
+			Throttle = DriveSpeed < 550.f ? 1.f : 0.f;
+		}
 	}
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))  // the arrow keys as well as W A S D
 	{
@@ -879,11 +889,11 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	AElectroCrowd* Crowd = The<AElectroCrowd>(GetWorld());
 	AElectroTraffic* Traffic = The<AElectroTraffic>(GetWorld());
 	const FVector Nose = DrivePos + Fwd * (Dir * 250.f);
-	if (Crowd && (FMath::Abs(DriveSpeed) > 1.f || Throttle != 0.f))
+	if (Crowd)
 	{
-		// whoever is in its way, from its rear to where it is in 2.5 seconds (at least 6 m past the nose), 1.5 m each
-		// side of its line: they get out of it
-		Crowd->Clear(DrivePos - Fwd * (Dir * 250.f), Fwd * Dir, 500.f + FMath::Max(600.f, FMath::Abs(DriveSpeed) * 2.5f), 150.f);
+		// whoever is in its way, from 1.5 m behind its rear to where it is in 2.5 seconds (at least 6 m past the nose),
+		// 1.5 m each side of its line: they get out of it; standing too (nobody walks into a van that waits)
+		Crowd->Clear(DrivePos - Fwd * (Dir * 400.f), Fwd * Dir, 650.f + FMath::Max(600.f, FMath::Abs(DriveSpeed) * 2.5f), 150.f);
 	}
 	bool bInWay = Crowd && Crowd->Blocking(Nose, Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 150.f, 120.f);
 	bInWay = bInWay || (Traffic && Traffic->Blocking(Nose, Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 80.f, 110.f));

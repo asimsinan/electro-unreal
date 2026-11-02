@@ -14,6 +14,8 @@
 #include "RenderUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
@@ -26,6 +28,7 @@ void AElectroHUD::BeginPlay()
 	Super::BeginPlay();
 	Map = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Map/T_Map.T_Map"));
 	Loading = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/T_Loading.T_Loading"));
+	SoundDelivered = LoadObject<USoundBase>(nullptr, TEXT("/Game/UI/Sounds/S_delivered.S_delivered"));
 	IconCharger = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_charger.T_icon_charger"));
 	IconCustomer = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_customer.T_icon_customer"));
 	IconServing = LoadObject<UTexture2D>(nullptr, TEXT("/Game/UI/Icons/T_icon_serving.T_icon_serving"));
@@ -252,9 +255,10 @@ void AElectroHUD::DrawHUD()
 		DrawFleetWorld();
 	}
 	DrawFleetPanel();
-	if (Kmh >= 0.f && !bMap)  // driving: the gauge, lower right
+	if (Kmh >= 0.f && !bMap)  // driving: the gauge, lower right; the round's next stop over it
 	{
 		DrawGauge();
+		DrawDriving();
 	}
 	if (TActorIterator<AElectroDayNight> It(GetWorld()); It)  // the clock, upper right
 	{
@@ -689,6 +693,73 @@ void AElectroHUD::DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap
 			It.PivotPoint = FVector2D(.5f, .5f);
 			Canvas->DrawItem(It);
 		}
+	}
+}
+
+void AElectroHUD::Delivered(const FString& Title, const FString& Sub)
+{
+	BannerTitle = Title;
+	BannerSub = Sub;
+	BannerAt = GetWorld()->GetTimeSeconds();
+	if (SoundDelivered)
+	{
+		UGameplayStatics::PlaySound2D(this, SoundDelivered);
+	}
+}
+
+void AElectroHUD::DrawDriving()
+{
+	AElectroFleet* F = Fleet();
+	const UStaticMeshComponent* T = F ? F->TruckOf(F->DrivenIndex()) : nullptr;
+	if (!T)
+	{
+		return;
+	}
+	float W, H;
+	// over the gauge: where the round goes next, how far (straight), and the player's own count
+	const AElectroFleet::FNode* Goal = F->DriverGoal();
+	const float Dist = Goal ? FVector::Dist2D(T->GetComponentLocation(), Goal->Kerb.Z != 0.f ? Goal->Kerb : Goal->Pos) / 100.f : 0.f;
+	const FString What = !Goal ? TEXT("Tur bitti") : Goal->Kind == 'c' ? FString::Printf(TEXT("Müşteri %s"), *Goal->Id) : Goal->Kind == 's' ? TEXT("Şarj durağı") : TEXT("Depo");
+	const FString L1 = Goal ? FString::Printf(TEXT("Sıradaki: %s  ·  %.0f m"), *What, Dist) : What;
+	const FString L2 = FString::Printf(TEXT("Senin teslimatın: %d"), F->HandedOver());
+	const float BX = Canvas->ClipX - 352.f, BY = Canvas->ClipY - 318.f;
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), BX, BY, 330.f, 58.f);
+	DrawText(L1, FLinearColor::White, BX + 12.f, BY + 7.f, nullptr, 1.15f);
+	DrawText(L2, FLinearColor(.55f, .95f, .6f), BX + 12.f, BY + 32.f, nullptr, 1.f);
+	// at a customer: the hand-over's bar (it starts again if the van moves), or what to do to start it
+	const float CX = Canvas->ClipX * .5f, BarW = 440.f, BarY = Canvas->ClipY * .74f;
+	if (F->HandOver() >= 0.f)
+	{
+		const FString S = FString::Printf(TEXT("Teslim ediliyor  ·  kıpırdama  ·  %.0f sn"), FMath::CeilToFloat((1.f - F->HandOver()) * 5.f));
+		GetTextSize(S, W, H, nullptr, 1.3f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, .6f), CX - BarW * .5f - 14.f, BarY - 40.f, BarW + 28.f, 76.f);
+		DrawText(S, FLinearColor::White, CX - W * .5f, BarY - 34.f, nullptr, 1.3f);
+		DrawRect(FLinearColor(1.f, 1.f, 1.f, .18f), CX - BarW * .5f, BarY + 6.f, BarW, 16.f);
+		DrawRect(FLinearColor(.2f, .8f, .35f, 1.f), CX - BarW * .5f, BarY + 6.f, BarW * F->HandOver(), 16.f);
+	}
+	else if (Goal && Goal->Kind == 'c' && Dist < 15.f)
+	{
+		const FString S = TEXT("Dur ve 5 saniye bekle: teslim edilir");
+		GetTextSize(S, W, H, nullptr, 1.3f);
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, .6f), CX - W * .5f - 14.f, BarY - 10.f, W + 28.f, H + 18.f);
+		DrawText(S, FLinearColor(1.f, .85f, .3f), CX - W * .5f, BarY - 2.f, nullptr, 1.3f);
+	}
+	// the banner: in, 3 s, out
+	const float Age = GetWorld()->GetTimeSeconds() - BannerAt;
+	if (BannerAt >= 0.f && Age < 3.6f)
+	{
+		const float A = FMath::Clamp(Age / .2f, 0.f, 1.f) * FMath::Clamp((3.6f - Age) / .5f, 0.f, 1.f);
+		const float Y = Canvas->ClipY * .2f;
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, .6f * A), 0.f, Y, Canvas->ClipX, 118.f);
+		DrawRect(FLinearColor(.2f, .8f, .35f, A), 0.f, Y, Canvas->ClipX, 4.f);
+		GetTextSize(BannerTitle, W, H, nullptr, 2.4f);
+		const float IconS = 74.f, Left = CX - (W + IconS + 18.f) * .5f;
+		if (IconDelivered)
+		{
+			DrawTexture(IconDelivered, Left, Y + 14.f, IconS, IconS, 0.f, 0.f, 1.f, 1.f, FLinearColor(1.f, 1.f, 1.f, A));
+		}
+		DrawText(BannerTitle, FLinearColor(.75f, 1.f, .8f, A), Left + IconS + 18.f, Y + 18.f, nullptr, 2.4f);
+		DrawText(BannerSub, FLinearColor(1.f, 1.f, 1.f, .9f * A), Left + IconS + 20.f, Y + 72.f, nullptr, 1.25f);
 	}
 }
 

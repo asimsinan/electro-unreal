@@ -116,7 +116,6 @@ private:
 		// how far it may stand right and left of the walk's line: to a wall (35 cm short of it) or the kerb's edge, up to
 		// 5 m (traced with the ground); where across that it keeps (-1 the left edge, 1 the right)
 		float RoomR = 0.f, RoomL = 0.f, Frac = .4f;
-		float WallR = 0.f, WallL = 0.f;  // to a wall only (35 cm short), past the kerb: how far it may get out of the driven van's way
 		float FlipIn = 0.f;  // the side it steps to just changed (a wall there): not again for a while
 		float TurnIn = 0.f;  // just turned back at the fleet's route: not again for a while (it stands instead)
 		float OffNow = 0.f;  // where across its walk it is now (cm right of the line): follows where it may be at a walking pace
@@ -133,6 +132,8 @@ private:
 	static void TurnBack(FWalker& W);  // the other way along its walk, where it stands (its right is now its left)
 	bool Wander(FWalker& W, const FVector& Cam);  // a walk of its own across an open paved place (a square, a forecourt)
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross: no wandering there
+	TMap<FIntPoint, TArray<FVector4f>> LaneSegs;  // 10 m cells: the traffic lanes' stretches crossing them (x0, y0, x1, y1)
+	bool OnRoad(const FVector& P) const;  // within 2.3 m of a traffic lane: the roadway, where nobody walks
 	int32 OpenFirst = 0;  // Walks from here on: the wanderers' own (OpenSlots of them, reused)
 	static constexpr int32 OpenSlots = 64;
 	void Place(FWalker& W);

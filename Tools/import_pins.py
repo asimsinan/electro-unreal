@@ -108,8 +108,8 @@ mt.m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
 col = mt.node("VectorParameter", parameter_name="Color", default_value=unreal.LinearColor(.1, .4, 1, 1))
 pulse = mt.node("ScalarParameter", parameter_name="Glow", default_value=1.0)
 fade = mt.node("ScalarParameter", parameter_name="Fade", default_value=1.0)
-mel.connect_material_property(mt.op("Multiply", mt.op("Multiply", col, pulse), mt.glow(220.0, 4.0)), "", P.MP_EMISSIVE_COLOR)
-mel.connect_material_property(mt.op("Multiply", fade, mt.const(.95)), "", P.MP_OPACITY)
+mel.connect_material_property(mt.op("Multiply", mt.op("Multiply", col, pulse), mt.glow(420.0, 6.0)), "", P.MP_EMISSIVE_COLOR)
+mel.connect_material_property(mt.op("Multiply", fade, mt.const(1.0)), "", P.MP_OPACITY)
 M_ARROW = mt.done()
 for name, slots in (("pin", {"pin_face": M_FACE, "pin_rim": M_RIM, "pin_body": M_BODY}), ("ring", {"pin_ring": M_RING}),
                     ("arrow", {"arrow": M_ARROW})):

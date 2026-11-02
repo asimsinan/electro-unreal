@@ -599,6 +599,19 @@ void AElectroCrowd::BeginPlay()
 			L.At(S, P, D);
 			Roads.Add(FIntPoint(FMath::FloorToInt(P.X / 500.f), FMath::FloorToInt(P.Y / 500.f)));
 		}
+		for (int32 k = 0; k + 1 < L.P.Num(); ++k)
+		{
+			const FVector4f Seg(L.P[k].X, L.P[k].Y, L.P[k + 1].X, L.P[k + 1].Y);
+			TSet<FIntPoint, DefaultKeyFuncs<FIntPoint>, TInlineSetAllocator<4>> Cells;
+			for (const FVector& Q : {L.P[k], (L.P[k] + L.P[k + 1]) * .5f, L.P[k + 1]})
+			{
+				Cells.Add(FIntPoint(FMath::FloorToInt(Q.X / 1000.f), FMath::FloorToInt(Q.Y / 1000.f)));
+			}
+			for (const FIntPoint& Cl : Cells)
+			{
+				LaneSegs.FindOrAdd(Cl).Add(Seg);
+			}
+		}
 	}
 	OpenFirst = Walks.Num();
 	Walks.AddDefaulted(OpenSlots);
@@ -635,6 +648,32 @@ void AElectroCrowd::BeginPlay()
 	for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
 	{
 		GroundQ.AddIgnoredActor(*It);
+	}
+	// the walks' heights (the street data's) onto the city's ground as built, as the lanes' (AElectroTraffic::Spawn):
+	// where the data's was off by more than the feet's trace reaches (60 cm), people sank into the street
+	{
+		int32 Off = 0;
+		FHitResult Hit;
+		for (int32 i = 0; i < OpenFirst; ++i)
+		{
+			FElectroPath& Wk = Walks[i];
+			for (int32 k = 0; k < Wk.P.Num(); ++k)
+			{
+				FVector& P = Wk.P[k];
+				const bool bNear = GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 300.f), P - FVector(0, 0, 600.f), ECC_Visibility, GroundQ)
+					&& Hit.ImpactPoint.Z < P.Z + 280.f;
+				if (bNear || GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 1000.f), P - FVector(0, 0, 600.f), ECC_Visibility, GroundQ))
+				{
+					Off += FMath::Abs(Hit.ImpactPoint.Z - P.Z) > 20.f;
+					P.Z = Hit.ImpactPoint.Z;
+				}
+				if (k > 0)
+				{
+					Wk.Cum[k] = Wk.Cum[k - 1] + FVector::Dist(Wk.P[k - 1], P);
+				}
+			}
+		}
+		UE_LOG(LogElectro, Display, TEXT("Crowd: walks onto the ground: %d points off by more than 20 cm"), Off);
 	}
 	for (int32 n = 0; MetaHumans.Num() > 0 && n < NearCount; ++n)  // the MetaHumans, hidden until someone near wears them
 	{
@@ -770,7 +809,7 @@ bool AElectroCrowd::Respawn(FWalker& W, const FVector& Cam)
 				TActorIterator<AElectroFleet> It(GetWorld());
 				Fleet = It ? *It : nullptr;
 			}
-			if (Fleet.IsValid() && Fleet->RouteCells().Contains(AElectroFleet::RouteCell(P)))
+			if ((Fleet.IsValid() && Fleet->RouteCells().Contains(AElectroFleet::RouteCell(P))) || OnRoad(P))
 			{
 				continue;
 			}
@@ -889,6 +928,29 @@ bool AElectroCrowd::Wander(FWalker& W, const FVector& Cam)
 	return false;
 }
 
+bool AElectroCrowd::OnRoad(const FVector& P) const
+{
+	const FIntPoint C(FMath::FloorToInt(P.X / 1000.f), FMath::FloorToInt(P.Y / 1000.f));
+	const FVector2D Q(P);
+	for (int32 dx = -1; dx <= 1; ++dx)
+	{
+		for (int32 dy = -1; dy <= 1; ++dy)
+		{
+			if (const TArray<FVector4f>* L = LaneSegs.Find(C + FIntPoint(dx, dy)))
+			{
+				for (const FVector4f& S : *L)
+				{
+					if (FVector2D::DistSquared(Q, FMath::ClosestPointOnSegment2D(Q, FVector2D(S.X, S.Y), FVector2D(S.Z, S.W))) < 230.f * 230.f)
+					{
+						return true;
+					}
+				}
+			}
+		}
+	}
+	return false;
+}
+
 void AElectroCrowd::TurnBack(FWalker& W)
 {
 	// what is across its walk is measured to its right: all of it the other way round, so it turns where it is (it had
@@ -901,7 +963,6 @@ void AElectroCrowd::TurnBack(FWalker& W)
 	W.Frac = -W.Frac;
 	W.Dodge = -W.Dodge;
 	Swap(W.RoomR, W.RoomL);
-	Swap(W.WallR, W.WallL);
 }
 
 void AElectroCrowd::Place(FWalker& W)
@@ -924,37 +985,29 @@ void AElectroCrowd::Place(FWalker& W)
 		{
 			Line = Hit.ImpactPoint.Z;
 		}
-		// (and on past the kerb to a wall, a drop of more than a metre or 5 m: Wall, how far it may get out of the
-		// driven van's way)
-		auto Free = [&](const FVector& Out, float& Wall)
+		// (and never onto the roadway: a traffic lane within 2.3 m)
+		auto Free = [&](const FVector& Out)
 		{
 			const FVector Knee(Pos.X, Pos.Y, Line + 60.f);
-			float Last = 0.f, Room = -1.f;
+			float Last = 0.f;
 			for (const float D : {60.f, 120.f, 200.f, 320.f, 500.f})
 			{
 				if (GetWorld()->LineTraceSingleByChannel(Hit, Knee + Out * Last, Knee + Out * D, ECC_Visibility, GroundQ))
 				{
-					Wall = FMath::Max(Last + Hit.Distance - 35.f, 0.f);
-					return Room >= 0.f ? Room : Wall;
+					return FMath::Max(Last + Hit.Distance - 35.f, 0.f);
 				}
 				const FVector B = Knee + Out * D;
-				const bool bGround = GetWorld()->LineTraceSingleByChannel(Hit, B, B - FVector(0, 0, 180.f), ECC_Visibility, GroundQ);
-				if (!bGround || FMath::Abs(Hit.ImpactPoint.Z - Line) > 100.f)
+				if (!GetWorld()->LineTraceSingleByChannel(Hit, B, B - FVector(0, 0, 180.f), ECC_Visibility, GroundQ)
+					|| FMath::Abs(Hit.ImpactPoint.Z - Line) > 12.f + .04f * D || OnRoad(B))
 				{
-					Wall = Last;
-					return Room >= 0.f ? Room : Last;
-				}
-				if (Room < 0.f && FMath::Abs(Hit.ImpactPoint.Z - Line) > 12.f + .04f * D)
-				{
-					Room = Last;
+					return Last;
 				}
 				Last = D;
 			}
-			Wall = Last;
-			return Room >= 0.f ? Room : Last;
+			return Last;
 		};
-		W.RoomR = Free(Right, W.WallR);
-		W.RoomL = Free(-Right, W.WallL);
+		W.RoomR = Free(Right);
+		W.RoomL = Free(-Right);
 	}
 	// its own place across the width (eased as the width changes), pushed aside by whoever comes near; never past a wall
 	// or the edge
@@ -962,19 +1015,23 @@ void AElectroCrowd::Place(FWalker& W)
 	W.Side = W.bSnap ? Keep : FMath::FInterpTo(W.Side, Keep, StepDt, 1.5f);
 	// (moving there at up to 2.5 m/s: the room is traced anew every half second and changes at once, a lamp post or a
 	// kerb's corner passed; clamped at once it had jumped up to 2 m in a frame)
-	const float Off = W.Flee > 0.f ? FMath::Clamp(W.Side + W.Aside, -W.WallL, W.WallR) : FMath::Clamp(W.Side + W.Aside, -W.RoomL, W.RoomR);
+	const float Off = FMath::Clamp(W.Side + W.Aside, -W.RoomL, W.RoomR);
 	W.OffNow = W.bSnap ? Off : FMath::FInterpConstantTo(W.OffNow, Off, StepDt, 250.f);
 	const FVector At = Pos + Right * W.OffNow;
 	// the walk's line runs straight between its points, the ground does not (a hump, the kerb's slope): the feet on the
 	// city's triangles, traced from 60 cm over the feet (a kerb or a step up, not an awning or a balcony over the head;
 	// from 1.2 m over the line when just placed) to 4 m under, eased (no step)
-	if (bTrace)
+	// (near the camera, 40 m, every frame: between the half-second traces the walk's line and the ground part on a slope)
+	if (bTrace || FVector::DistSquared2D(At, CamAt) < 4000.f * 4000.f)
 	{
 		const float Up = W.bSnap ? 120.f : W.Lift + 60.f;
 		if (GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, Up), At - FVector(0, 0, 400.f), ECC_Visibility, GroundQ))
 		{
 			W.Want = Hit.ImpactPoint.Z - At.Z;
 		}
+	}
+	if (bTrace)
+	{
 		W.TraceIn = Rng.FRandRange(.35f, .6f);
 	}
 	W.Lift = W.bSnap ? W.Want : FMath::FInterpTo(W.Lift, W.Want, StepDt, 8.f);
@@ -1137,7 +1194,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				if (FMath::Abs(Cos) > .5f)
 				{
 					const float Aside = Step(W.FleeSide);
-					if (W.Side + Aside > W.WallR + 30.f || -(W.Side + Aside) > W.WallL + 30.f)
+					if (W.Side + Aside > W.RoomR + 30.f || -(W.Side + Aside) > W.RoomL + 30.f)
 					{
 						W.FleeSide = -W.FleeSide;
 					}
@@ -1198,13 +1255,14 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		// between two of its streets): it stands (turning each frame there, it had jumped from one side of its walk to
 		// the other)
 		W.TurnIn = FMath::Max(W.TurnIn - Dt, 0.f);
-		if (FleetRef.IsValid() && Pace[i] > 0.f && W.Flee <= 0.f)
+		// (the roadway likewise: nobody walks on it, nobody crosses it)
+		if (Pace[i] > 0.f && W.Flee <= 0.f)
 		{
 			FVector Now, Ahead;
 			Path.At(W.S, Now, D);
 			Path.At(W.S + W.Dir * 150.f, Ahead, D);
-			const TSet<FIntPoint>& Route = FleetRef->RouteCells();
-			if (Route.Contains(AElectroFleet::RouteCell(Ahead)) && !Route.Contains(AElectroFleet::RouteCell(Now)))
+			auto Barred = [&](const FVector& Q) { return (FleetRef.IsValid() && FleetRef->RouteCells().Contains(AElectroFleet::RouteCell(Q))) || OnRoad(Q); };
+			if (Barred(Ahead) && !Barred(Now))
 			{
 				if (W.TurnIn > 0.f)
 				{
@@ -1223,7 +1281,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		// they start again elsewhere
 		const bool bOnRoute = FleetRef.IsValid() && FleetRef->RouteCells().Contains(AElectroFleet::RouteCell(Ground));
 		if (!W.Comp->GetVisibleFlag() || W.S < 0.f || W.S > Path.Length() || FVector::Dist2D(Ground, Cam) > Radius * 1.25f
-			|| (bOnRoute && FVector::Dist2D(Ground, Cam) > 3000.f))
+			|| ((bOnRoute || OnRoad(Ground)) && FVector::Dist2D(Ground, Cam) > 1500.f))
 		{
 			if (!Respawn(W, Cam))
 			{

@@ -27,6 +27,8 @@ public:
 	void Release();
 	void Toast(const FString& Text, float Seconds = 2.5f) { Note = Text; NoteUntil = GetWorld()->GetTimeSeconds() + Seconds; }
 	void ToggleHelp() { bHelp = !bHelp; }
+	// the player handed something over (AElectroFleet::UpdateDriver): a banner across the upper screen and a chime
+	void Delivered(const FString& Title, const FString& Sub);
 	bool IsLoading() const { return bLoading; }  // the loading screen still covers the world
 	// driving: the van's speed (km/h, -1: not driving), its gear ('D', 'R', 'P') and battery (0-1): the gauge, lower right
 	float Kmh = -1.f;
@@ -69,6 +71,10 @@ private:
 	UPROPERTY() TObjectPtr<UTexture2D> IconDepot;
 	UPROPERTY() TObjectPtr<UTexture2D> IconVan;
 	UPROPERTY() TObjectPtr<UTexture2D> MissionTitle;
+	UPROPERTY() TObjectPtr<class USoundBase> SoundDelivered;  // make_ui_sounds.py's chime
+	FString BannerTitle, BannerSub;
+	float BannerAt = -1.f;
+	void DrawDriving();  // at the wheel: the next stop and how far, the hand-over's progress, the banner
 	TArray<bool> WasCharging;  // each van last frame: a note when one starts charging
 	bool bLoading = true;
 	float LoadedAt = -1.f;  // when the world was ready (the fade starts)
