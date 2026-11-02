@@ -749,7 +749,7 @@ void AElectroHUD::DrawGauge()
 	DrawText(G, Gear == 'R' ? FLinearColor(1.f, .6f, .3f) : FLinearColor(.55f, .85f, 1.f), CX - W / 2.f, CY + 30.f, nullptr, 1.2f);
 	if (Charge >= 0.f)
 	{
-		const FString B = bCharging ? FString::Printf(TEXT("şarj oluyor  %%%d"), FMath::FloorToInt(Charge * 100.f)) : FString::Printf(TEXT("batarya %%%d"), FMath::FloorToInt(Charge * 100.f));
+		const FString B = bCharging ? FString::Printf(TEXT("şarj oluyor  %%%d"), FMath::FloorToInt(Charge * 100.f)) : FString::Printf(TEXT("batarya %%%d  ·  menzil %s km"), FMath::FloorToInt(Charge * 100.f), *FString::Printf(TEXT("%.1f"), RangeKm).Replace(TEXT("."), TEXT(",")));
 		GetTextSize(B, W, H, nullptr, .9f);
 		DrawText(B, bCharging ? FLinearColor(.4f, 1.f, .55f) : Charge <= 0.f ? FLinearColor(1.f, .3f, .2f) : FLinearColor(1.f, 1.f, 1.f, .75f), CX - W / 2.f, CY + R + 6.f, nullptr, .9f);
 	}

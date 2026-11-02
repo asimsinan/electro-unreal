@@ -32,6 +32,7 @@ public:
 	float Kmh = -1.f;
 	TCHAR Gear = 'P';
 	float Charge = -1.f;
+	float RangeKm = 0.f;  // how far the charge left still takes it (the plan's kWh a km)
 	bool bCharging = false;  // the driven van at a charger, charging
 
 private:

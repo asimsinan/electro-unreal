@@ -265,8 +265,9 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	Box(858.f, 128.f, 264.f, 84.f, FLinearColor(.002f, .003f, .006f));
 	Box(1130.f, 150.f, 14.f, 40.f, White);
 	Box(866.f, 136.f, 248.f * Share, 68.f, Share < .2f ? Red : Green);
-	const int32 Range = F->ConsumptionKwhKm() > 0.f ? FMath::RoundToInt(Soc / F->ConsumptionKwhKm()) : 0;
-	Text(FString::Printf(TEXT("%%%d  ·  menzil %d km"), FMath::FloorToInt(Share * 100.f), Range), FVector2D(990.f, 270.f), 2.2f, White);
+	// the range to 100 m (it goes down as it drives: a km a km; a whole number stood still for a minute)
+	const float Range = F->ConsumptionKwhKm() > 0.f ? Soc / F->ConsumptionKwhKm() : 0.f;
+	Text(FString::Printf(TEXT("%%%d  ·  menzil %s km"), FMath::FloorToInt(Share * 100.f), *FString::Printf(TEXT("%.1f"), Range).Replace(TEXT("."), TEXT(","))), FVector2D(990.f, 270.f), 2.2f, White);
 	if (bCharging)
 	{
 		Text(FString::Printf(TEXT("ŞARJ OLUYOR  ·  %.0f kW"), F->ChargerKw()), FVector2D(600.f, 360.f), 2.2f, Green);
@@ -782,7 +783,18 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	}
 	if (const APlayerController* PC = Cast<APlayerController>(GetController()))  // the arrow keys as well as W A S D
 	{
-		Throttle = FMath::Clamp(Throttle + (PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f), -1.f, 1.f);
+		// the keys as pedals: forward alone pulls, back alone brakes (then backs); both at once, the one against the way
+		// it goes brakes (rolling on, back held with forward still down: it slows to a stop). No key: the axis (a pad)
+		const bool bOn = PC->IsInputKeyDown(EKeys::Up) || PC->IsInputKeyDown(EKeys::W);
+		const bool bBack = PC->IsInputKeyDown(EKeys::Down) || PC->IsInputKeyDown(EKeys::S);
+		if (bOn && bBack)
+		{
+			Throttle = DriveSpeed > 1.f ? -1.f : (DriveSpeed < -1.f ? 1.f : 0.f);
+		}
+		else if (bOn || bBack)
+		{
+			Throttle = bOn ? 1.f : -1.f;
+		}
 		Steer = FMath::Clamp(Steer + (PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f), -1.f, 1.f);
 	}
 	// an electric van: up to 100 km/h (0-50 in about 5 s, the pull fading towards the top as an electric motor's
@@ -938,6 +950,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		H->Kmh = FMath::Abs(DriveSpeed) * .036f;
 		H->Gear = DriveSpeed < -5.f || (DriveSpeed <= 5.f && Throttle < 0.f) ? 'R' : (FMath::Abs(DriveSpeed) <= 5.f && Throttle == 0.f ? 'P' : 'D');
 		H->Charge = F->Battery() > 0.f ? F->SocOf(DriveVi, F->Minute()) / F->Battery() : -1.f;
+		H->RangeKm = F->ConsumptionKwhKm() > 0.f ? F->SocOf(DriveVi, F->Minute()) / F->ConsumptionKwhKm() : 0.f;
 		H->bCharging = F->ChargingNow(DriveVi, F->Minute());
 	}
 }
