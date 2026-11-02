@@ -28,6 +28,15 @@ os.makedirs(OUT, exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.ops.import_scene.gltf(filepath=SRC_FILE)
 body = bpy.data.objects["electro_truck"]
+# the livery made again without the site and the "routes planned" line (electro-v2's docs/blender/truck_livery.py,
+# written to Import/livery/): its pixels over the model's own image
+LIV = os.path.join(HERE, "Import", "livery", f"livery_{colour}.png")
+if colour != "index" and os.path.exists(LIV) and f"livery_{colour}" in bpy.data.images:
+    img, new = bpy.data.images[f"livery_{colour}"], bpy.data.images.load(LIV)
+    img.pixels[:] = new.pixels[:]
+    img.update()
+    img.pack()
+    bpy.data.images.remove(new)
 MAT = {m.name: m for m in bpy.data.materials}  # (the body's and the wheels': chrome is only on these)
 
 

@@ -5,6 +5,8 @@
 # colour's meshes (import_fleet.py: the body and its four wheels, the wheels apart) get them, and the Fleet actor its
 # wheels (AElectroFleet turns them as the van goes, the front ones with the steering).
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/make_truck.py
+import os
+
 import unreal
 
 GAME = "/Game/Fleet"
@@ -153,8 +155,16 @@ def instance(name, parent, folder, vectors=None, textures=None):
 
 
 wheels = []
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for c in COLOURS:
     base = f"{GAME}/truck_{c}/truck_{c}"
+    # the livery from its image (Import/livery/, electro-v2's truck_livery.py): the glTF's reimport keeps the old texture
+    png = os.path.join(HERE, "Import", "livery", f"livery_{c}.png")
+    if os.path.exists(png):
+        t = unreal.AssetImportTask()
+        t.filename, t.destination_path, t.destination_name = png, f"{base}/Textures", f"livery_{c}"
+        t.automated, t.save, t.replace_existing = True, True, True
+        at.import_asset_tasks([t])
     paint = instance(f"MI_paint_{c}", M_PAINT, base, {"Color": unreal.LinearColor(.78, .8, .82, 1)})
     accent = instance(f"MI_accent_{c}", M_PAINT, base, {"Color": linear(c)})
     livery = instance(f"MI_livery_{c}", M_LIVERY, base, textures={"Livery": unreal.load_asset(f"{base}/Textures/livery_{c}")})
