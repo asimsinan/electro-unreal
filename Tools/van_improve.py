@@ -15,7 +15,8 @@ import sys
 import bpy
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(os.path.dirname(HERE), "electro-web", "kafe", "assets", "cesium")
+# (the web's models as they were before U51 put these over them: kept in electro-web-backups)
+SRC = os.path.join(os.path.dirname(HERE), "electro-web-backups", "truck_models_20261102", "cesium")
 OUT = os.path.join(HERE, "Import", "van")
 colour = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "2c4ee0"
 # "index": the web's main scene's van (kafe/assets/electro_truck.glb: the same body, its colour a mask and its lettering
@@ -52,16 +53,26 @@ def part(name, mat, size, loc, rot=(0, 0, 0), kind="box", radius=0.0, depth=0.0)
 
 
 # ---- the nose made again: the web model's front under the glass was slabs put together. Its faces there go (but the
-# glass), and in their place one rounded piece: the front's upright corners 30 cm round, its top edge meeting the glass
-# 10 cm round, the foot 6 cm, the wheel arch cut out; a bumper following its plan, a gloss panel with the badge, a light
-# bar under the glass, slim headlamps, indicators, the plate
+# glass), and in their place one piece carrying the glass's dome on down: in plan it follows the glass's foot (its front
+# x = 2.48 - 0.121 y² to |y| 0.68, the corners 20 cm round onto the sides), in profile it leaves the glass upright and
+# curves back on as the glass does (22 cm a metre squared, 8 cm at the foot), the foot rounded 6 cm, the wheel arch cut
+# out; under it a bumper following the same plan, its edges rounded; on the curved face, laid onto it, a gloss band the
+# width of the front with rounded ends holding the slim headlamps and the indicators, a light bar under the glass, the
+# badge, and on the bumper the plate and an intake. No flat slab stands on the curve.
 import bmesh
 
-NX0, NX1, NZ0, NZ1, NY = 0.95, 2.49, 0.30, 1.068, 0.88
+NX0, NZ1, NY = 0.95, 1.068, 0.88
+GZ, NZ0, BZ0, BZ1 = 1.056, 0.46, 0.30, 0.48  # the glass's foot; the nose's; the bumper's foot and top
+names_ = [m.name for m in body.data.materials]
 bm = bmesh.new()
 bm.from_mesh(body.data)
-keep = [i for i, m in enumerate(body.data.materials) if m.name in ("trk_glass", "trk_livery", "trk_livery_col")]  # (the cab door's logo stays)
-gone = [f for f in bm.faces if f.material_index not in keep and f.calc_center_median().x > NX0 and f.calc_center_median().z < NZ1]
+# (the box's side is long triangles from the rear arch to the front one: cut at NX0, their front ends go with the rest)
+paint = [f for f in bm.faces if names_[f.material_index] == "trk_paint"]
+bmesh.ops.bisect_plane(bm, geom=paint + list({e for f in paint for e in f.edges}) + list({v for f in paint for v in f.verts}),
+                       plane_co=(NX0, 0, 0), plane_no=(1, 0, 0))
+keep = [i for i, m in enumerate(body.data.materials) if m.name in ("trk_glass", "trk_livery", "trk_livery_col")]  # (the cab door's logo stays,
+gone = [f for f in bm.faces if f.calc_center_median().x > NX0 and f.calc_center_median().z < NZ1  # the front's flat one goes)
+        and (f.material_index not in keep or (names_[f.material_index] != "trk_glass" and abs(f.calc_center_median().y) < 0.8))]
 # the rear's thin tail bars, its indicators and plate, the bumper and the underbody's tail (the doors' livery and the
 # box's paint stay)
 names = [m.name for m in body.data.materials]
@@ -75,10 +86,86 @@ bmesh.ops.delete(bm, geom=gone, context="FACES")
 bm.to_mesh(body.data)
 bm.free()
 
+# the glass's foot in plan, half of it: from the front's middle (y 0) round the corner and back along the side to NX0;
+# each point with its outward normal and its distance along the outline (u)
+HALF = [(2.48 - 0.121 * y * y, y) for y in (0.68 * i / 24 for i in range(25))]
+HALF += [(2.224 + 0.2 * math.cos(a), 0.68 + 0.2 * math.sin(a)) for a in (math.pi / 2 * i / 12 for i in range(1, 13))]
+# (the side 3 cm apart, the arch cut leaving no long faces; 2 mm in, under the old sill reaching in from behind)
+HALF += [(2.224 + (NX0 - 2.224) * i / 42, NY - 0.002 * min(1.0, i / 3)) for i in range(1, 43)]
+ARC = [0.0]
+for (x0, y0), (x1, y1) in zip(HALF, HALF[1:]):
+    ARC.append(ARC[-1] + math.hypot(x1 - x0, y1 - y0))
 
-def rounded(name, mat, x0, x1, y, z0, z1, corner, top, foot, arch=True, back=False):
+
+def plan(u):
+    """The outline's point and outward normal (x, y) at u along it (u < 0: the right side)."""
+    a, sg = abs(u), (1.0 if u >= 0 else -1.0)
+    i = max(1, min(len(ARC) - 1, next((k for k, v in enumerate(ARC) if v >= a), len(ARC) - 1)))
+    t = (a - ARC[i - 1]) / (ARC[i] - ARC[i - 1])
+    (x0, y0), (x1, y1) = HALF[i - 1], HALF[i]
+    ln = math.hypot(x1 - x0, y1 - y0)
+    return (x0 + (x1 - x0) * t, sg * (y0 + (y1 - y0) * t)), ((y1 - y0) / ln, -sg * (x1 - x0) / ln)
+
+
+def nose_off(z, nx):
+    """How far the nose's face stands off the outline at height z where the outline faces nx forward."""
+    if z > GZ:
+        return -0.012  # (the lip tucked under the glass)
+    w, s, r = max(nx, 0.0), GZ - z, 0.06
+    foot = r - math.sqrt(max(0.0, r * r - max(0.0, r - (z - NZ0)) ** 2))
+    return -w * (0.22 * s * s + foot)
+
+
+def bumper_off(z, nx):
+    w, t = max(nx, 0.0), (z - (BZ0 + BZ1) / 2) / ((BZ1 - BZ0) / 2)
+    return -w * 0.22 * (GZ - NZ0) ** 2 + (0.012 + 0.03 * w) * max(0.0, 1 - abs(t) ** 4) ** 0.25
+
+
+def surface(u, z, off):
+    (x, y), (nx, ny) = plan(u)
+    d = off(z, nx)
+    return (x + nx * d, y + ny * d, z)
+
+
+def loft(name, mat, us, zs, off):
+    """A closed piece: rings at the heights zs, each through the outline's points us (the ring closed by the straight
+    line between its ends, the back), off its face's stand-off."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    rings = [[bm.verts.new(surface(u, z, off)) for u in us] for z in zs]
+    for r0, r1 in zip(rings, rings[1:]):
+        for i in range(len(us)):
+            j = (i + 1) % len(us)
+            bm.faces.new((r0[i], r0[j], r1[j], r1[i]))
+    bm.faces.new(rings[0])
+    bm.faces.new(list(reversed(rings[-1])))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    me.materials.append(MAT[mat])
+    o.parent = body
+    o.matrix_parent_inverse.identity()
+    return o
+
+
+def arch(o):
+    """The front wheel's arch cut out of o."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.47, depth=2.4, location=(1.84, 0, 0.36), rotation=(math.radians(90), 0, 0))
+    cyl = bpy.context.object
+    cyl.data.materials.append(o.data.materials[0])  # (the cut's faces in the piece's own)
+    m = o.modifiers.new("arch", "BOOLEAN")
+    m.operation, m.object, m.solver = "DIFFERENCE", cyl, "EXACT"
+    bpy.context.view_layer.objects.active = o
+    bpy.ops.object.modifier_apply(modifier="arch")
+    bpy.data.objects.remove(cyl)
+    return o
+
+
+def rounded(name, mat, x0, x1, y, z0, z1, corner, top, foot, back=False):
     """A box x0-x1, -y..y, z0-z1 in the body's frame, its front (back: rear) upright edges rounded by corner, the top
-    edge there by top, the foot by foot; the front wheel's arch cut out."""
+    edge there by top, the foot by foot (the rear bumper's)."""
     me = bpy.data.meshes.new(name)
     bm = bmesh.new()
     bmesh.ops.create_cube(bm, size=1.0)
@@ -100,38 +187,112 @@ def rounded(name, mat, x0, x1, y, z0, z1, corner, top, foot, arch=True, back=Fal
     o = bpy.data.objects.new(name, me)
     bpy.context.scene.collection.objects.link(o)
     me.materials.append(MAT[mat])
-    if arch:
-        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.47, depth=2.4, location=(1.84, 0, 0.36), rotation=(math.radians(90), 0, 0))
-        cyl = bpy.context.object
-        m = o.modifiers.new("arch", "BOOLEAN")
-        m.operation, m.object, m.solver = "DIFFERENCE", cyl, "EXACT"
-        bpy.context.view_layer.objects.active = o
-        bpy.ops.object.modifier_apply(modifier="arch")
-        bpy.data.objects.remove(cyl)
     o.parent = body
     o.matrix_parent_inverse.identity()
     return o
 
 
-parts = [rounded("nose", "trk_paint", NX0, NX1, NY, 0.46, NZ1, 0.30, 0.10, 0.0),
-         rounded("bumper", "trk_plastic", 1.95, NX1 + 0.025, NY + 0.012, NZ0, 0.47, 0.31, 0.03, 0.04)]
-FX = NX1  # the nose's face
-parts.append(part("panel", "trk_gloss", (0.02, 1.10, 0.36), (FX + 0.004, 0, 0.80)))
-parts.append(part("bar_led", "trk_lamp", (0.012, 1.10, 0.018), (FX + 0.006, 0, 1.025)))
+def rrect(cu, cz, a, b, r, nu, nz, n=8):
+    """A rounded rectangle's outline in (u, z): half width a, half height b, the corners r round, its straight edges in
+    nu and nz pieces (the same for every ring of a piece: they lie on the curve, not across it)."""
+    pts = []
+    for su, sz, a0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)):
+        for k in range(n + 1):
+            t = math.radians(a0 + 90 * k / n)
+            pts.append((cu + su * (a - r) + r * math.cos(t), cz + sz * (b - r) + r * math.sin(t)))
+        (u0, z0), m = pts[-1], (nu if a0 in (0, 180) else nz)  # on to the next corner's start
+        t = math.radians(a0 + 90)
+        su2, sz2 = {0: (-1, 1), 90: (-1, -1), 180: (1, -1), 270: (1, 1)}[a0]
+        u1, z1 = cu + su2 * (a - r) + r * math.cos(t), cz + sz2 * (b - r) + r * math.sin(t)
+        pts += [(u0 + (u1 - u0) * i / m, z0 + (z1 - z0) * i / m) for i in range(1, m)]
+    return pts
+
+
+def decal(name, mat, u0, u1, z0, z1, r, off, lift=0.003, thick=0.004, uv=None):
+    """A thin piece laid on the curved face (off its stand-off): a rounded rectangle u0-u1 by z0-z1, its corners r
+    round, lift above the face and thick; uv (u, z) -> texture place for the badge."""
+    cu, cz, a, b = (u0 + u1) / 2, (z0 + z1) / 2, (u1 - u0) / 2, (z1 - z0) / 2
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    lay = bm.loops.layers.uv.new("UVMap") if uv else None
+
+    def at(p, h):
+        return bm.verts.new(surface(p[0], p[1], lambda z, nx: off(z, nx) + h))
+
+    nu, nz = max(1, math.ceil((a - r) / 0.02)), max(1, math.ceil((b - r) / 0.02))
+    loops = []  # rings inset to the middle, on top; the outer one again at the face, for the edge
+    for k in range(5):
+        f = 1 - 0.92 * k / 4
+        loops.append([(p, at(p, lift + thick)) for p in rrect(cu, cz, a - b * (1 - f), b * f, r * f, nu, nz)])
+    foot = [(p, at(p, lift)) for p, _ in loops[0]]
+    faces = []
+    for r0, r1 in [(foot, loops[0])] + list(zip(loops, loops[1:])):
+        for i in range(len(r0)):
+            j = (i + 1) % len(r0)
+            faces.append(bm.faces.new((r0[i][1], r0[j][1], r1[j][1], r1[i][1])))
+    mid = bm.faces.new([v for _, v in loops[-1]])
+    faces += bmesh.ops.triangulate(bm, faces=[mid], quad_method="BEAUTY", ngon_method="BEAUTY")["faces"]  # (across the thin middle, not along the curve)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    for fc in faces:  # (facing out: the face's normal along the surface's)
+        (_, _), (nx, ny) = plan(cu)
+        if fc.normal.x * nx + fc.normal.y * ny < 0:
+            fc.normal_flip()
+    if uv:
+        where = {v: p for ring in loops + [foot] for p, v in ring}
+        for fc in bm.faces:
+            for lp in fc.loops:
+                lp[lay].uv = uv(*where[lp.vert])
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    me.materials.append(MAT[mat])
+    o.parent = body
+    o.matrix_parent_inverse.identity()
+    return o
+
+
+U = ARC[-1]
+ring = [-a for a in reversed(ARC[1:])] + ARC
+zs = [GZ + 0.01] + [GZ - (GZ - NZ0) * (k / 24) ** 0.8 for k in range(25)]
+UB = next(a for (x, _), a in zip(HALF, ARC) if x < 1.96)  # (the bumper back to x 1.95, as the old)
+bring = [u for u in ring if abs(u) <= UB]
+parts = [arch(loft("nose", "trk_paint", ring, zs, nose_off)),
+         arch(loft("bumper", "trk_plastic", bring, [BZ1 - (BZ1 - BZ0) * k / 16 for k in range(17)], bumper_off))]
+# the band: gloss black across the front and round its corners, its ends round; in it the headlamps (a lit strip over a
+# lens) and the indicators at their outer ends; over it, under the glass, the light bar
+parts.append(decal("band", "trk_gloss", -0.97, 0.97, 0.885, 0.985, 0.05, nose_off))
+parts.append(decal("bar_led", "trk_lamp", -0.93, 0.93, 1.018, 1.032, 0.007, nose_off))
 for s in (-1.0, 1.0):
-    parts.append(part("lamp", "trk_lamp", (0.01, 0.30, 0.03), (FX + 0.016, s * 0.36, 0.93)))
-    parts.append(part("lamp_lower", "trk_lamp", (0.01, 0.16, 0.014), (FX + 0.016, s * 0.44, 0.88)))
-    parts.append(part("indicator", "trk_amber", (0.01, 0.05, 0.03), (FX + 0.016, s * 0.53, 0.93)))
+    lo, hi = sorted((s * 0.56, s * 0.86))
+    parts.append(decal("lamp", "trk_lamp", lo, hi, 0.93, 0.95, 0.01, nose_off, lift=0.006))
+    lo, hi = sorted((s * 0.64, s * 0.82))
+    parts.append(decal("lamp_lower", "trk_lamp", lo, hi, 0.905, 0.917, 0.006, nose_off, lift=0.006))
+    lo, hi = sorted((s * 0.875, s * 0.94))
+    parts.append(decal("indicator", "trk_amber", lo, hi, 0.91, 0.955, 0.012, nose_off, lift=0.006))
     parts.append(part("wiper", "trk_gloss", (0.014, 0.50, 0.012), (2.492, s * 0.33, 1.115), rot=(math.radians(s * 4), 0, 0)))
     for hx in (1.02, 0.42):
         parts.append(part("handle", "trk_plastic", (0.16, 0.012, 0.028), (hx, s * 0.886, 1.22)))
-parts.append(part("plate", "trk_plate", (0.006, 0.52, 0.11), (NX1 + 0.04, 0, 0.385)))
+parts.append(decal("intake", "trk_gloss", -0.62, 0.62, 0.325, 0.35, 0.0125, bumper_off))
+parts.append(decal("plate", "trk_plate", -0.26, 0.26, 0.36, 0.47, 0.012, bumper_off))
+# the badge: a disc on the face below the band showing the atlas's round logo: its circle centre u 0.5555, v 0.679 (from
+# the top), radius 0.0574 across and 0.078 down (2048 x 1536); +u is to the right seen from the front, Blender's v up
+BADGE_Z = 0.77
+parts.append(decal("badge", "trk_livery", -0.075, 0.075, BADGE_Z - 0.075, BADGE_Z + 0.075, 0.075, nose_off, lift=0.002, thick=0.002,
+                   uv=lambda u, z: (0.5555 + 0.0574 * u / 0.075, 1 - (0.679 - 0.078 * (z - BADGE_Z) / 0.075))))
+if "trk_livery_col" in MAT:  # the main scene's: under the lettering its colour layer, the same disc a hair behind
+    col = parts[-1].copy()
+    col.data = parts[-1].data.copy()
+    col.data.materials[0] = MAT["trk_livery_col"]
+    col.location.x -= 0.001
+    bpy.context.scene.collection.objects.link(col)
+    parts.append(col)
 
 # ---- the rear: a bumper rounded at its corners with a step in the middle, upright lamp clusters in the corners (the
 # tail lamp over the indicator over the reversing lamp over a reflector, the red turning round onto the side), a third
 # brake lamp on top, the doors' split, handles and hinges, the plate and its lamp
 RX = -2.452  # the rear face
-parts.append(rounded("rear_bumper", "trk_plastic", RX - 0.075, -2.02, NY + 0.012, NZ0, 0.56, 0.12, 0.03, 0.04, arch=False, back=True))
+parts.append(rounded("rear_bumper", "trk_plastic", RX - 0.075, -2.02, NY + 0.012, NZ0, 0.56, 0.12, 0.03, 0.04, back=True))
 parts.append(part("step", "trk_gloss", (0.11, 0.86, 0.025), (RX - 0.05, 0, 0.565)))
 for s in (-1.0, 1.0):
     y = s * 0.80
@@ -152,27 +313,6 @@ parts.append(part("door_split", "trk_gloss", (0.006, 0.008, 1.72), (RX - 0.004, 
 parts.append(part("brake_third", "trk_tail", (0.02, 0.36, 0.03), (RX - 0.012, 0, 2.31)))
 parts.append(part("plate_rear", "trk_plate", (0.006, 0.52, 0.11), (RX - 0.082, 0, 0.43)))
 parts.append(part("plate_lamp", "trk_lamp", (0.01, 0.08, 0.012), (RX - 0.085, 0, 0.495)))
-# the badge: a disc on the panel showing the atlas's round logo (u 0.498-0.613, v 0.601-0.757)
-bpy.ops.mesh.primitive_circle_add(vertices=48, radius=0.075, fill_type="NGON", location=(FX + 0.016, 0, 0.80), rotation=(0, math.radians(90), 0))
-badge = bpy.context.object
-bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
-badge.data.materials.append(MAT["trk_livery"])
-uv = badge.data.uv_layers.get("UVMap") or badge.data.uv_layers.new(name="UVMap")  # (the body's layer's name: joined into it)
-for loop in badge.data.loops:
-    co = badge.data.vertices[loop.vertex_index].co
-    # the logo's circle in the atlas: centre u 0.5555, v 0.679 (from the top), radius 0.0574 across and 0.078 down
-    # (2048 x 1536); seen from the front +y is to the right; Blender's v runs up
-    uv.data[loop.index].uv = (0.5555 + 0.0574 * co.y / 0.075, 1 - (0.679 - 0.078 * co.z / 0.075))
-badge.parent = body
-badge.matrix_parent_inverse.identity()
-parts.append(badge)
-if "trk_livery_col" in MAT:  # the main scene's: under the lettering its colour layer, the same disc a hair behind
-    col = badge.copy()
-    col.data = badge.data.copy()
-    col.data.materials[0] = MAT["trk_livery_col"]
-    col.location.x -= 0.001
-    bpy.context.scene.collection.objects.link(col)
-    parts.append(col)
 for o in parts:  # the model's colour is its vertex colour times the material's: the new parts' white
     if "Color" not in o.data.color_attributes:
         col = o.data.color_attributes.new("Color", "BYTE_COLOR", "CORNER")
