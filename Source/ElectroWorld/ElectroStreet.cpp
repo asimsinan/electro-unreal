@@ -892,6 +892,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
 	StepDt = Dt;
+	ClearFor = FMath::Max(ClearFor - Dt, 0.f);
 	// people do not walk through each other or the player: whoever comes near pushes them aside up to 1 m (to their
 	// chosen side, kept while it lasts, so nobody flips from side to side; never into a wall, Place), eased in and out;
 	// the one behind slows to the pace ahead, one crossing the way lets the other by, and nobody walks into the player
@@ -994,6 +995,61 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				}
 			}
 		}
+		// the driven van coming (Clear): out of its strip. Its line across the walk (a van on the street beside the
+		// pavement, or the pavement's own way): a quick step aside off it, to the side it is already on, or the other
+		// with a wall there (Place keeps it off the walls); its line along the walk (crossing its street): on across, or
+		// back if that side is nearer, at a run
+		W.Flee = FMath::Max(W.Flee - Dt, 0.f);
+		if (ClearFor > 0.f)
+		{
+			const FVector G = L - ClearFrom;
+			const FVector Perp(-ClearDir.Y, ClearDir.X, 0.f);
+			const float Along = FVector::DotProduct(G, ClearDir), Across = FVector::DotProduct(G, Perp);
+			if (Along > 0.f && Along < ClearLen && FMath::Abs(Across) < ClearHalf + 60.f && FMath::Abs(G.Z) < 250.f)
+			{
+				if (W.Flee <= 0.f)
+				{
+					const float Away = Across >= 0.f ? 1.f : -1.f;
+					const float Cos = FVector::DotProduct(Perp, Right);  // the van's across, on the walk's right
+					if (FMath::Abs(Cos) > .5f)
+					{
+						// 80 cm clear of its side: so far across its line, so far on the walk's right
+						auto Step = [&](float To) { return W.Aside + (To * (ClearHalf + 80.f) - Across) / Cos; };
+						float Aside = Step(Away);
+						if (W.Side + Aside > W.RoomR + 30.f || -(W.Side + Aside) > W.RoomL + 30.f)
+						{
+							Aside = Step(-Away);
+						}
+						W.FleeAside = FMath::Clamp(Aside, -500.f, 500.f);
+						W.Rush = 0.f;
+					}
+					else
+					{
+						if (FVector::DotProduct(Perp * Away, Fwd) < 0.f)
+						{
+							W.Dir = -W.Dir;
+						}
+						W.Rush = 380.f;
+						W.Comp->SetPlayRate(W.Rush / AnimSpeed);
+					}
+				}
+				W.Flee = .8f;
+			}
+		}
+		if (W.Flee > 0.f)
+		{
+			Pace[i] = W.Rush > 0.f ? W.Rush : FMath::Min(Pace[i], W.V * .4f);
+			if (W.Rush == 0.f)
+			{
+				W.Aside = FMath::FInterpTo(W.Aside, W.FleeAside, Dt, 5.f);
+				continue;
+			}
+		}
+		else if (W.Rush > 0.f)
+		{
+			W.Rush = 0.f;
+			W.Comp->SetPlayRate(W.V / AnimSpeed);
+		}
 		const float Out = W.Side + FMath::Clamp(Push * 1.5f, -170.f, 170.f);  // a wall on the side it steps to: the other way, if there is room
 		if ((Push > 0.f && Out > W.RoomR && W.RoomL > 60.f) || (Push < 0.f && -Out > W.RoomL && W.RoomR > 60.f))
 		{
@@ -1009,7 +1065,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	{
 		FWalker& W = People[i];
 		const FElectroPath& Path = Walks[W.Walk];
-		if (FleetRef.IsValid() && Pace[i] > 0.f)  // the fleet's route ahead (a walk crossing its street): back the way they came
+		if (FleetRef.IsValid() && Pace[i] > 0.f && W.Flee <= 0.f)  // the fleet's route ahead (a walk crossing its street): back the way they came
 		{
 			FVector Now, Ahead;
 			Path.At(W.S, Now, D);
@@ -1035,6 +1091,8 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			}
 			W.Comp->SetVisibility(true);
 			W.bSnap = true;
+			W.Flee = W.Rush = 0.f;
+			W.Comp->SetPlayRate(W.V / AnimSpeed);
 		}
 		Place(W);
 	}
@@ -1109,7 +1167,7 @@ void AElectroCrowd::Dress(float Dt)
 		Nr.Actor->SetActorLocationAndRotation(W.Comp->GetComponentLocation(), W.Comp->GetComponentRotation());
 		if (Nr.Body)
 		{
-			Nr.Body->SetPlayRate(W.V / MetaHumanAnimSpeed);
+			Nr.Body->SetPlayRate((W.Rush > 0.f ? W.Rush : W.V) / MetaHumanAnimSpeed);
 		}
 	}
 }
@@ -1382,6 +1440,15 @@ bool AElectroCrowd::Blocking(const FVector& From, const FVector& Dir, float Len,
 		}
 	}
 	return false;
+}
+
+void AElectroCrowd::Clear(const FVector& From, const FVector& Dir, float Len, float HalfWidth)
+{
+	ClearFrom = From;
+	ClearDir = FVector(Dir.X, Dir.Y, 0.f).GetSafeNormal();
+	ClearLen = Len;
+	ClearHalf = HalfWidth;
+	ClearFor = .2f;
 }
 
 FVector AElectroCrowd::PushOut(const FVector& P, float R) const

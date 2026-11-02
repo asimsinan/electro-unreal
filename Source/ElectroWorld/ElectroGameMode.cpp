@@ -835,6 +835,12 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	AElectroCrowd* Crowd = The<AElectroCrowd>(GetWorld());
 	AElectroTraffic* Traffic = The<AElectroTraffic>(GetWorld());
 	const FVector Nose = DrivePos + Fwd * (Dir * 250.f);
+	if (Crowd && (FMath::Abs(DriveSpeed) > 1.f || Throttle != 0.f))
+	{
+		// whoever is in its way, from its rear to where it is in 2.5 seconds (at least 6 m past the nose), 1.5 m each
+		// side of its line: they get out of it
+		Crowd->Clear(DrivePos - Fwd * (Dir * 250.f), Fwd * Dir, 500.f + FMath::Max(600.f, FMath::Abs(DriveSpeed) * 2.5f), 150.f);
+	}
 	bool bInWay = Crowd && Crowd->Blocking(Nose, Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 150.f, 120.f);
 	bInWay = bInWay || (Traffic && Traffic->Blocking(Nose, Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 80.f, 110.f));
 	for (int32 v = 0; v < F->Vehicles().Num() && !bInWay; ++v)

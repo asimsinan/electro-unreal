@@ -85,6 +85,10 @@ public:
 	bool Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const;
 	// how far to move a body at P (radius R, cm) to be clear of the people walking
 	FVector PushOut(const FVector& P, float R) const;
+	// the van the player drives comes this way (From its rear, Dir the way it goes, Len and HalfWidth in cm): whoever is
+	// in that strip gets out of it, stepping aside off its line, or, crossing it, hurrying on (or back) across. Called
+	// every frame of the drive; it lapses a moment after the calls stop
+	void Clear(const FVector& From, const FVector& Dir, float Len, float HalfWidth);
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> Bodies;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UAnimationAsset>> WalkAnims;  // one per body
@@ -109,8 +113,13 @@ private:
 		// 5 m (traced with the ground); where across that it keeps (-1 the left edge, 1 the right)
 		float RoomR = 0.f, RoomL = 0.f, Frac = .4f;
 		bool bSnap = true;  // just placed: straight onto the ground
+		// out of the driven van's way (Clear): for how long yet, the step aside it makes (cm, as Aside), or, crossing its
+		// strip, the hurried pace across (cm/s, 0 not)
+		float Flee = 0.f, FleeAside = 0.f, Rush = 0.f;
 		TObjectPtr<USkeletalMeshComponent> Comp;
 	};
+	FVector ClearFrom = FVector::ZeroVector, ClearDir = FVector::ForwardVector;
+	float ClearLen = 0.f, ClearHalf = 0.f, ClearFor = 0.f;
 	bool Respawn(FWalker& W, const FVector& Cam);
 	bool Wander(FWalker& W, const FVector& Cam);  // a walk of its own across an open paved place (a square, a forecourt)
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross: no wandering there
