@@ -979,6 +979,136 @@ void AElectroFleet::UpdateMarkers(float DeltaSeconds)
 	}
 }
 
+void AElectroFleet::UpdateGuide()
+{
+	const bool bOn = Fleet.IsValidIndex(Driven) && Fleet[Driven].Comp && Fleet[Driven].Samples.Num() > 1;
+	if (!bOn)
+	{
+		if (bGuideShown)
+		{
+			for (UStaticMeshComponent* A : Arrows)
+			{
+				A->SetVisibility(false);
+			}
+			bGuideShown = false;
+		}
+		GuideAt = -1;
+		return;
+	}
+	constexpr int32 Count = 14;
+	constexpr float Lead = 800.f, Gap = 900.f, Aside = 140.f;  // the first 8 m ahead of the van's middle, every 9 m, in its lane
+	if (Arrows.Num() == 0)
+	{
+		static UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/UI/Pins/arrow/StaticMeshes/arrow.arrow"));
+		if (!Mesh)
+		{
+			return;
+		}
+		for (int32 a = 0; a < Count; ++a)
+		{
+			UStaticMeshComponent* A = NewObject<UStaticMeshComponent>(this);
+			A->SetStaticMesh(Mesh);
+			A->SetMobility(EComponentMobility::Movable);
+			A->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			A->SetCastShadow(false);
+			A->SetupAttachment(RootComponent);
+			A->RegisterComponent();
+			A->SetWorldScale3D(FVector(1.9f));  // (2.1 m long, 3.2 m across: the lane's width)
+			UMaterialInstanceDynamic* Look = A->CreateDynamicMaterialInstance(0);
+			Arrows.Add(A);
+			ArrowLooks.Add(Look);
+		}
+	}
+	const FVehicle& V = Fleet[Driven];
+	const TArray<FSample>& S = V.Samples;
+	const FVector Van = V.Comp->GetComponentLocation();
+	// where along its route it is: first where its timetable had it when taken, then the nearest stretch a little
+	// back or ahead (2.4 km), if within 40 m (further off the route it keeps the last)
+	if (GuideAt < 0)
+	{
+		const float Tv = Min - V.Lag;
+		GuideAt = 0;
+		while (GuideAt + 2 < S.Num() && S[GuideAt + 1].T <= Tv)
+		{
+			++GuideAt;
+		}
+	}
+	int32 Best = GuideAt;
+	float Near = 4000.f;
+	FVector Proj = S[GuideAt].P;
+	for (int32 k = FMath::Max(0, GuideAt - 20); k + 1 < FMath::Min(S.Num(), GuideAt + 300); ++k)
+	{
+		const FVector C = FMath::ClosestPointOnSegment(Van, S[k].P, S[k + 1].P);
+		if (FVector::Dist2D(C, Van) < Near)
+		{
+			Near = FVector::Dist2D(C, Van);
+			Best = k;
+			Proj = C;
+		}
+	}
+	GuideAt = Best;
+	// to the next stop: where it stands (an arrival and its standing sample at one place, later)
+	int32 Stop = S.Num() - 1;
+	for (int32 k = GuideAt + 1; k + 1 < S.Num(); ++k)
+	{
+		if (FVector::Dist2D(S[k].P, S[k + 1].P) < 1.f && S[k + 1].T - S[k].T > 1e-4f)
+		{
+			Stop = k;
+			break;
+		}
+	}
+	// a point so far along the route from the van's own place on it (the stop's at most); false past the stop
+	auto Along = [&](float D, FVector& Out, bool& bUnder)
+	{
+		FVector From = Proj;
+		for (int32 k = GuideAt; k < Stop; ++k)
+		{
+			const float L = FVector::Dist(From, S[k + 1].P);
+			if (D <= L)
+			{
+				Out = From + (S[k + 1].P - From) * (L > 1.f ? D / L : 0.f);
+				bUnder = S[k].bUnder || S[k + 1].bUnder;
+				return true;
+			}
+			D -= L;
+			From = S[k + 1].P;
+		}
+		Out = S[Stop].P;
+		bUnder = S[Stop].bUnder;
+		return false;
+	};
+	const float Now = GetWorld()->GetTimeSeconds();
+	for (int32 a = 0; a < Arrows.Num(); ++a)
+	{
+		const float D = Lead + a * Gap;
+		FVector P, Back, Ahead;
+		bool bUnder = false, bU2 = false;
+		const bool bShow = Along(D, P, bUnder) && !bUnder;
+		UStaticMeshComponent* A = Arrows[a];
+		A->SetVisibility(bShow);
+		if (!bShow)
+		{
+			continue;
+		}
+		// its heading from 3 m behind to 3 m ahead (it turns with the road through a corner), its tilt the road's
+		Along(D - 300.f, Back, bU2);
+		Along(D + 300.f, Ahead, bU2);
+		const FVector Dir = Ahead - Back;
+		const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
+		const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Dir.Z, FMath::Max(Dir.Size2D(), 1.f)));
+		const FVector Lane = P + FRotator(0.f, Yaw + 90.f, 0.f).Vector() * Aside;
+		A->SetWorldLocationAndRotation(FVector(Lane.X, Lane.Y, Ground(FVector2D(Lane), P.Z) + 22.f), FRotator(Pitch, Yaw, 0.f));  // (over the routes' ribbons, 15 cm up)
+		if (UMaterialInstanceDynamic* Look = ArrowLooks[a])
+		{
+			// the near ones full, fading off ahead; a bright pulse running forward along the row
+			Look->SetVectorParameterValue(TEXT("Color"), V.Colour);
+			Look->SetScalarParameterValue(TEXT("Fade"), FMath::Clamp(1.f - .055f * a, .25f, 1.f) * FMath::Clamp((D - 500.f) / 400.f, 0.f, 1.f));
+			Look->SetScalarParameterValue(TEXT("Glow"), 1.f + 1.6f * FMath::Pow(FMath::Max(0.f, FMath::Sin(Now * 4.f - a * .55f)), 6.f));
+		}
+	}
+	bGuideShown = true;
+}
+
 void AElectroFleet::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -1147,6 +1277,7 @@ void AElectroFleet::Tick(float DeltaSeconds)
 	}
 	Animate(DeltaSeconds);
 	UpdateMarkers(DeltaSeconds);
+	UpdateGuide();
 }
 
 void AElectroFleet::Animate(float DeltaSeconds)

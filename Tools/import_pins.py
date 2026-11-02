@@ -1,8 +1,10 @@
-# U51: the world's markers (make_pin.py: Import/pin/pin.glb, ring.glb; make_ui_images.py's face_*.png) into /Game/UI/Pins
+# U51: the world's markers (make_pin.py: Import/pin/pin.glb, ring.glb; make_arrow.py: arrow.glb; make_ui_images.py's
+# face_*.png) into /Game/UI/Pins
 # in their materials: the face (its picture a parameter, "Face", lit), the rim white, the body in the kind's colour
 # ("Color", lit), both brighter by day for the day's exposure; the ring see-through, added to what is behind it, in
-# "Color", fading out upwards, both sides. AElectroFleet puts a pin over each place and the ring at the driven van's
-# next stop.
+# "Color", fading out upwards, both sides; the driving guide's arrow lit in "Color" (unlit, see-through), "Glow" its
+# pulse and "Fade" how much shows. AElectroFleet puts a pin over each place, the ring at the driven van's next stop and
+# the arrows on the road ahead of it.
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_pins.py
 import os
 
@@ -25,7 +27,7 @@ def imp(path, name=None):
     at.import_asset_tasks([t])
 
 
-for f in ("pin.glb", "ring.glb"):
+for f in ("pin.glb", "ring.glb", "arrow.glb"):
     imp(os.path.join(HERE, "Import", "pin", f))
 for f in sorted(os.listdir(os.path.join(HERE, "Import", "ui"))):
     if f.startswith("face_"):
@@ -100,10 +102,20 @@ mel.connect_material_expressions(uv, "", v, "")
 fade = mt.op("Power", mt.op("Subtract", mt.const(1.0), v), mt.const(1.6))
 mel.connect_material_property(mt.op("Multiply", mt.op("Multiply", col, fade), mt.glow(40.0, 1.2)), "", P.MP_EMISSIVE_COLOR)
 M_RING = mt.done()
-for name, slots in (("pin", {"pin_face": M_FACE, "pin_rim": M_RIM, "pin_body": M_BODY}), ("ring", {"pin_ring": M_RING})):
+mt = Mat("M_GuideArrow")  # see-through, unlit: lit by its colour, pulsing ("Glow"), fading off ("Fade")
+mt.m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+mt.m.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+col = mt.node("VectorParameter", parameter_name="Color", default_value=unreal.LinearColor(.1, .4, 1, 1))
+pulse = mt.node("ScalarParameter", parameter_name="Glow", default_value=1.0)
+fade = mt.node("ScalarParameter", parameter_name="Fade", default_value=1.0)
+mel.connect_material_property(mt.op("Multiply", mt.op("Multiply", col, pulse), mt.glow(220.0, 4.0)), "", P.MP_EMISSIVE_COLOR)
+mel.connect_material_property(mt.op("Multiply", fade, mt.const(.95)), "", P.MP_OPACITY)
+M_ARROW = mt.done()
+for name, slots in (("pin", {"pin_face": M_FACE, "pin_rim": M_RIM, "pin_body": M_BODY}), ("ring", {"pin_ring": M_RING}),
+                    ("arrow", {"arrow": M_ARROW})):
     sm = unreal.load_asset(f"{GAME}/{name}/StaticMeshes/{name}") or unreal.load_asset(f"{GAME}/{name}")
     ns = sm.get_editor_property("nanite_settings")
-    ns.set_editor_property("enabled", False)  # (small, moving; the ring see-through)
+    ns.set_editor_property("enabled", False)  # (small, moving; the ring and the arrows see-through)
     sm.set_editor_property("nanite_settings", ns)
     for i, slot in enumerate(sm.get_editor_property("static_materials")):
         m = slots.get(str(slot.get_editor_property("material_slot_name")))

@@ -106,6 +106,7 @@ public:
 			DrivenSoc = StateOf(Vi, Min - Fleet[Vi].Lag).Soc;
 		}
 		Driven = Vi;
+		GuideAt = -1;
 	}
 	// the driven van's battery by the plan's own model: Consumption kWh a km driven, charged at ChargeKw (the stations'
 	// power, from the plan's charging stops) linearly to full while it stands at a charger (within 9 m); kWh now
@@ -166,6 +167,14 @@ private:
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Ring;
 	void MakeMarkers();
 	void UpdateMarkers(float DeltaSeconds);
+	// the driving guide, only while the player drives (make_arrow.py, import_pins.py): a row of arrows on the road ahead
+	// of the driven van along its route to its next stop, in its route's colour, turning with the road, a pulse running
+	// forward along them; GuideAt: the route's sample it is at (-1: from where its timetable has it)
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Arrows;
+	UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> ArrowLooks;
+	int32 GuideAt = -1;
+	bool bGuideShown = false;
+	void UpdateGuide();
 public:
 	bool HasMarkers() const { return Markers.Num() > 0; }
 private:
