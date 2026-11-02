@@ -95,7 +95,7 @@ mel.connect_material_expressions(mt.node("VectorParameter", parameter_name="Body
 mel.connect_material_expressions(tex, "RGB", mix, "B")
 mel.connect_material_expressions(tex, "A", mix, "Alpha")
 mt.out(mix, P.MP_BASE_COLOR)
-clear_coat(mt, .4)
+clear_coat(mt, .35, metal=.15)  # (as the paint it lies on: else its white reads as a lighter board)
 M_LIVERY = mt.done()
 mt = Mat("M_TruckGlass")  # dark, mirror-smooth: the street and the sky in it
 mt.out(mt.rgb(.006, .008, .01), P.MP_BASE_COLOR)
@@ -138,6 +138,22 @@ mt.out(mt.rgb(.9, .3, .01), P.MP_BASE_COLOR)
 mt.out(mt.const(.15), P.MP_ROUGHNESS)
 mt.out(mt.mul(mt.rgb(1.0, .35, .02), mt.mul(mt.night(), mt.const(20.0))), P.MP_EMISSIVE_COLOR)
 M_AMBER = mt.done()
+mt = Mat("M_TruckPlastic")  # the bumpers, the arches' liners, the handles: dark satin plastic
+mt.out(mt.rgb(.025, .026, .028), P.MP_BASE_COLOR)
+mt.out(mt.const(.55), P.MP_ROUGHNESS)
+M_PLASTIC = mt.done()
+mt = Mat("M_TruckChassis")  # under the body: black, rough
+mt.out(mt.rgb(.012, .012, .013), P.MP_BASE_COLOR)
+mt.out(mt.const(.8), P.MP_ROUGHNESS)
+M_CHASSIS = mt.done()
+mt = Mat("M_TruckGloss")  # the front's band, the trims: piano black under a clear coat
+mt.out(mt.rgb(.006, .006, .007), P.MP_BASE_COLOR)
+clear_coat(mt, .08)
+M_GLOSS = mt.done()
+mt = Mat("M_TruckPlate")  # the plates and the reversing lamps' lenses: white, a little rough
+mt.out(mt.rgb(.8, .8, .78), P.MP_BASE_COLOR)
+mt.out(mt.const(.35), P.MP_ROUGHNESS)
+M_PLATE = mt.done()
 say("materials")
 
 
@@ -169,7 +185,7 @@ for c in COLOURS:
     accent = instance(f"MI_accent_{c}", M_PAINT, base, {"Color": linear(c)})
     livery = instance(f"MI_livery_{c}", M_LIVERY, base, textures={"Livery": unreal.load_asset(f"{base}/Textures/livery_{c}")})
     by_slot = {"trk_paint": paint, "trk_accent": accent, "trk_livery": livery, "trk_glass": M_GLASS, "trk_chrome": M_CHROME, "trk_metal": M_METAL,
-               "trk_tyre": M_RUBBER, "trk_solar": M_SOLAR, "trk_lamp": M_LAMP, "trk_tail": M_TAIL, "trk_amber": M_AMBER}
+               "trk_tyre": M_RUBBER, "trk_plastic": M_PLASTIC, "trk_chassis": M_CHASSIS, "trk_gloss": M_GLOSS, "trk_plate": M_PLATE, "trk_solar": M_SOLAR, "trk_lamp": M_LAMP, "trk_tail": M_TAIL, "trk_amber": M_AMBER}
     for n in ("electro_truck", "wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr"):
         sm = unreal.load_asset(f"{base}/StaticMeshes/{n}")
         for i, slot in enumerate(sm.get_editor_property("static_materials")):
