@@ -461,8 +461,10 @@ for s in (-1.0, 1.0):
     parts.append(part("tail_reverse", "trk_plate", (0.012, 0.13, 0.09), (RX - 0.031, y, 0.84)))  # (clear, unlit: not reversing)
     parts.append(part("tail_reflector", "trk_tail", (0.012, 0.13, 0.05), (RX - 0.031, y, 0.70)))
     parts.append(part("door_handle", "trk_chrome", (0.02, 0.022, 0.16), (RX - 0.016, s * 0.06, 1.27)))
-    for hz in (0.82, 1.52, 2.14):
-        parts.append(part("hinge", "trk_gloss", (0.03, 0.05, 0.09), (RX - 0.012, s * 0.86, hz)))
+    # the doors' hinges on the doors' own face, inside the box's rounded rear corner (at |y| 0.86 they stood off the
+    # corner's curve: black blocks in the air, seen from behind), over the lamp clusters
+    for hz in (1.52, 2.14):
+        parts.append(part("hinge", "trk_gloss", (0.026, 0.045, 0.09), (RX - 0.01, s * 0.775, hz)))
     # (no sliding door's rail, frame or edges on the box: over the livery they read as meaningless black strokes)
 parts.append(part("door_split", "trk_gloss", (0.006, 0.008, 1.72), (RX - 0.004, 0, 1.43)))
 parts.append(part("brake_third", "trk_tail", (0.02, 0.36, 0.03), (RX - 0.012, 0, 2.31)))
