@@ -12,7 +12,7 @@ class UMaterialInterface;
 // geometry istanbul120.geo.json; the web's cityplay.js on the desktop) driving their routes by the timetable: from
 // each stop's departure to the next one's arrival along the real road (densified every 8 m, its height traced on the
 // city), in the right-hand lane 1.6 m off the centre line, hidden in tunnels; standing at the kerb while they serve,
-// wait or charge. Plan minute 0 is 08:00. The routes are ribbons on the streets in each vehicle's colour; the HUD
+// wait or charge. Plan minute 0 is 09:00. The routes are ribbons on the streets in each vehicle's colour; the HUD
 // draws the panel, the pins and the routes on the maps from what this actor tells it.
 UCLASS()
 class ELECTROWORLD_API AElectroFleet : public AActor
@@ -67,15 +67,16 @@ public:
 	FState StateOf(int32 Vi, float M) const;
 	float Minute() const { return Min; }
 	bool IsPlaying() const { return bPlaying; }
+	bool IsDone() const { return bDone; }  // the last van is back: the day stands still (R: again)
 	float Battery() const { return BatteryKwh; }
 	int32 Served(float M) const;  // customers whose service has ended by minute M
 	int32 CustomerCount() const { return Customers; }
 	TCHAR CustomerState(const FString& Id, float M) const;  // 'w' waiting, 's' being served, 'd' delivered
 	bool IsCharging(const FString& Id, float M) const;
-	void TogglePlay() { bPlaying = !bPlaying; }
+	void TogglePlay() { bPlaying = !bPlaying && !bDone; }
 	void Faster();
 	void Slower();
-	void Restart() { Min = Begin; bPlaying = true; }
+	void Restart() { Min = Begin; bPlaying = true; bDone = false; }
 	FString Clock(float M) const;
 	// the player at the wheel of vehicle Vi (-1: nobody): the timetable leaves it alone; let go, it is back on it
 	void Drive(int32 Vi) { Driven = Vi; }
@@ -93,7 +94,7 @@ private:
 	float BatteryKwh = 41.3f;
 	int32 Customers = 0;
 	float Begin = -35.f, End = 480.f, Min = -35.f;
-	bool bPlaying = true;
+	bool bPlaying = true, bDone = false;
 	int32 Driven = -1;
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross (Load: the depot's legs on a road)
 	float DrivenSteer = 0.f;

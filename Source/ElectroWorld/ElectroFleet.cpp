@@ -330,7 +330,14 @@ bool AElectroFleet::Load()
 			N.Value.Kerb.Z = Ground(FVector2D(N.Value.Pos), 8000.f);
 		}
 	}
-	Min = FMath::Clamp(120.f, Begin, End);  // the day opens at 10:00 (plan minute 0 is 08:00): daylight, the vans out on their rounds; R from the start
+	// the day opens half a minute before the first van leaves the depot (08:30: daylight), playing: the routing
+	// starts by itself as the game opens
+	float First = End;
+	for (const FVehicle& V : Fleet)
+	{
+		First = FMath::Min(First, V.Stops.Num() ? V.Stops[0].Dep : First);
+	}
+	Min = FMath::Clamp(First - .5f, Begin, End);
 	return Fleet.Num() > 0;
 }
 
@@ -449,16 +456,18 @@ void AElectroFleet::Tick(float DeltaSeconds)
 	if (bPlaying && !(Hud && Hud->IsLoading()))  // the day starts when the loading screen lifts
 	{
 		Min += DeltaSeconds * Rate;
-		if (Min > End)
+		if (Min > End)  // the last van is back: the day stands still at its end (R: again), not round again by itself
 		{
-			Min = Begin;  // the day again
+			Min = End;
+			bPlaying = false;
+			bDone = true;
 		}
 	}
-	if (bClock)  // the sun follows the plan: minute 0 is 08:00
+	if (bClock)  // the sun follows the plan: minute 0 is 09:00 (the first van leaves at 08:30, in daylight)
 	{
 		for (TActorIterator<AElectroDayNight> It(GetWorld()); It; ++It)
 		{
-			It->SetHour(8.f + Min / 60.f);
+			It->SetHour(9.f + Min / 60.f);
 		}
 	}
 	for (int32 Vi = 0; Vi < Fleet.Num(); ++Vi)
@@ -677,7 +686,7 @@ void AElectroFleet::Slower()
 
 FString AElectroFleet::Clock(float M) const
 {
-	const int32 T = FMath::RoundToInt(480.f + M);  // plan minute 0 is 08:00
+	const int32 T = FMath::RoundToInt(540.f + M);  // plan minute 0 is 09:00
 	return FString::Printf(TEXT("%02d:%02d"), FMath::FloorToInt(T / 60.f), ((T % 60) + 60) % 60);
 }
 

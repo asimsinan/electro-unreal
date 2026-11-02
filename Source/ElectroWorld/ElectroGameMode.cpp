@@ -323,7 +323,7 @@ void AElectroFlyPawn::FleetRestart()
 	{
 		F->Restart();
 		F->bClock = true;
-		Say(6, TEXT("Gün baştan: 07:25, araçlar depoda"));
+		Say(6, TEXT("Gün baştan: araçlar depoda"));
 	}
 }
 
@@ -706,13 +706,13 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		Throttle = FMath::Clamp(Throttle + (PC->IsInputKeyDown(EKeys::Up) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Down) ? 1.f : 0.f), -1.f, 1.f);
 		Steer = FMath::Clamp(Steer + (PC->IsInputKeyDown(EKeys::Right) ? 1.f : 0.f) - (PC->IsInputKeyDown(EKeys::Left) ? 1.f : 0.f), -1.f, 1.f);
 	}
-	// an electric van in town: up to 50 km/h (0-50 in about 5 s), brakes at 9 m/s², backs at up to 12 km/h, rolls to a
-	// stop with nothing pressed
-	const float Max = 1390.f;
+	// an electric van: up to 100 km/h (0-50 in about 5 s, the pull fading towards the top as an electric motor's
+	// does), brakes at 9 m/s², backs at up to 12 km/h, rolls to a stop with nothing pressed
+	const float Max = 2780.f;
 	float Acc;
 	if (Throttle > 0.f)
 	{
-		Acc = DriveSpeed < -1.f ? 900.f : 270.f * Throttle;
+		Acc = DriveSpeed < -1.f ? 900.f : 270.f * Throttle * FMath::Clamp(1.4f - DriveSpeed / Max, .25f, 1.f);
 	}
 	else if (Throttle < 0.f)
 	{
@@ -724,8 +724,8 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	}
 	const float Was = DriveSpeed;
 	DriveSpeed = FMath::Clamp(DriveSpeed + Acc * Dt, -330.f, Max);
-	// the wheels turn up to 32° at a crawl, 10° at full speed, and back when let go; a 3 m wheelbase
-	Wheel = FMath::FInterpTo(Wheel, Steer * FMath::Lerp(32.f, 10.f, FMath::Clamp(FMath::Abs(DriveSpeed) / Max, 0.f, 1.f)), Dt, 5.f);
+	// the wheels turn up to 32° at a crawl, 9° at 50 km/h, 6° from 58 km/h, and back when let go; a 3 m wheelbase
+	Wheel = FMath::FInterpTo(Wheel, Steer * FMath::Lerp(32.f, 6.f, FMath::Clamp(FMath::Abs(DriveSpeed) / 1600.f, 0.f, 1.f)), Dt, 5.f);
 	DriveYaw += FMath::RadiansToDegrees(DriveSpeed / 300.f * FMath::Tan(FMath::DegreesToRadians(Wheel))) * Dt;
 	const FVector Fwd = FRotator(0.f, DriveYaw, 0.f).Vector();
 	const FVector Rt(-Fwd.Y, Fwd.X, 0.f);
@@ -777,7 +777,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	}
 	// on its springs: the nose up a little accelerating, down braking; leaning out of a turn
 	Lean = FMath::FInterpTo(Lean, FMath::Clamp((DriveSpeed - Was) / Dt / 900.f * 2.f, -2.5f, 1.5f), Dt, 4.f);
-	Sway = FMath::FInterpTo(Sway, FMath::Clamp(-Wheel * DriveSpeed / Max * .25f, -3.f, 3.f), Dt, 4.f);
+	Sway = FMath::FInterpTo(Sway, FMath::Clamp(-Wheel * DriveSpeed / 1390.f * .25f, -3.f, 3.f), Dt, 4.f);
 	T->SetWorldLocationAndRotation(DrivePos, FRotator(Pitch + Lean, DriveYaw, Sway));
 	F->SetSteer(Wheel);
 	// the camera as in a driving game: round a point over the van's roof a little ahead of its middle, DriveDist away,

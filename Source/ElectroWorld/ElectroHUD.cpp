@@ -400,7 +400,7 @@ void AElectroHUD::DrawFleetPanel()
 	const int32 N = F->Vehicles().Num();
 	const float H = 76.f + Row * N + 26.f;
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .58f), X, 16.f, W, H);
-	DrawText(FString::Printf(TEXT("ELECTRO filo  ·  %s  ·  %s ×%d%s"), *F->Clock(M), F->IsPlaying() ? TEXT("▶") : TEXT("❚❚"), FMath::RoundToInt(F->Rate * 60.f), F->Rate * 60.f < 1.5f ? TEXT(" gerçek zaman") : TEXT("")), FLinearColor(1.f, .85f, .35f),
+	DrawText(FString::Printf(TEXT("ELECTRO filo  ·  %s  ·  %s ×%d%s"), *F->Clock(M), F->IsDone() ? TEXT("✓ rotalama bitti, R: baştan") : F->IsPlaying() ? TEXT("▶") : TEXT("❚❚"), FMath::RoundToInt(F->Rate * 60.f), F->Rate * 60.f < 1.5f ? TEXT(" gerçek zaman") : TEXT("")), FLinearColor(1.f, .85f, .35f),
 		X + 12.f, 24.f, nullptr, 1.25f);
 	DrawText(FString::Printf(TEXT("Teslim edilen müşteri: %d / %d"), F->Served(M), F->CustomerCount()), FLinearColor::White, X + 12.f, 50.f, nullptr, 1.05f);
 	for (int32 vi = 0; vi < N; ++vi)
@@ -554,13 +554,14 @@ void AElectroHUD::DrawFleetOnMap(TFunctionRef<FVector2D(const FVector2D&)> ToMap
 
 void AElectroHUD::DrawGauge()
 {
-	// a round gauge in the lower right, as a driving game's: a dark disc, the scale 0-60 km/h along 270 degrees with a
-	// tick every 10, the speed's arc filled in ELECTRO's blue, the needle; the speed large in the middle, the gear and
+	// a round gauge in the lower right, as a driving game's: a dark disc, the scale 0-120 km/h along 270 degrees with a
+	// tick every 20, the speed's arc filled in ELECTRO's blue, the needle; the speed large in the middle, the gear and
 	// the battery under it
 	const float R = 92.f, CX = Canvas->ClipX - R - 34.f, CY = Canvas->ClipY - R - 52.f;
-	auto At = [&](float Kph, float Rad)  // the scale: 0 at 225 degrees (lower left), 60 at -45 (lower right), clockwise
+	const float Top = 120.f;
+	auto At = [&](float Kph, float Rad)  // the scale: 0 at 225 degrees (lower left), Top at -45 (lower right), clockwise
 	{
-		const float A = FMath::DegreesToRadians(225.f - 270.f * FMath::Clamp(Kph / 60.f, 0.f, 1.f));
+		const float A = FMath::DegreesToRadians(225.f - 270.f * FMath::Clamp(Kph / Top, 0.f, 1.f));
 		return FVector2D(CX + FMath::Cos(A) * Rad, CY - FMath::Sin(A) * Rad);
 	};
 	TArray<FCanvasUVTri> Tris;
@@ -581,12 +582,12 @@ void AElectroHUD::DrawGauge()
 	const float Kph = FMath::Abs(Kmh);
 	for (int32 k = 0; k < 60; ++k)  // the track and the filled arc
 	{
-		const float S0 = k, S1 = k + 1;
-		const bool bOn = S1 <= Kph + .5f;
+		const float S0 = k * Top / 60.f, S1 = (k + 1) * Top / 60.f;
+		const bool bOn = S1 <= Kph + 1.f;
 		const FVector2D P0 = At(S0, R - 16.f), P1 = At(S1, R - 16.f);
 		DrawLine(P0.X, P0.Y, P1.X, P1.Y, bOn ? FLinearColor(.18f, .55f, 1.f, 1.f) : FLinearColor(1.f, 1.f, 1.f, .16f), bOn ? 7.f : 4.f);
 	}
-	for (int32 v = 0; v <= 60; v += 10)  // ticks and their figures
+	for (int32 v = 0; v <= Top; v += 20)  // ticks and their figures
 	{
 		const FVector2D A = At(v, R - 3.f), B = At(v, R - 8.f), L = At(v, R - 32.f);  // (outside the arc, short)
 		DrawLine(A.X, A.Y, B.X, B.Y, FLinearColor(1.f, 1.f, 1.f, .8f), 2.f);
