@@ -1272,7 +1272,44 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		{
 			V.Lag = FMath::Max(0.f, V.Lag - DeltaSeconds * Rate * .5f);
 		}
-		V.Comp->SetWorldLocationAndRotation(At, FRotator(0.f, V.Yaw, 0.f));
+		// on the ground where it is (1.6 m off the route's line, where the line's height is not the ground's: the camber,
+		// a kerb's slope), its axles each on it, tilted with the slope; lifted by what the ground under its middle stands
+		// over them (a crest). Level as before where nothing is under it (a tunnel)
+		FVector Place = At;
+		float Pitch = 0.f;
+		if (!V.bUnder)
+		{
+			static FCollisionQueryParams GroundQ = [this]
+			{
+				FCollisionQueryParams Q(TEXT("ElectroFleetGround"), true, this);
+				for (TActorIterator<AElectroInstances> It(GetWorld()); It; ++It)
+				{
+					Q.AddIgnoredActor(*It);
+				}
+				for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
+				{
+					Q.AddIgnoredActor(*It);
+				}
+				for (TActorIterator<AElectroCrowd> It(GetWorld()); It; ++It)
+				{
+					Q.AddIgnoredActor(*It);
+				}
+				return Q;
+			}();
+			FHitResult Hit;
+			float Zr = At.Z, Zf = At.Z, Zm = At.Z;
+			const bool bR = GetWorld()->LineTraceSingleByChannel(Hit, At - Fwd * 230.f + FVector(0, 0, 200.f), At - Fwd * 230.f - FVector(0, 0, 300.f), ECC_Visibility, GroundQ);
+			Zr = bR ? Hit.ImpactPoint.Z : Zr;
+			const bool bF = GetWorld()->LineTraceSingleByChannel(Hit, At + Fwd * 230.f + FVector(0, 0, 200.f), At + Fwd * 230.f - FVector(0, 0, 300.f), ECC_Visibility, GroundQ);
+			Zf = bF ? Hit.ImpactPoint.Z : Zf;
+			if (bR && bF)
+			{
+				Zm = GetWorld()->LineTraceSingleByChannel(Hit, At + FVector(0, 0, 200.f), At - FVector(0, 0, 300.f), ECC_Visibility, GroundQ) ? Hit.ImpactPoint.Z : Zm;
+				Place.Z = FMath::Max((Zr + Zf) * .5f, Zm);
+				Pitch = FMath::RadiansToDegrees(FMath::Atan2(Zf - Zr, 460.f));
+			}
+		}
+		V.Comp->SetWorldLocationAndRotation(Place, FRotator(Pitch, V.Yaw, 0.f));
 		V.Comp->SetVisibility(!V.bUnder, true);
 	}
 	Animate(DeltaSeconds);

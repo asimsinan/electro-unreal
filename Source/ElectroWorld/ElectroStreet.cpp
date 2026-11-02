@@ -141,6 +141,54 @@ void AElectroTraffic::BeginPlay()
 
 void AElectroTraffic::Spawn()
 {
+	// the lanes' heights (the street data's) onto the city's ground as it is built: every point traced from 3 m over it
+	// to 6 m under (nothing there, or the ground right at the start: from 10 m over), past the props, the vans and the
+	// people (where the data's height was low or high a car sank into the road, up to 3 m, or stood over it)
+	{
+		GroundQ = FCollisionQueryParams(TEXT("ElectroTraffic"), true, this);
+		for (TActorIterator<AElectroInstances> It(GetWorld()); It; ++It)
+		{
+			GroundQ.AddIgnoredActor(*It);
+		}
+		for (TActorIterator<AElectroFleet> It(GetWorld()); It; ++It)
+		{
+			GroundQ.AddIgnoredActor(*It);
+		}
+		for (TActorIterator<AElectroCrowd> It(GetWorld()); It; ++It)
+		{
+			GroundQ.AddIgnoredActor(*It);
+		}
+		const FCollisionQueryParams& Q = GroundQ;
+		for (const UStaticMesh* K : Kinds)
+		{
+			KindLen.Add(K ? K->GetBoundingBox().Max.X : 450.f);
+		}
+		int32 Points = 0, Off = 0;
+		float Worst = 0.f;
+		FHitResult Hit;
+		for (FElectroPath& L : Lanes)
+		{
+			for (int32 k = 0; k < L.P.Num(); ++k)
+			{
+				FVector& P = L.P[k];
+				const bool bNear = GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 300.f), P - FVector(0, 0, 600.f), ECC_Visibility, Q)
+					&& Hit.ImpactPoint.Z < P.Z + 280.f;
+				if (bNear || GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 1000.f), P - FVector(0, 0, 600.f), ECC_Visibility, Q))
+				{
+					const float Dz = FMath::Abs(Hit.ImpactPoint.Z - P.Z);
+					Off += Dz > 20.f;
+					Worst = FMath::Max(Worst, Dz);
+					P.Z = Hit.ImpactPoint.Z;
+				}
+				++Points;
+				if (k > 0)
+				{
+					L.Cum[k] = L.Cum[k - 1] + FVector::Dist(L.P[k - 1], P);
+				}
+			}
+		}
+		UE_LOG(LogElectro, Display, TEXT("Traffic: lanes onto the ground: %d points, %d off by more than 20 cm (at most %.0f cm)"), Points, Off, Worst);
+	}
 	// the lanes on the fleet's routes (any point of them in its cells: along them or across them): none of the cars
 	// there, now or later; the vans' streets are theirs alone
 	OnRoute.Init(false, Lanes.Num());
@@ -188,7 +236,7 @@ void AElectroTraffic::Spawn()
 			}
 			C.Index = Xf[C.Kind].Num();
 			FTransform T;
-			Place(C, T);
+			Place(C, T, FVector(1e9f));
 			Xf[C.Kind].Add(T);
 			Cars.Add(C);
 		}
@@ -251,9 +299,9 @@ bool AElectroTraffic::Blocking(const FVector& From, const FVector& Dir, float Le
 				for (int32 i : *L)
 				{
 					const FCar& C = Cars[i];
-					const FVector G = Xf[C.Kind][C.Index].GetLocation() - From;
-					const float Ahead = FVector::DotProduct(G, Dir);
-					if (Ahead > -230.f && Ahead < Len + 230.f && FMath::Abs(FVector::CrossProduct(Dir, G).Z) < HalfWidth + 95.f && FMath::Abs(G.Z) < 300.f)
+					const FVector G = C.Mid - From;
+					const float Ahead = FVector::DotProduct(G, Dir), Half = KindLen.IsValidIndex(C.Kind) ? KindLen[C.Kind] * .5f : 230.f;
+					if (Ahead > -Half && Ahead < Len + Half && FMath::Abs(FVector::CrossProduct(Dir, G).Z) < HalfWidth + 95.f && FMath::Abs(G.Z) < 300.f)
 					{
 						return true;
 					}
@@ -276,12 +324,12 @@ FVector AElectroTraffic::PushOut(const FVector& P, float R) const
 			{
 				for (int32 i : *L)
 				{
-					// the car a box 4.6 x 1.9 m: out of its nearer long side or end
-					const FTransform& T = Xf[Cars[i].Kind][Cars[i].Index];
-					const FVector Fwd = T.GetRotation().GetForwardVector(), Rt(-Fwd.Y, Fwd.X, 0.f);
-					const FVector G = P - T.GetLocation();
+					// the car a box its length by 1.9 m round its middle: out of its nearer long side or end
+					const FCar& Car = Cars[i];
+					const FVector Fwd = Car.Fwd, Rt(-Fwd.Y, Fwd.X, 0.f);
+					const FVector G = P - Car.Mid;
 					const float A = FVector::DotProduct(G, Fwd), B = FVector::DotProduct(G, Rt);
-					const float Ia = 230.f + R - FMath::Abs(A), Ib = 95.f + R - FMath::Abs(B);
+					const float Ia = (KindLen.IsValidIndex(Car.Kind) ? KindLen[Car.Kind] * .5f : 230.f) + R - FMath::Abs(A), Ib = 95.f + R - FMath::Abs(B);
 					if (Ia > 0.f && Ib > 0.f && FMath::Abs(G.Z) < 300.f)
 					{
 						Out += Ia < Ib ? Fwd * FMath::Sign(A) * Ia : Rt * FMath::Sign(B) * Ib;
@@ -293,12 +341,54 @@ FVector AElectroTraffic::PushOut(const FVector& P, float R) const
 	return Out;
 }
 
-void AElectroTraffic::Place(FCar& C, FTransform& Out) const
+void AElectroTraffic::Place(FCar& C, FTransform& Out, const FVector& Cam) const
 {
-	FVector Pos, Dir;
-	Lanes[C.Lane].At(C.S, Pos, Dir);
-	const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(Dir.Z, FVector(Dir.X, Dir.Y, 0).Size()));
-	Out = FTransform(FRotator(Pitch, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), 0.f), Pos);
+	// S its middle; the model's origin its rear (its length ahead of it): the rear and the front each on the lane
+	// (straight on past its ends), the body from one to the other, not along the lane at the rear only (its nose had
+	// gone into the road where the slope grew, a bus's by most); near the camera (300 m) both on the ground as traced,
+	// and the whole lifted by what the ground at its middle stands over the line between them (a crest under it)
+	const FElectroPath& L = Lanes[C.Lane];
+	const float Half = (KindLen.IsValidIndex(C.Kind) ? KindLen[C.Kind] : 450.f) * .5f;
+	FVector Mid, Dir, Rear, Front, D;
+	L.At(C.S, Mid, Dir);
+	if (C.S - Half >= 0.f)
+	{
+		L.At(C.S - Half, Rear, D);
+	}
+	else
+	{
+		Rear = Mid - Dir * Half;
+	}
+	if (C.S + Half <= L.Length())
+	{
+		L.At(C.S + Half, Front, D);
+	}
+	else
+	{
+		Front = Mid + Dir * Half;
+	}
+	if (FVector::DistSquared2D(Mid, Cam) < 3e4f * 3e4f)
+	{
+		FHitResult Hit;
+		for (FVector* E : {&Rear, &Front})
+		{
+			if (GetWorld()->LineTraceSingleByChannel(Hit, *E + FVector(0, 0, 150.f), *E - FVector(0, 0, 250.f), ECC_Visibility, GroundQ))
+			{
+				E->Z = Hit.ImpactPoint.Z;
+			}
+		}
+		const FVector Centre = (Rear + Front) * .5f;
+		if (GetWorld()->LineTraceSingleByChannel(Hit, Centre + FVector(0, 0, 150.f), Centre - FVector(0, 0, 250.f), ECC_Visibility, GroundQ) && Hit.ImpactPoint.Z > Centre.Z)
+		{
+			Rear.Z += Hit.ImpactPoint.Z - Centre.Z;
+			Front.Z += Hit.ImpactPoint.Z - Centre.Z;
+		}
+	}
+	const FVector Body = Front - Rear;
+	const FRotator Rot(FMath::RadiansToDegrees(FMath::Atan2(Body.Z, FMath::Max(Body.Size2D(), 1.f))), FMath::RadiansToDegrees(FMath::Atan2(Body.Y, Body.X)), 0.f);
+	C.Fwd = Rot.Vector();
+	C.Mid = Rear + C.Fwd * Half;
+	Out = FTransform(Rot, Rear);
 }
 
 void AElectroTraffic::Tick(float DeltaSeconds)
@@ -318,7 +408,7 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 	Grid.Reset();
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
-		Grid.FindOrAdd(CarCell(Xf[Cars[i].Kind][Cars[i].Index].GetLocation())).Add(i);
+		Grid.FindOrAdd(CarCell(Cars[i].Mid)).Add(i);
 	}
 	// what a car stops for, ahead of it on its way (from its middle, 9 m, a bus 11 m; 1.7 m either side of its line):
 	// the player walking, a van of the fleet (2.2 m wide), someone walking (near the camera, where the people are),
@@ -356,8 +446,7 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
 		const FCar& C = Cars[i];
-		const FTransform& T = Xf[C.Kind][C.Index];
-		const FVector Pos = T.GetLocation(), Fwd = T.GetRotation().GetForwardVector(), Rt(-Fwd.Y, Fwd.X, 0.f);
+		const FVector Pos = C.Mid, Fwd = C.Fwd, Rt(-Fwd.Y, Fwd.X, 0.f);
 		const float Reach = C.Kind == Kinds.Num() - 1 ? 1100.f : 900.f;
 		auto InFront = [&](const FVector& P, float Half)
 		{
@@ -408,7 +497,7 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 				{
 					for (int32 j : *L)
 					{
-						const FVector Pj = Xf[Cars[j].Kind][Cars[j].Index].GetLocation();
+						const FVector Pj = Cars[j].Mid;
 						const float D = FVector::DistSquared2D(Pj, Pos);
 						if (j != i && D < Nearest && InFront(Pj, 190.f))
 						{
@@ -441,7 +530,7 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 			C.Lane = NextLane(C.Lane);
 		}
 	}
-	// the queue on each lane: nobody closer than 8 m (a bus 15 m) behind the car ahead
+	// the queue on each lane: nobody closer than 3.5 m behind the car ahead (bumper to bumper; S is their middles)
 	TMap<int32, TArray<int32>> OnLane;
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
@@ -454,13 +543,14 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 		{
 			const FCar& Ahead = Cars[L.Value[k - 1]];
 			FCar& Behind = Cars[L.Value[k]];
-			Behind.S = FMath::Min(Behind.S, Ahead.S - (Ahead.Kind == Kinds.Num() - 1 ? 1500.f : 800.f));
+			const float Gap = (KindLen.IsValidIndex(Ahead.Kind) ? KindLen[Ahead.Kind] : 450.f) * .5f + (KindLen.IsValidIndex(Behind.Kind) ? KindLen[Behind.Kind] : 450.f) * .5f + 350.f;
+			Behind.S = FMath::Min(Behind.S, Ahead.S - Gap);
 			Behind.S = FMath::Max(Behind.S, 0.f);
 		}
 	}
 	for (FCar& C : Cars)
 	{
-		Place(C, Xf[C.Kind][C.Index]);
+		Place(C, Xf[C.Kind][C.Index], bCam ? Cam : FVector(1e9f));
 	}
 	for (int32 k = 0; k < Comps.Num(); ++k)
 	{

@@ -53,8 +53,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Electro") int32 MaxCars = 3500;
 
 private:
-	struct FCar { int32 Lane = 0; float S = 0.f; int32 Kind = 0; int32 Index = 0; float Wait = 0.f; };
-	void Place(FCar& C, FTransform& Out) const;
+	// S: its middle along its lane; Mid, Fwd: where its middle is and the way it faces (Place: its model's origin is
+	// its rear)
+	struct FCar { int32 Lane = 0; float S = 0.f; int32 Kind = 0; int32 Index = 0; float Wait = 0.f; FVector Mid = FVector::ZeroVector, Fwd = FVector::ForwardVector; };
+	void Place(FCar& C, FTransform& Out, const FVector& Cam) const;
+	TArray<float> KindLen;  // each kind's length (cm)
+	FCollisionQueryParams GroundQ;  // the city's ground only: not the props, the vans, the people, the cars
 	int32 NextLane(int32 Lane);
 	void Spawn();  // the cars, on the first tick: the fleet's routes are known by then
 	bool bSpawned = false;
