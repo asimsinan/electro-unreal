@@ -186,15 +186,18 @@ def loft(name, mat, us, zs, off):
 
 
 def arch(o):
-    """The front wheel's arch cut out of o."""
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.47, depth=2.4, location=(1.84, 0, 0.36), rotation=(math.radians(90), 0, 0))
-    cyl = bpy.context.object
-    cyl.data.materials.append(MAT["trk_plastic"])  # (the cut's faces black plastic: the wheel well's liner)
-    m = o.modifiers.new("arch", "BOOLEAN")
-    m.operation, m.object, m.solver = "DIFFERENCE", cyl, "EXACT"
-    bpy.context.view_layer.objects.active = o
-    bpy.ops.object.modifier_apply(modifier="arch")
-    bpy.data.objects.remove(cyl)
+    """The front wheels' arches cut out of o: on each side a well as deep as the wheel (|y| 0.56 out: the wheel is
+    0.61-0.82), closed by its liner's back wall, not a tunnel through the nose (seen from aside, the tunnel's far
+    end showed behind the wheel and it looked shifted)."""
+    for s in (-1.0, 1.0):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.47, depth=0.64, location=(1.84, s * 0.88, 0.36), rotation=(math.radians(90), 0, 0))
+        cyl = bpy.context.object
+        cyl.data.materials.append(MAT["trk_plastic"])  # (the cut's faces black plastic: the wheel well's liner)
+        m = o.modifiers.new("arch", "BOOLEAN")
+        m.operation, m.object, m.solver = "DIFFERENCE", cyl, "EXACT"
+        bpy.context.view_layer.objects.active = o
+        bpy.ops.object.modifier_apply(modifier="arch")
+        bpy.data.objects.remove(cyl)
     return o
 
 
@@ -395,9 +398,8 @@ for s in (-1.0, 1.0):
     parts.append(part("door_handle", "trk_chrome", (0.02, 0.022, 0.16), (RX - 0.016, s * 0.06, 1.27)))
     for hz in (0.82, 1.52, 2.14):
         parts.append(part("hinge", "trk_gloss", (0.03, 0.05, 0.09), (RX - 0.012, s * 0.86, hz)))
-    # the sliding door's edges (narrow dark gaps) and the cover of its rail along the back of the box
-    for gx in (0.70, -0.62):
-        parts.append(part("door_gap", "trk_gloss", (0.008, 0.006, 1.62), (gx, s * (NY + 0.012), 1.42)))
+    # the cover of the sliding door's rail along the back of the box (no dark strips for the door's edges: 1 cm off the
+    # box they read as black strokes through the lettering)
     parts.append(part("rail_cover", "trk_gloss", (1.36, 0.022, 0.035), (-1.30, s * (NY + 0.016), 2.05)))
 parts.append(part("door_split", "trk_gloss", (0.006, 0.008, 1.72), (RX - 0.004, 0, 1.43)))
 parts.append(part("brake_third", "trk_tail", (0.02, 0.36, 0.03), (RX - 0.012, 0, 2.31)))
