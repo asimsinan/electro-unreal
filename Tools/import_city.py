@@ -308,6 +308,9 @@ def digest(gltf):
     return h.hexdigest()
 
 
+CHANGED = []  # (folder in the content, name) of the meshes imported in this run
+
+
 def import_changed(folder, names, dest):
     todo, sums = [], {}
     for n in names:
@@ -315,6 +318,7 @@ def import_changed(folder, names, dest):
         sums[n] = digest(f)
         if os.environ.get("REIMPORT") or DONE.get(n) != sums[n] or not eal.does_asset_exist(f"{dest}/{n}/StaticMeshes/{n}"):
             todo.append(f)
+            CHANGED.append((dest, n))
     for i in range(0, len(todo), 40):
         import_files(todo[i:i + 40], dest)
         say("imported %d / %d changed (%s)" % (min(i + 40, len(todo)), len(todo), os.path.basename(folder)))
@@ -337,6 +341,14 @@ def mesh(folder, name):
     return None
 
 
+if os.environ.get("MESHES_ONLY"):  # the changed squares' meshes alone, in place (U53): the level's actors, the props,
+    # the sea and the later scripts' changes untouched (the squares must be the same ones, at the same places)
+    for folder, n in CHANGED:
+        sm = mesh(folder, n)
+        if sm:
+            assign(sm)
+    say("meshes only: %d changed, the level untouched" % len(CHANGED))
+    raise SystemExit
 # ---- the level
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)
 eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)

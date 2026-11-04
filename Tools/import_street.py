@@ -151,6 +151,11 @@ SLOTS = {
     "crane": ((.75, .6, .1), 0, .5, None, False, False), "funnel_ship": ((.7, .2, .05), 0, .5, None, False, False),
     "boat_hull": ((.85, .85, .8), 0, .5, None, False, False), "boat_band": ((.1, .3, .6), 0, .5, None, False, False),
     "boat_house": ((.85, .85, .8), 0, .5, None, False, False),
+    # the balconies (U53.4): the slab's concrete and its tiled floor, the painted steel railing, the parapet's plaster,
+    # the closing-in's aluminium
+    "slab": ((.55, .53, .5), 0, .9, None, False, False), "slab_top": ((.42, .36, .3), 0, .7, None, False, False),
+    "railing": ((.03, .03, .035), .5, .45, None, False, False), "parapet": ((.66, .62, .55), 0, .92, None, False, False),
+    "alu": ((.7, .71, .73), .9, .35, None, False, False),
 }
 MI = {}
 for slot, (rgb, metal, rough, glow, two, use_pal) in SLOTS.items():
@@ -226,7 +231,7 @@ if fw:
 
 # ---- the models
 NAMES = ["sedan", "taxi", "hatch", "suv", "van", "bus", "tram", "dish", "solar", "antenna", "chimney", "ac_roof", "ac", "bench", "bin",
-         "bollards", "ferry", "ship", "boat"]
+         "bollards", "ferry", "ship", "boat", "balcony_bar", "balcony_wall", "balcony_glass"]
 import_files([os.path.join(ST, n + ".gltf") for n in NAMES], GAME)
 
 

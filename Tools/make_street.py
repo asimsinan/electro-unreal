@@ -6,6 +6,8 @@
 #              where the cabin is, tyres and rims, lamps (lit at night)
 #   roofs      dish (an 80 cm satellite dish towards Türksat), solar (a solar water heater: two panels and its tank),
 #              antenna (a TV mast with a yagi), chimney, ac_roof (a condenser), ac (a split unit's outdoor box, on walls)
+#   balconies  balcony_bar (a steel railing), balcony_wall (a plastered parapet), balcony_glass (closed in with glass)
+#              on a 2.6 m slab (U53.4)
 #   furniture  bench (wooden slats on cast iron), bin (a steel litter bin), bollards (four black posts)
 #   boats      ferry (Şehir Hatları's vapur, 70 m: white hull and decks, the funnel, the wheelhouse), ship (a 140 m
 #              freighter going up or down the Bosphorus), boat (an 8 m fishing boat)
@@ -302,6 +304,77 @@ m.box((.33, .16, .05), (.335, .37, .5), "ac_grille")
 for sy in (-.3, .3):
     m.box((0, sy - .015, -.05), (.36, sy + .015, -.01), "metal_grey")
 m.cyl((.05, .35, .4), (0, .35, .4), .012, "trim", sides=6)  # the pipes into the wall
+m.write()
+
+# ---------------------------------------------------------------- balconies (U53.4)
+# An Istanbul apartment's balcony on a 3 m bay: the slab 2.6 m along the wall, 1.1 m out, 16 cm thick with a drip edge,
+# its top at z = 0 (the floor's level); x out of the wall at x = 0. Three kinds:
+#   balcony_bar     a painted steel railing: posts, top and bottom rails, square balusters every 12 cm, 1.05 m high
+#   balcony_wall    a plastered parapet 1 m high with its coping (the 1970s-80s apartments)
+#   balcony_glass   the parapet and over it aluminium-framed glass to the slab above (a balcony closed in by its owner)
+BW, BD = 1.3, 1.1  # half its length, its depth
+
+
+def side(sy, inset):
+    """The y range of a side piece inset from the end sy (-1 or 1)."""
+    return (BW - inset, BW) if sy > 0 else (-BW, -BW + inset)
+
+
+def balcony_slab(m):
+    m.box((0, -BW, -.16), (BD, BW, 0), "slab", top="slab_top")
+    m.box((BD - .05, -BW, -.2), (BD, BW, -.16), "slab")  # the drip edge
+
+
+def parapet(m, h=1.0):
+    m.box((BD - .1, -BW, 0), (BD, BW, h), "parapet")
+    m.box((BD - .13, -BW - .02, h), (BD + .02, BW + .02, h + .05), "slab")  # the coping
+    for sy in (-1, 1):
+        y0, y1 = side(sy, .1)
+        m.box((0, y0, 0), (BD - .1, y1, h), "parapet")
+        y0, y1 = side(sy, .13)
+        m.box((0, y0 - (0 if sy > 0 else .02), h), (BD - .13, y1 + (.02 if sy > 0 else 0), h + .05), "slab")
+
+
+m = Model("balcony_bar")
+balcony_slab(m)
+for sx, sy in ((BD - .03, -BW + .03), (BD - .03, BW - .03), (.03, -BW + .03), (.03, BW - .03)):  # posts
+    m.box((sx - .025, sy - .025, 0), (sx + .025, sy + .025, 1.05), "railing")
+m.box((BD - .055, -BW, 1.0), (BD, BW, 1.05), "railing")  # top rails
+m.box((BD - .045, -BW, .08), (BD - .015, BW, .11), "railing")  # bottom rails
+for sy in (-1, 1):
+    y0, y1 = side(sy, .055)
+    m.box((0, y0, 1.0), (BD, y1, 1.05), "railing")
+    y0, y1 = side(sy, .045)
+    m.box((0, y0, .08), (BD, y1, .11), "railing")
+for k in range(int(2 * BW / .12)):  # balusters along the front and the sides
+    yy = -BW + .06 + k * .12
+    m.box((BD - .038, yy - .008, .11), (BD - .022, yy + .008, 1.0), "railing")
+for sy in (-1, 1):
+    for k in range(int(BD / .12)):
+        xx = .06 + k * .12
+        m.box((xx - .008, sy * (BW - .03) - .008, .11), (xx + .008, sy * (BW - .03) + .008, 1.0), "railing")
+m.write()
+
+m = Model("balcony_wall")
+balcony_slab(m)
+parapet(m)
+m.write()
+
+m = Model("balcony_glass")
+balcony_slab(m)
+parapet(m, .9)
+TOP = 2.84  # the slab above (a 3 m storey, its 16 cm slab)
+for k in range(5):  # mullions across the front, the side frames
+    yy = -BW + .03 + k * (2 * BW - .06) / 4
+    m.box((BD - .09, yy - .025, .95), (BD - .04, yy + .025, TOP), "alu")
+for sy in (-1, 1):
+    for xx in (.03, BD / 2):
+        m.box((xx - .025, sy * (BW - .05) - .025, .95), (xx + .025, sy * (BW - .05) + .025, TOP), "alu")
+m.box((BD - .09, -BW, .95), (BD - .04, BW, 1.0), "alu")  # sill and head
+m.box((BD - .09, -BW, TOP - .06), (BD - .04, BW, TOP), "alu")
+m.box((BD - .08, -BW + .03, 1.0), (BD - .07, BW - .03, TOP - .06), "glass")  # the panes
+for sy in (-1, 1):
+    m.box((.03, sy * (BW - .05) - .005, 1.0), (BD - .09, sy * (BW - .05) + .005, TOP - .06), "glass")
 m.write()
 
 # ---------------------------------------------------------------- furniture
