@@ -30,6 +30,10 @@ public:
 	// four per vehicle (front left, front right, rear left, rear right), their pivot at the van's (the model's frame): each
 	// on a hub at its centre, rolling as the van goes, the front ones steering
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> WheelMeshes;
+	// the van model carries its own cab (van_v2: dashboard, seats, wheel and a "cab_nav" screen slot), so no separate one
+	// is fitted; the driver's eyes in the model's frame (cm; the old van's: over its left seat)
+	UPROPERTY(EditAnywhere, Category = "Electro") bool bOwnCab = false;
+	UPROPERTY(EditAnywhere, Category = "Electro") FVector DriverEye = FVector(178.f, -45.f, 195.f);
 	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> RouteMaterial;  // the route paint, "Color"
 	// the chargers at the plan's stations (make_charger.py, import_charger.py): a unit for each of a place's stations on its
 	// pavement facing the road, a green bay before each on the road

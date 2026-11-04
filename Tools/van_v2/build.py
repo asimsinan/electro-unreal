@@ -260,13 +260,13 @@ def arch_cutters():
 # blocking follows the reference: pearl silver body; a black greenhouse (cab glass and pillars) and a black band
 # under a silver roof edge; a dark solar roof; a black dotted band with a light line under the windscreen; a black
 # dotted glass rear with a red light frame; dark grey bumpers, sills and arches.
-def body_material():
+def body_material(bake=None):
     """The colour blocking measured on the reference (heights from its front view, 343 px per metre):
     windscreen base 1.14 m, dotted band down to 0.83 m with the light line at 0.93 m and a centre gap, the band
     wrapping round the nose to the door; corner slots 0.38-0.73 m with a light on their outer edge; plate 0.56 m;
     lower grille 0.23-0.33 m. Sides: black greenhouse and band, silver roof edge, dark sill and arches with a silver
     line, a dark rear corner column. Rear: black glass above 0.74 m with waves of blue dots, silver pillars."""
-    mat = bpy.data.materials.new("van_body"); b = NB(mat)
+    mat = bpy.data.materials.new("van_body" if bake is None else "bake_" + bake); b = NB(mat)
     x, y, z = b.x, b.y, b.z
     ay = b.ab(y)
     side = b.ss(0.50, 0.70, b.ab(b.ny))
@@ -341,7 +341,7 @@ def body_material():
     # rainbow along the body (pink at the front, yellow-green on the sliding door, cyan and blue to violet at the
     # rear), the bands leaning a little; head-on it is nearly white
     lw = b.N.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
-    fac = lw.outputs["Facing"]
+    fac = lw.outputs["Facing"] if bake is None else 0.30
     hue = b.m("FRACT", b.add(b.add(0.95, b.mul(b.sub(2.6, x), 0.15)),
                             b.add(b.mul(z, -0.12), b.add(b.mul(fac, 0.20), b.mul(b.noise(0.5, 2.0, 0.4), 0.10)))))
     hsv = b.N.new("ShaderNodeCombineColor"); hsv.mode = "HSV"
@@ -362,8 +362,8 @@ def body_material():
     paint = b.bsdf(paint_col, b.mixf(bumper, 0.45, 0.85), b.mixf(dirt, 0.15, 0.5), coat=b.mixf(dirt, 1.0, 0.3),
                    coat_rough=0.01, normal=paint_n)
     clad_n = b.bump(b.noise(900.0, 2.0, 0.5), 0.12, 0.001, normal=seam_n)
-    cladding = b.bsdf(b.mixc(dirt, (0.12, 0.125, 0.13), (0.16, 0.15, 0.13)), 0.25, b.mixf(dirt, 0.38, 0.6),
-                      coat=0.3, normal=clad_n)
+    clad_col = b.mixc(dirt, (0.12, 0.125, 0.13), (0.16, 0.15, 0.13))
+    cladding = b.bsdf(clad_col, 0.25, b.mixf(dirt, 0.38, 0.6), coat=0.3, normal=clad_n)
     chrome = b.bsdf((0.85, 0.86, 0.88), 1.0, 0.12)
     # glass
     spots = b.ss(0.10, 0.03, b.voronoi(55.0))
@@ -415,6 +415,28 @@ def body_material():
     sh = b.mixs(solar, sh, solar_sh)
 
     sh = b.mixs(plate_rec, sh, dark_panel)
+    if bake is not None:   # one channel of the same layering as an emission, for baking into a texture
+        BK = (0.0, 0.0, 0.0)
+        # in a game engine a metallic paint shows the street it mirrors: the bake keeps the paint mostly dielectric
+        base = dict(color=paint_col, metal=b.mixf(bumper, 0.12, 0.55), rough=b.mixf(dirt, 0.22, 0.5), emit=BK)
+        layers = [(clad, dict(color=clad_col, metal=0.25, rough=b.mixf(dirt, 0.38, 0.6), emit=BK)),
+                  (sill_line, dict(color=(0.85, 0.86, 0.88), metal=1.0, rough=0.12, emit=BK)),
+                  (black, dict(color=(0.006, 0.006, 0.007), metal=0.0, rough=0.05, emit=BK)),
+                  (glass, dict(color=(0.02, 0.024, 0.028), metal=0.0, rough=0.03, emit=BK)),
+                  (nose, dict(color=(0.025, 0.026, 0.028), metal=0.2, rough=0.25, emit=BK)),
+                  (dots, dict(color=(0.80, 0.82, 0.85), metal=1.0, rough=0.18, emit=(0.48, 0.54, 0.60))),
+                  (rear_glass, dict(color=(0.006, 0.006, 0.007), metal=0.0, rough=0.05, emit=BK)),
+                  (rdots, dict(color=(0.45, 0.52, 0.60), metal=1.0, rough=0.25,
+                               emit=b.mixc(b.add(0.08, b.mul(field, 2.2)), BK, (0.25, 0.62, 1.0)))),
+                  (solar, dict(color=sol_col, metal=0.2, rough=0.25, emit=BK)),
+                  (plate_rec, dict(color=(0.025, 0.026, 0.028), metal=0.2, rough=0.25, emit=BK))]
+        colour = bake in ("color", "emit")
+        v = base[bake]
+        for m, P in layers:
+            v = b.mixc(m, v, P[bake]) if colour else b.mixf(m, v, P[bake])
+        em = b.N.new("ShaderNodeEmission"); b._in(em.inputs["Color"], v); em.inputs["Strength"].default_value = 1.0
+        b.output(em.outputs[0])
+        return mat
     inside = b.bsdf((0.035, 0.036, 0.038), 0.0, 0.7)
     sh = b.mixs(b.geo.outputs["Backfacing"], sh, inside)
     b.output(sh)
@@ -1013,6 +1035,173 @@ def render_setup():
     except Exception: pass
     sc.view_settings.exposure = -0.15
 
+# ---------------------------------------------------------------------------------------------------------------
+# The game asset (--export): the van as Import/van_v2/electro_van_v2.glb for Unreal (import_van_v2.py). The body is
+# one shader of exact masks, which Unreal cannot read, so it is baked into textures (colour, roughness and metal,
+# normal, glow) on a lighter mesh; the glass is cut out as its own part; the other parts get plain materials. The
+# meshes and slot names are the old van's: the body "electro_truck" and "wheel_fl/fr/rl/rr" in the van's frame,
+# "trk_glass", "trk_tail" (the brake light), "trk_tyre", and "cab_nav" for the cab's navigation screen.
+TEX = int(arg("--tex", "4096"))
+
+def _rbox(px, py, cx, cy, hx, hy, r):
+    qx, qy = abs(px - cx) - hx + r, abs(py - cy) - hy + r
+    return math.hypot(max(qx, 0.0), max(qy, 0.0)) + min(max(qx, qy), 0.0) - r
+
+def _in_glass(co, n):
+    x, y, z = co
+    if 0.30 < n.z < 0.86 and _rbox(x, y, 1.855, 0.0, 0.50, 0.72, 0.12) + 0.035 < -0.004:
+        return True
+    xline = 2.27 - 1.04 * (z - 1.11)
+    d = max(0.68 - x, 1.20 - z, z - 1.99, (x - xline) * 0.69)
+    return abs(n.y) > 0.6 and d + 0.018 < -0.004
+
+def _plain(mat):
+    """a node-built material as one Principled BSDF with constants, which glTF carries"""
+    look = {"tyre": ((0.02, 0.02, 0.022), 0.0, 0.8), "rim": ((0.015, 0.015, 0.017), 0.3, 0.2),
+            "rotor": ((0.30, 0.29, 0.28), 1.0, 0.45), "flare": ((0.07, 0.072, 0.078), 0.0, 0.55),
+            "seat": ((0.28, 0.27, 0.26), 0.0, 0.75), "bumper_mesh": ((0.01, 0.01, 0.012), 0.0, 0.4)}
+    key = next((k for k in look if mat.name.startswith(k)), None)
+    if key is None:
+        return
+    col, met, rough = look[key]
+    nt = mat.node_tree
+    for n in list(nt.nodes):
+        if n.type != "OUTPUT_MATERIAL": nt.nodes.remove(n)
+    p = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    p.inputs["Base Color"].default_value = (*col, 1); p.inputs["Metallic"].default_value = met
+    p.inputs["Roughness"].default_value = rough
+    nt.links.new(p.outputs[0], [n for n in nt.nodes if n.type == "OUTPUT_MATERIAL"][0].inputs["Surface"])
+
+def _as_mesh(o):
+    """the object as an evaluated mesh object in world space (curves, text, modifiers applied)"""
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    me.transform(o.matrix_world)
+    m = bpy.data.objects.new(o.name + "_m", me); sc.collection.objects.link(m)
+    return m
+
+def _join(objs, name):
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in objs: o.select_set(True)
+    bpy.context.view_layer.objects.active = objs[0]
+    if len(objs) > 1: bpy.ops.object.join()
+    o = bpy.context.view_layer.objects.active; o.name = name; o.data.name = name
+    return o
+
+def export_game(body):
+    pr = bpy.context.preferences.addons["cycles"].preferences
+    pr.compute_device_type = "METAL"; pr.get_devices()
+    for d in pr.devices: d.use = d.type == "METAL"
+    sc.render.engine = "CYCLES"; sc.cycles.device = "GPU"; sc.cycles.samples = 4
+    # 1. the body at one subdivision level, the arches and recesses cut, as a plain mesh
+    body.modifiers["subsurf"].levels = 1
+    bpy.context.view_layer.update()
+    gb = _as_mesh(body); gb.name = "body_game"
+    for i in range(len(gb.data.materials)):   # the shader slot keeps the masks for baking
+        pass
+    # 2. the glass faces apart (both windscreen and the cab door windows; the black frit hides their edge)
+    bm = bmesh.new(); bm.from_mesh(gb.data); bm.faces.ensure_lookup_table()
+    glass_idx = len(gb.data.materials)
+    gmat = bpy.data.materials.new("trk_glass"); gmat.use_nodes = True
+    gp = gmat.node_tree.nodes["Principled BSDF"]; gp.inputs["Base Color"].default_value = (0.02, 0.025, 0.03, 1)
+    gp.inputs["Roughness"].default_value = 0.02; gp.inputs["Alpha"].default_value = 0.4
+    gb.data.materials.append(gmat)
+    ng = 0
+    for f in bm.faces:
+        if f.material_index == 0 and all(_in_glass(v.co, f.normal) for v in f.verts):
+            f.material_index = glass_idx; ng += 1
+    bm.to_mesh(gb.data); bm.free()
+    print("EXPORT glass faces", ng, "of", len(gb.data.polygons))
+    # 3. UVs and the bakes: one texture set for the painted faces
+    bpy.ops.object.select_all(action="DESELECT"); gb.select_set(True); bpy.context.view_layer.objects.active = gb
+    bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=0.002, area_weight=0.0)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    shader = gb.data.materials[0]
+    imgs = {}
+    def bake(channel, btype):
+        img = bpy.data.images.new("van_" + channel, TEX, TEX, alpha=False, float_buffer=False)
+        img.colorspace_settings.name = "sRGB" if channel in ("color", "emit") else "Non-Color"
+        mat = shader if channel == "normal" else body_material(bake=channel)
+        node = mat.node_tree.nodes.new("ShaderNodeTexImage"); node.image = img
+        mat.node_tree.nodes.active = node
+        gb.data.materials[0] = mat
+        bpy.ops.object.bake(type=btype, margin=8, use_clear=True)
+        mat.node_tree.nodes.remove(node)
+        imgs[channel] = img
+        print("EXPORT baked", channel)
+    for ch in ("color", "rough", "metal", "emit"):
+        bake(ch, "EMIT")
+    bake("normal", "NORMAL")
+    # roughness and metal into one glTF metallicRoughness image (G roughness, B metal)
+    n = TEX * TEX * 4
+    r = np.empty(n, np.float32); m_ = np.empty(n, np.float32)
+    imgs["rough"].pixels.foreach_get(r); imgs["metal"].pixels.foreach_get(m_)
+    orm = np.ones(n, np.float32); orm[1::4] = r[0::4]; orm[2::4] = m_[0::4]
+    im = bpy.data.images.new("van_orm", TEX, TEX, alpha=False); im.colorspace_settings.name = "Non-Color"
+    im.pixels.foreach_set(orm); imgs["orm"] = im
+    for k, im in imgs.items():
+        im.filepath_raw = os.path.join(OUT, "textures", f"van_{k}.png"); im.file_format = "PNG"
+        os.makedirs(os.path.dirname(im.filepath_raw), exist_ok=True); im.save()
+    # the body's game material: the baked set in one Principled BSDF
+    bmat = bpy.data.materials.new("van_body_baked"); bmat.use_nodes = True; nt = bmat.node_tree
+    pb = nt.nodes["Principled BSDF"]
+    def tex(name):
+        t = nt.nodes.new("ShaderNodeTexImage"); t.image = imgs[name]; return t
+    nt.links.new(tex("color").outputs[0], pb.inputs["Base Color"])
+    sep = nt.nodes.new("ShaderNodeSeparateColor"); nt.links.new(tex("orm").outputs[0], sep.inputs[0])
+    nt.links.new(sep.outputs[1], pb.inputs["Roughness"]); nt.links.new(sep.outputs[2], pb.inputs["Metallic"])
+    nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(tex("normal").outputs[0], nm.inputs["Color"])
+    nt.links.new(nm.outputs[0], pb.inputs["Normal"])
+    nt.links.new(tex("emit").outputs[0], pb.inputs["Emission Color"]); pb.inputs["Emission Strength"].default_value = 4.0
+    pb.inputs["Coat Weight"].default_value = 0.0
+    gb.data.materials[0] = bmat
+    # 4. the other parts: plain materials, the slot names the game knows
+    for mat in bpy.data.materials:
+        if mat.node_tree: _plain(mat)
+    rename = {"led_red": None, "screen": "cab_nav", "tyre": "trk_tyre"}
+    for old, new in rename.items():
+        if new and bpy.data.materials.get(old): bpy.data.materials[old].name = new
+    tail = emissive("trk_tail", (1.0, 0.03, 0.02), 10.0)       # the thick tail lamps: Unreal's brake material
+    for o in list(COL["van"].objects):
+        if o.name.startswith("rear_lamp"): o.data.materials[0] = tail
+    # the dash screen as a plane with 0..1 UVs, so the game's navigation picture fits it
+    ds = bpy.data.objects.get("dash_screen")
+    if ds:
+        bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=0.5, calc_uvs=True)
+        me = bpy.data.meshes.new("cab_nav"); bm.to_mesh(me); bm.free()
+        pl = bpy.data.objects.new("cab_nav_plane", me); link(pl)
+        pl.matrix_world = ds.matrix_world @ Matrix.Rotation(math.pi / 2, 4, "Y")
+        pl.scale = (0.30, 0.40, 1.0)  # 0.15 m x 0.40 m after the grid's 0.5 half size
+        pl.location = ds.location + Vector((-0.012, 0, 0))
+        pl.data.materials.append(bpy.data.materials["cab_nav"])
+        bpy.data.objects.remove(ds)
+    # 5. the wheels, each joined in the van's frame; the body and everything else joined into electro_truck
+    wheels = []
+    for nm_ in ("fl", "fr", "rl", "rr"):
+        root = bpy.data.objects["wheel_" + nm_]; root.name = "hub_" + nm_   # the joined mesh takes the name
+        for c in root.children:
+            for md in c.modifiers:
+                if md.type == "SUBSURF": md.levels = 0
+        parts = [_as_mesh(c) for c in root.children]
+        w = _join(parts, "wheel_" + nm_)
+        dec = w.modifiers.new("lighter", "DECIMATE"); dec.ratio = 0.5
+        bpy.context.view_layer.objects.active = w; bpy.ops.object.modifier_apply(modifier="lighter")
+        wheels.append(w)
+    skip = {"van_body", "body_game"}
+    rest = [o for o in COL["van"].objects if o.type in {"MESH", "CURVE", "FONT"} and o.name not in skip
+            and not (o.parent and o.parent.name.startswith("hub_"))]
+    parts = [_as_mesh(o) for o in rest]
+    for o in rest: o.hide_set(True)
+    truck = _join([gb] + parts, "electro_truck")
+    # 6. export the five meshes
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in [truck] + wheels: o.select_set(True)
+    path = os.path.join(OUT, "electro_van_v2.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=True)
+    print("EXPORT", path, "triangles",
+          sum(len(p.vertices) - 2 for o in [truck] + wheels for p in o.data.polygons))
+
 def main():
     global BVH
     body = build_body()
@@ -1021,9 +1210,13 @@ def main():
     front_recesses(body)
     bpy.context.view_layer.update()
     BVH = bvh_of(body)
-    place_wheels(); arch_flares(); lights(); details(); interior(); livery(); plates(); yard()
+    place_wheels(); arch_flares(); lights(); details(); interior(); livery(); plates()
+    if "--export" not in argv: yard()
     wrap_decals(body)
     if MISSES: print("MISSES", MISSES)
+    if "--export" in argv:
+        export_game(body)
+        return
     render_setup()
     if "--save" in argv:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "electro_van_v2.blend"))

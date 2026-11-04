@@ -186,7 +186,23 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 	bCockpit = bOn;
 	AElectroFleet* F = Fleet();
 	UStaticMeshComponent* T = F && DriveVi >= 0 ? F->TruckOf(DriveVi) : nullptr;
-	if (bOn && T && !Dash)  // the cab (make_cab.py: the dashboard with its screens, the seats, the console, the door panels,
+	if (bOn && T && F->bOwnCab)  // the model's own cab: only its navigation screen gets the live picture
+	{
+		if (!NavRT)
+		{
+			ClusterRT = UKismetRenderingLibrary::CreateRenderTarget2D(this, 1200, 400, RTF_RGBA8_SRGB, FLinearColor::Black);
+			NavRT = UKismetRenderingLibrary::CreateRenderTarget2D(this, 1000, 620, RTF_RGBA8_SRGB, FLinearColor::Black);
+		}
+		const int32 NavSlot = T->GetMaterialIndex(TEXT("cab_nav"));
+		if (NavSlot != INDEX_NONE)
+		{
+			if (UMaterialInstanceDynamic* M = T->CreateDynamicMaterialInstance(NavSlot))
+			{
+				M->SetTextureParameterValue(TEXT("Screen"), NavRT);
+			}
+		}
+	}
+	else if (bOn && T && !Dash)  // the cab (make_cab.py: the dashboard with its screens, the seats, the console, the door panels,
 	{                       // the headliner; in the van's own frame) and the steering wheel before the left seat
 		Dash = NewObject<UStaticMeshComponent>(this);
 		Dash->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Fleet/Cab/cab/StaticMeshes/cab.cab")));
@@ -1104,7 +1120,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		Controller->SetControlRotation(R);
 		if (bCockpit)  // the driver's eyes over the left seat
 		{
-			SetActorLocation(T->GetComponentTransform().TransformPosition(FVector(178.f, -45.f, 195.f)));
+			SetActorLocation(T->GetComponentTransform().TransformPosition(F->DriverEye));
 			if (GetWorld()->GetTimeSeconds() > ClusterAt)  // the instrument screen, five times a second
 			{
 				ClusterAt = GetWorld()->GetTimeSeconds() + .2f;
