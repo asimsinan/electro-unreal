@@ -306,6 +306,105 @@ for sy in (-.3, .3):
 m.cyl((.05, .35, .4), (0, .35, .4), .012, "trim", sides=6)  # the pipes into the wall
 m.write()
 
+# ---------------------------------------------------------------- the façade kit (U54.2)
+# Pieces set into the window openings the city builder cuts in the plastered walls (its KIT_HOLES must match): x out
+# of the wall's face (x = 0), into the wall below 0; y along the wall; z up from the storey's floor (3 m storeys).
+#   win_apt      a 1960s-90s apartment's window: opening 1.40 x 1.65 m from 0.90 m, its reveal 18 cm deep, the
+#                roller-shutter box at its head (20 cm), a white uPVC frame of two sashes, the glass 13 cm in, a marble
+#                sill 5 cm out; win_apt_s1, win_apt_s2: its shutter a third and two thirds down
+#   door_apt     the balcony door: opening 1.20 x 2.55 m from the floor, a uPVC door with a lower panel and a side light
+#   win_lev      a Beyoğlu Levantine window: opening 1.00 x 2.00 m from 0.60 m, 25 cm reveal, a stone surround 15 cm
+#                wide and 5 cm out, a cornice cap over it, a stone sill, a painted timber window of two casements with
+#                three glazing bars each, louvred timber shutters open on the wall either side
+#   door_lev     its balcony door: opening 1.10 x 2.60 m, the same surround and shutters
+APT_WIN, APT_DOOR = (.70, .90, 2.55), (.60, 0.0, 2.55)  # half width, bottom, top of the opening
+LEV_WIN, LEV_DOOR = (.50, .60, 2.60), (.55, 0.0, 2.60)
+
+
+def reveal(m, hw, z0, z1, d, mat="reveal"):
+    """The opening's four inner faces, d deep (the wall's thickness seen through the opening)."""
+    m.poly([(0, -hw, z0), (-d, -hw, z0), (-d, -hw, z1), (0, -hw, z1)], mat)
+    m.poly([(0, hw, z1), (-d, hw, z1), (-d, hw, z0), (0, hw, z0)], mat)
+    m.poly([(0, -hw, z1), (-d, -hw, z1), (-d, hw, z1), (0, hw, z1)], mat)
+    m.poly([(0, hw, z0), (-d, hw, z0), (-d, -hw, z0), (0, -hw, z0)], mat)
+    m.poly([(-d, -hw, z0), (-d, hw, z0), (-d, hw, z1), (-d, -hw, z1)], "interior")  # the room behind, dark
+
+
+def frame(m, x, hw, z0, z1, w, mat, mullions=(), bars=()):
+    """A window frame in the plane x: its outer members w wide, vertical mullions at y, horizontal bars at z."""
+    t = .06
+    m.box((x - t, -hw, z0), (x, hw, z0 + w), mat)
+    m.box((x - t, -hw, z1 - w), (x, hw, z1), mat)
+    m.box((x - t, -hw, z0), (x, -hw + w, z1), mat)
+    m.box((x - t, hw - w, z0), (x, hw, z1), mat)
+    for y in mullions:
+        m.box((x - t, y - w / 2, z0), (x, y + w / 2, z1), mat)
+    for z in bars:
+        m.box((x - t + .01, -hw, z - w / 3), (x - .01, hw, z + w / 3), mat)
+    m.poly([(x - t / 2, -hw, z0), (x - t / 2, hw, z0), (x - t / 2, hw, z1), (x - t / 2, -hw, z1)], "glass_win")
+
+
+def apt_window(name, shut):
+    m = Model(name)
+    hw, z0, z1 = APT_WIN
+    zb = z1 - .2  # the shutter box's underside
+    reveal(m, hw, z0, z1, .18)
+    m.box((-.18, -hw, zb), (-.02, hw, z1), "shutter_box")
+    frame(m, -.10, hw, z0, zb, .065, "upvc", mullions=(0.0,))
+    if shut > 0:  # the roller shutter let down: horizontal slats in front of the glass
+        zs = zb - shut * (zb - z0)
+        m.box((-.05, -hw + .02, zs), (-.03, hw - .02, zb), "shutter")
+        for z in [zs + k * .045 for k in range(int((zb - zs) / .045))]:
+            m.box((-.03, -hw + .02, z), (-.025, hw - .02, z + .01), "shutter_line")
+    m.box((-.18, -hw - .08, z0 - .04), (.05, hw + .08, z0), "marble")  # the sill
+    m.write()
+
+
+apt_window("win_apt", 0)
+apt_window("win_apt_s1", .33)
+apt_window("win_apt_s2", .66)
+
+m = Model("door_apt")
+hw, z0, z1 = APT_DOOR
+zb = z1 - .2
+reveal(m, hw, z0, z1, .18)
+m.box((-.18, -hw, zb), (-.02, hw, z1), "shutter_box")
+frame(m, -.10, hw, z0 + .02, zb, .065, "upvc", mullions=(.1,), bars=(.9,))
+m.box((-.105, -hw + .065, z0 + .02), (-.095, .07, .9), "upvc")  # the door's lower panel
+m.box((-.18, -hw, z0), (.03, hw, z0 + .02), "marble")  # the threshold
+m.write()
+
+
+def lev_opening(name, hw, z0, z1, door):
+    m = Model(name)
+    reveal(m, hw, z0, z1, .25)
+    s = .15  # the stone surround: jambs and lintel 5 cm proud of the wall
+    m.box((0, -hw - s, z0), (.05, -hw, z1 + s), "stone_trim")
+    m.box((0, hw, z0), (.05, hw + s, z1 + s), "stone_trim")
+    m.box((0, -hw - s, z1), (.05, hw + s, z1 + s), "stone_trim")
+    m.box((0, -hw - s - .1, z1 + s), (.14, hw + s + .1, z1 + s + .1), "stone_trim")  # the cornice cap
+    m.box((0, -hw - s - .05, z1 + s + .1), (.1, hw + s + .05, z1 + s + .14), "stone_trim")
+    if not door:
+        m.box((-.25, -hw - .05, z0 - .08), (.08, hw + .05, z0), "stone_trim")  # the sill
+        for sy in (-1, 1):  # its corbels
+            m.box((0, sy * (hw - .05) - .05, z0 - .25), (.06, sy * (hw - .05) + .05, z0 - .08), "stone_trim")
+    else:
+        m.box((-.25, -hw, z0), (.03, hw, z0 + .02), "stone_trim")
+    frame(m, -.14, hw, z0 + (.02 if door else 0), z1, .055, "timber_frame", mullions=(0.0,),
+          bars=[z0 + (z1 - z0) * k / 4 for k in (1, 2, 3)] if not door else [z0 + .95, z0 + 1.6, z0 + 2.15])
+    if door:
+        m.box((-.145, -hw + .055, z0 + .02), (-.135, hw - .055, z0 + .9), "timber_frame")
+    for sy in (-1, 1):  # louvred shutters open flat on the wall, each the half opening's width
+        y0, y1 = (hw + s, hw + s + hw) if sy > 0 else (-hw - s - hw, -hw - s)
+        m.box((.05, y0, z0), (.08, y1, z1), "shutter_wood")
+        for z in [z0 + .1 + k * .07 for k in range(int((z1 - z0 - .2) / .07))]:
+            m.box((.08, y0 + .04, z), (.095, y1 - .04, z + .025), "shutter_wood")
+    m.write()
+
+
+lev_opening("win_lev", *LEV_WIN, door=False)
+lev_opening("door_lev", *LEV_DOOR, door=True)
+
 # ---------------------------------------------------------------- balconies (U53.4)
 # An Istanbul apartment's balcony on a 3 m bay: the slab 2.6 m along the wall, 1.1 m out, 16 cm thick with a drip edge,
 # its top at z = 0 (the floor's level); x out of the wall at x = 0. Three kinds:

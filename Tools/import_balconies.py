@@ -1,4 +1,4 @@
-# U53.4: the balconies into the level without importing the whole street again (import_street.py would also rebuild
+# U53.4, U54.3: the balconies and the façade kit's pieces (win_*, door_*) into the level without importing the whole street again (import_street.py would also rebuild
 # the traffic, the crowd and the boats, and undo import_megascans.py and import_metahumans.py): make_street.py's three
 # balcony models into /Game/Street with their materials on the street's master (M_Street1: slab, its tiled top, the
 # steel railing, the parapet's plaster, aluminium; the glass is the street's), and their places from the city builder's
@@ -13,9 +13,14 @@ import unreal
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ST = os.path.join(HERE, "Import", "street")
 GAME = "/Game/Street"
-KINDS = ("balcony_bar", "balcony_wall", "balcony_glass")
-SLOTS = {"slab": ((.55, .53, .5), 0, .9), "slab_top": ((.42, .36, .3), 0, .7), "railing": ((.03, .03, .035), .5, .45),
-         "parapet": ((.66, .62, .55), 0, .92), "alu": ((.7, .71, .73), .9, .35)}
+KINDS = ("balcony_bar", "balcony_wall", "balcony_glass", "win_apt", "win_apt_s1", "win_apt_s2", "door_apt", "win_lev", "door_lev")
+# slot: colour, metallic, roughness, two-sided (the openings' reveals and the room behind are seen from inside the box)
+SLOTS = {"slab": ((.55, .53, .5), 0, .9, False), "slab_top": ((.42, .36, .3), 0, .7, False), "railing": ((.03, .03, .035), .5, .45, False),
+         "parapet": ((.66, .62, .55), 0, .92, False), "alu": ((.7, .71, .73), .9, .35, False),
+         "reveal": ((.62, .59, .54), 0, .92, True), "interior": ((.02, .018, .016), 0, .9, True), "upvc": ((.82, .82, .8), 0, .35, False),
+         "shutter_box": ((.78, .78, .76), 0, .4, False), "shutter": ((.62, .62, .6), .2, .45, False), "shutter_line": ((.35, .35, .34), 0, .6, False),
+         "marble": ((.78, .76, .72), 0, .25, False), "glass_win": ((.01, .013, .016), 0, .04, False),
+         "stone_trim": ((.66, .6, .5), 0, .85, False), "timber_frame": ((.75, .72, .64), 0, .55, False), "shutter_wood": ((.06, .14, .09), 0, .6, False)}
 at = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
 eal = unreal.EditorAssetLibrary
@@ -32,14 +37,14 @@ for n in KINDS:
     tasks.append(t)
 at.import_asset_tasks(tasks)
 
-M1 = unreal.load_asset(GAME + "/M_Street1")
+M1, M2 = unreal.load_asset(GAME + "/M_Street1"), unreal.load_asset(GAME + "/M_Street2S1")
 MI = {"glass": unreal.load_asset(GAME + "/MI/MI_glass")}
-for slot, (rgb, metal, rough) in SLOTS.items():
+for slot, (rgb, metal, rough, two) in SLOTS.items():
     path = f"{GAME}/MI/MI_{slot}"
     if eal.does_asset_exist(path):
         eal.delete_asset(path)
     mi = at.create_asset(f"MI_{slot}", GAME + "/MI", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
-    mi.set_editor_property("parent", M1)
+    mi.set_editor_property("parent", M2 if two else M1)
     mel.set_material_instance_vector_parameter_value(mi, "Color", unreal.LinearColor(*rgb, 1))
     mel.set_material_instance_scalar_parameter_value(mi, "Metallic", metal)
     mel.set_material_instance_scalar_parameter_value(mi, "Roughness", rough)
@@ -72,7 +77,7 @@ eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 st = next((a for a in eas.get_all_level_actors() if a.get_actor_label() == "Street"), None)
 if not st:
     raise SystemExit("import_balconies: no Street actor (import_street.py)")
-sets = [s for s in st.get_editor_property("sets") if not (s.get_editor_property("mesh") and s.get_editor_property("mesh").get_name().startswith("balcony_"))]
+sets = [s for s in st.get_editor_property("sets") if not (s.get_editor_property("mesh") and s.get_editor_property("mesh").get_name() in KINDS)]
 for n in KINDS:
     s = unreal.ElectroInstanceSet()
     s.set_editor_property("mesh", SM[n])

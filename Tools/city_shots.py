@@ -30,7 +30,7 @@ VIEWS = {
     "sokak": (29.008031, 41.042724, 1.7, -2, -167, "Serencebey Yokuşu, Beşiktaş (sokak)"),
     "istiklal": (28.976435, 41.032554, 1.7, -2, -69, "İstiklal Caddesi (yaya, tramvay)"),
     "cadde": (29.011422, 41.062175, 1.7, -2, 102, "Barbaros Bulvarı (cadde)"),
-    "meydan": (28.98582, 41.03700, 3.0, 0, 180, "Taksim Meydanı"),
+    "meydan": (28.98582, 41.03700, 6.0, -3, 180, "Taksim Meydanı"),
     "kiyi": (29.00850, 41.04050, None, -3, 160, "Beşiktaş açığı, 3 m"),
     "bogaz": (29.02400, 41.04650, None, -3, 30, "Ortaköy açığı, 15 m"),
     "kus": (29.00000, 41.05200, 300.0, -25, 120, "Beşiktaş üstü, 300 m"),
