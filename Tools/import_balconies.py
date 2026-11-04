@@ -14,7 +14,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ST = os.path.join(HERE, "Import", "street")
 GAME = "/Game/Street"
 KINDS = ("balcony_bar", "balcony_wall", "balcony_glass", "win_apt", "win_apt_s1", "win_apt_s2", "win_apt_g", "win_aptw", "win_aptw_s1",
-         "win_aptw_g", "door_apt", "win_lev", "door_lev") + tuple(f"sign_{i:02d}" for i in range(32))
+         "win_aptw_g", "door_apt", "win_lev", "door_lev") + ("sign_board",)
 # slot: colour, metallic, roughness, two-sided (the openings' reveals and the room behind are seen from inside the box)
 SLOTS = {"slab": ((.55, .53, .5), 0, .9, False), "slab_top": ((.42, .36, .3), 0, .7, False), "railing": ((.03, .03, .035), .5, .45, False),
          "parapet": ((.66, .62, .55), 0, .92, False), "alu": ((.7, .71, .73), .9, .35, False),
@@ -74,8 +74,12 @@ for n in KINDS:
 
 street = json.load(open(os.path.join(HERE, "Import", "istanbul", "street.json")))
 ts = {n: [] for n in KINDS}
+custom = []  # the signs' atlas cells (make_signs.py), one per sign_board transform
 for x, y, z, yaw, kind in street["wall"]:
-    if kind in ts:
+    if kind.startswith("sign:"):
+        ts["sign_board"].append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)))
+        custom.append(float(kind[5:]))
+    elif kind in ts:
         ts[kind].append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)))
 
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level("/Game/Maps/Istanbul")
@@ -83,11 +87,15 @@ eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 st = next((a for a in eas.get_all_level_actors() if a.get_actor_label() == "Street"), None)
 if not st:
     raise SystemExit("import_balconies: no Street actor (import_street.py)")
-sets = [s for s in st.get_editor_property("sets") if not (s.get_editor_property("mesh") and s.get_editor_property("mesh").get_name() in KINDS)]
+sets = [s for s in st.get_editor_property("sets") if not (s.get_editor_property("mesh") and (s.get_editor_property("mesh").get_name() in KINDS
+                                                                                              or s.get_editor_property("mesh").get_name().startswith("sign_")))]
 for n in KINDS:
     s = unreal.ElectroInstanceSet()
     s.set_editor_property("mesh", SM[n])
     s.set_editor_property("transforms", ts[n])
+    if n == "sign_board":
+        s.set_editor_property("custom", custom)
+        s.set_editor_property("solid", False)
     sets.append(s)
 st.set_editor_property("sets", sets)
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()

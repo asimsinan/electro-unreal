@@ -1,83 +1,72 @@
-# U54.4: shop signs for the ground floors, an atlas of 32 (2 x 16 cells of 1,024 x 192 px; a sign 3.6 x 0.68 m):
-# Istanbul's small trades under made-up names (no real shop or brand; checked against the big chains), each on a painted panel in its trade's usual
-# colours, the name in bold capitals, a second line or a symbol on some, a thin frame. Their meshes (sign_00 .. sign_31,
-# make_street.py) show one cell each; at night the material lights them (make_kit_materials.py M_ShopSign).
-#   -> Import/street/signs.png
+# U54.4: the shop signs' atlas, the real shops of the trial box: Import/istanbul/street.json "sign_names" (the city builder:
+# OpenStreetMap's named shops, cafés, pharmacies, banks ..., ODbL; each on the sign over its own shop front). One cell
+# per shop, 512 x 96 px (a board 3.6 x 0.68 m), 8 a row: the name in capitals (Turkish casing), bold, on a panel in its
+# kind's usual colours; pharmacies with their red E. Plain lettering only: no logos, chains included by name alone.
+# The one board mesh (make_street.py sign_board) picks its cell by the instance's custom value (make_kit_materials.py
+# M_ShopSign; import_balconies.py sets it).
+#   -> Import/street/signs.png, signs.json (the atlas' layout)
 # Run: uv run --with pillow python Tools/make_signs.py
+import json
+import math
 import os
-import random
 
 from PIL import Image, ImageDraw, ImageFont
 
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Import", "street", "signs.png")
-CW, CH, COLS, ROWS = 1024, 192, 2, 16
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+OUT = os.path.join(HERE, "Import", "street")
+CW, CH, COLS = 512, 96, 8
 F = "/System/Library/Fonts/Supplemental/"
-FONTS = [F + "Arial Bold.ttf", F + "Impact.ttf", F + "Futura.ttc", F + "Arial Black.ttf", F + "Verdana Bold.ttf"]
-# (name, second line, panel colour, letter colour)
-SIGNS = [
-    ("YILDIZ FIRIN", "EKMEK · PİDE · SİMİT", (196, 30, 36), (255, 236, 160)),
-    ("ÖZ BEŞİKTAŞ KUAFÖR", "BAYAN · BAY", (20, 20, 24), (232, 196, 120)),
-    ("DOĞA ECZANESİ", "", (250, 250, 250), (204, 20, 30)),
-    ("LEZZET DÖNER", "TAVUK · ET · İSKENDER", (230, 120, 20), (255, 255, 255)),
-    ("KARDEŞLER MARKET", "", (24, 92, 170), (255, 255, 255)),
-    ("SEVİM PASTANESİ", "1968'DEN BERİ", (120, 40, 60), (250, 220, 200)),
-    ("GÜVEN EMLAK", "SATILIK · KİRALIK", (240, 200, 30), (30, 30, 30)),
-    ("ÇARŞI KIRTASİYE", "FOTOKOPİ · KİTAP", (40, 140, 70), (255, 255, 255)),
-    ("KUYUMCU NURİ", "ALTIN · GÜMÜŞ", (14, 14, 14), (214, 178, 90)),
-    ("TAZE MANAV", "MEYVE · SEBZE", (60, 150, 50), (255, 250, 220)),
-    ("ER KASAP", "ŞARKÜTERİ", (150, 20, 24), (255, 255, 255)),
-    ("ÇİÇEKÇİ GÜLİZAR", "", (250, 240, 245), (190, 40, 110)),
-    ("BOĞAZ ÇAY OCAĞI", "", (110, 60, 30), (255, 230, 180)),
-    ("NET OPTİK", "GÖZLÜK · LENS", (250, 250, 250), (20, 70, 140)),
-    ("TEKEL BAYİ", "7/24 AÇIK", (200, 30, 40), (255, 255, 255)),
-    ("HIZLI KURU TEMİZLEME", "", (30, 110, 180), (255, 255, 255)),
-    ("USTA BERBER", "SAKAL · TIRAŞ", (230, 230, 230), (30, 30, 30)),
-    ("ÇAĞRI İLETİŞİM", "TELEFON · AKSESUAR · TAMİR", (20, 60, 150), (255, 255, 255)),
-    ("NALBUR HÜSEYİN", "HIRDAVAT · BOYA", (240, 160, 20), (30, 30, 30)),
-    ("KARADENİZ PİDE", "LAHMACUN", (180, 60, 20), (255, 245, 210)),
-    ("ANADOLU LOKANTASI", "EV YEMEKLERİ", (90, 120, 40), (255, 255, 240)),
-    ("BÖREKÇİ HALİL", "", (250, 220, 120), (120, 30, 20)),
-    ("ZÜCCACİYE PINAR", "", (60, 60, 70), (255, 255, 255)),
-    ("TERZİ AHMET", "TADİLAT", (240, 235, 220), (40, 40, 40)),
-    ("ŞİFA ECZANESİ", "", (250, 250, 250), (204, 20, 30)),
-    ("SİMİTÇİ ŞÜKRÜ", "TAZE SİMİT · POĞAÇA", (190, 120, 40), (255, 255, 255)),
-    ("ÇİĞ KÖFTECİ ALİ USTA", "", (20, 120, 50), (250, 230, 60)),
-    ("BEŞİKTAŞ SİGORTA", "TRAFİK · KASKO", (16, 40, 90), (255, 255, 255)),
-    ("TATLICI SAFA", "BAKLAVA · KÜNEFE", (110, 20, 40), (240, 200, 120)),
-    ("KÖŞE KAHVE", "TÜRK KAHVESİ · ÇAY", (40, 30, 26), (250, 240, 225)),
-    ("TOSTÇU MAHMUT", "AYRAN · TOST", (240, 190, 30), (150, 20, 20)),
-    ("BİLGİ DERSHANESİ", "", (240, 240, 240), (20, 90, 160)),
-]
+BOLD = F + "Arial Bold.ttf"
+# kind: (panel, letters)
+COLOURS = {
+    "pharmacy": ((250, 250, 250), (204, 20, 30)), "bank": ((18, 40, 92), (255, 255, 255)), "bureau_de_change": ((18, 40, 92), (255, 215, 90)),
+    "cafe": ((70, 44, 30), (250, 236, 214)), "ice_cream": ((250, 236, 214), (120, 40, 60)),
+    "restaurant": ((128, 22, 26), (255, 246, 230)), "fast_food": ((214, 92, 18), (255, 255, 255)),
+    "bar": ((14, 14, 16), (220, 180, 90)), "pub": ((14, 14, 16), (220, 180, 90)),
+    "bakery": ((120, 40, 40), (255, 232, 190)), "confectionery": ((110, 20, 50), (255, 228, 200)), "pastry": ((110, 20, 50), (255, 228, 200)),
+    "supermarket": ((24, 92, 170), (255, 255, 255)), "convenience": ((30, 120, 60), (255, 255, 255)), "greengrocer": ((60, 150, 50), (255, 250, 220)),
+    "butcher": ((150, 20, 24), (255, 255, 255)), "clothes": ((20, 20, 22), (255, 255, 255)), "shoes": ((20, 20, 22), (255, 255, 255)),
+    "mobile_phone": ((20, 60, 150), (255, 255, 255)), "electronics": ((20, 60, 150), (255, 255, 255)),
+    "hairdresser": ((24, 24, 28), (236, 190, 200)), "beauty": ((24, 24, 28), (236, 190, 200)), "jewelry": ((14, 14, 14), (214, 178, 90)),
+    "optician": ((250, 250, 250), (20, 70, 140)), "books": ((40, 70, 50), (250, 240, 220)), "stationery": ((40, 140, 70), (255, 255, 255)),
+    "florist": ((250, 240, 245), (170, 30, 100)), "dentist": ((250, 250, 250), (30, 110, 160)), "clinic": ((250, 250, 250), (30, 110, 160)),
+}
+DEFAULT = ((52, 54, 60), (255, 255, 255))
 
 
-def fit(draw, text, font_path, max_w, max_h):
-    for size in range(150, 10, -4):
-        f = ImageFont.truetype(font_path, size)
+def tr_upper(s):
+    return s.replace("i", "İ").replace("ı", "I").upper()
+
+
+def fit(draw, text, max_w, max_h):
+    for size in range(84, 8, -2):
+        f = ImageFont.truetype(BOLD, size)
         x0, y0, x1, y1 = draw.textbbox((0, 0), text, font=f)
         if x1 - x0 <= max_w and y1 - y0 <= max_h:
             return f, x1 - x0, y1 - y0, y0
-    return ImageFont.truetype(font_path, 12), 0, 0, 0
+    return ImageFont.truetype(BOLD, 8), 0, 0, 0
 
 
-rng = random.Random(7)
-atlas = Image.new("RGB", (CW * COLS, CH * ROWS), (40, 40, 40))
-for i, (name, sub, panel, ink) in enumerate(SIGNS):
+names = json.load(open(os.path.join(HERE, "Import", "istanbul", "street.json"))).get("sign_names", [])
+rows = max(1, math.ceil(len(names) / COLS))
+W = CW * COLS
+H = 1 << max(9, math.ceil(math.log2(rows * CH)))
+atlas = Image.new("RGB", (W, H), (52, 54, 60))
+for i, (name, kind) in enumerate(names):
+    panel, ink = COLOURS.get(kind, DEFAULT)
     cell = Image.new("RGB", (CW, CH), panel)
     d = ImageDraw.Draw(cell)
-    d.rectangle([4, 4, CW - 5, CH - 5], outline=tuple(max(0, c - 40) for c in panel), width=8)  # the frame
-    font = FONTS[rng.randrange(len(FONTS))]
-    top = CH - 30 if not sub else int(CH * .66)
-    left = 170 if "ECZANE" in name else 0  # room for the pharmacy's E
-    f, w, h, y0 = fit(d, name, font, CW - 90 - left, top - 26)
-    d.text((left + (CW - left - w) / 2, 18 + (top - 26 - h) / 2 - y0), name, font=f, fill=ink)
-    if sub:
-        f2, w2, h2, y02 = fit(d, sub, FONTS[0], CW - 220 - left, CH - top - 22)
-        d.text((left + (CW - left - w2) / 2, top + (CH - top - 14 - h2) / 2 - y02), sub, font=f2, fill=ink)
-    if "ECZANE" in name:  # the pharmacies' red E on white
-        d.rectangle([24, 30, 150, 162], fill=(204, 20, 30))
-        fe, we, he, ye = fit(d, "E", FONTS[0], 100, 110)
-        d.text((87 - we / 2, 96 - he / 2 - ye), "E", font=fe, fill=(255, 255, 255))
+    d.rectangle([2, 2, CW - 3, CH - 3], outline=tuple(max(0, c - 45) for c in panel), width=4)
+    left = 0
+    if kind == "pharmacy":
+        d.rectangle([10, 12, 82, 84], fill=(204, 20, 30))
+        fe, we, he, ye = fit(d, "E", 60, 62)
+        d.text((46 - we / 2, 48 - he / 2 - ye), "E", font=fe, fill=(255, 255, 255))
+        left = 90
+    text = tr_upper(name)
+    f, w, h, y0 = fit(d, text, CW - 36 - left, CH - 26)
+    d.text((left + (CW - left - w) / 2, (CH - h) / 2 - y0), text, font=f, fill=ink)
     atlas.paste(cell, ((i % COLS) * CW, (i // COLS) * CH))
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-atlas.save(OUT)
-print("signs:", len(SIGNS), "->", OUT)
+atlas.save(os.path.join(OUT, "signs.png"))
+json.dump({"cols": COLS, "cell_w": CW, "cell_h": CH, "width": W, "height": H, "count": len(names)}, open(os.path.join(OUT, "signs.json"), "w"))
+print("signs:", len(names), "atlas", W, "x", H)

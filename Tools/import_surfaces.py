@@ -23,3 +23,21 @@ for f in sorted(os.listdir(SURF)):
         tx.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP if kind == "normal" else unreal.TextureCompressionSettings.TC_MASKS)
         eal.save_loaded_asset(tx)
 unreal.log_warning("import_surfaces: %d maps" % len(tasks))
+
+# U54.4: the shop fronts' maps again (make_facade_tex.py; their fascia now plain, the signs are boards of their own),
+# over /Game/City/Fac, where the façade instances point
+FAC = os.path.join(os.path.dirname(SURF), "..", "facades")
+names = [f for f in sorted(os.listdir(FAC)) if f.startswith("shop_") and f.endswith(".png")]
+tasks = []
+for f in names:
+    t = unreal.AssetImportTask()
+    t.filename, t.destination_path, t.automated, t.save, t.replace_existing = os.path.join(FAC, f), "/Game/City/Fac", True, True, True
+    tasks.append(t)
+unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+for f in names:
+    tx = unreal.load_asset(f"/Game/City/Fac/{f[:-4]}")
+    if tx and not f.endswith("_color.png"):
+        tx.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP if f.endswith("_normal.png") else unreal.TextureCompressionSettings.TC_MASKS)
+        tx.set_editor_property("srgb", False)
+        eal.save_loaded_asset(tx)
+unreal.log_warning("import_surfaces: %d shop front maps" % len(names))

@@ -46,7 +46,22 @@ void AElectroInstances::Build(bool bTraceGround)
 			C->SetCastShadow(false);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		}
+		const bool bCustom = S.Custom.Num() == S.Transforms.Num();
+		if (bCustom)
+		{
+			C->NumCustomDataFloats = 1;
+		}
 		C->RegisterComponent();
+		if (bCustom)  // the values follow the instances (the tree reorders them: its own indices)
+		{
+			const TArray<int32> Ids = C->AddInstances(S.Transforms, true, true);
+			for (int32 i = 0; i < Ids.Num(); ++i)
+			{
+				C->SetCustomDataValue(Ids[i], 0, S.Custom[i], false);
+			}
+			C->MarkRenderStateDirty();
+			continue;
+		}
 		if (bTraceGround && S.GroundUp >= 0.f && GetWorld())
 		{
 			// the ground in front of each, on the city's triangles (not the props or the cars): from 2.5 m over its

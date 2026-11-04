@@ -6,7 +6,7 @@
 #              where the cabin is, tyres and rims, lamps (lit at night)
 #   roofs      dish (an 80 cm satellite dish towards Türksat), solar (a solar water heater: two panels and its tank),
 #              antenna (a TV mast with a yagi), chimney, ac_roof (a condenser), ac (a split unit's outdoor box, on walls)
-#   signs      sign_00 .. sign_31, shop signs from make_signs.py's atlas (U54.4)
+#   signs      sign_board, the shop signs; their names from make_signs.py's atlas (U54.4)
 #   balconies  balcony_bar (a steel railing), balcony_wall (a plastered parapet), balcony_glass (closed in with glass)
 #              on a 2.6 m slab (U53.4)
 #   furniture  bench (wooden slats on cast iron), bin (a steel litter bin), bollards (four black posts)
@@ -421,19 +421,15 @@ lev_opening("win_lev", *LEV_WIN, door=False)
 lev_opening("door_lev", *LEV_DOOR, door=True)
 
 # ---------------------------------------------------------------- shop signs (U54.4)
-# sign_00 .. sign_31: a sign board 3.6 x 0.68 m, 7 cm deep, on the shop front's head (x out of the wall, z up from its
-# bottom); its face shows one cell of the atlas of make_signs.py (2 x 16 cells, row 0 at the image's top)
-for i in range(32):
-    m = Model(f"sign_{i:02d}")
-    m.box((0, -1.8, 0), (.07, 1.8, .68), "sign_frame")
-    f = m.poly([(.071, -1.78, .02), (.071, 1.78, .02), (.071, 1.78, .66), (.071, -1.78, .66)], "shop_sign")
-    c, r = i % 2, i // 2
-    u0, u1 = c / 2, (c + 1) / 2
-    v0, v1 = 1 - (r + 1) / 16, 1 - r / 16  # Blender's v from the bottom
-    for loop in f.loops:
-        y, z = loop.vert.co.y, loop.vert.co.z
-        loop[m.uv].uv = (u0 if y < 0 else u1, v0 if z < .3 else v1)
-    m.write()
+# sign_board: a sign 3.6 x 0.68 m, 7 cm deep, on a shop front's head (x out of the wall, z up from its bottom); its face
+# takes the whole texture (v = 0 at its top in Unreal); the material picks the shop's cell of make_signs.py's atlas by
+# the instance's custom value
+m = Model("sign_board")
+m.box((0, -1.8, 0), (.07, 1.8, .68), "sign_frame")
+f = m.poly([(.071, -1.78, .02), (.071, 1.78, .02), (.071, 1.78, .66), (.071, -1.78, .66)], "shop_sign")
+for loop in f.loops:
+    loop[m.uv].uv = (0.0 if loop.vert.co.y < 0 else 1.0, 0.0 if loop.vert.co.z < .3 else 1.0)  # Blender's v from the bottom
+m.write()
 
 # ---------------------------------------------------------------- balconies (U53.4)
 # An Istanbul apartment's balcony on a 3 m bay: the slab 2.6 m along the wall, 1.1 m out, 16 cm thick with a drip edge,

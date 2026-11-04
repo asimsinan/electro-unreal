@@ -8,7 +8,7 @@
 # The Unreal material offsets the texture by the height (parallax), so windows sit in the wall and the glass reflects.
 # Styles: a apartment (roller-shutter box, white uPVC), b Levantine Beyoğlu (arched, stone surround, cornice, wooden
 # shutters), c balcony door, d paired narrow windows, e modern ribbon window, f Ottoman timber house (painted boards);
-# shops a-d (sign in Turkish, glass front, roller-shutter box); ground a (entrance door), b (barred window). And from
+# shops a-d (a plain fascia for the sign boards, glass front, roller-shutter box); ground a (entrance door), b (barred window). And from
 # ambientCG photographs (CC0): tower (glass curtain wall), office (brick and concrete grid). The walls' plaster: Quixel
 # Megascans scans (Fab): stucco (b), worn paint (c), fresh plaster (d), flaked paint (the ground floors); the others
 # ambientCG's plaster, e concrete.
@@ -218,18 +218,9 @@ SHOPS = [("shop_a", "BAKKAL", (.62, .1, .12)), ("shop_b", "ECZANE", (.08, .42, .
 
 def shop(name, text, sign):
     b = Bay()
-    b.put(b.rect(0, 40, S, 250), col=sign, h=1.0, r=.35, tint=0)  # the sign board
-    img = Image.new("L", (S, 210), 0)
-    d = ImageDraw.Draw(img)
-    size = 130
-    font = ImageFont.truetype(FONT, size, index=1)
-    while d.textlength(text, font=font) > S * .86:
-        size -= 8
-        font = ImageFont.truetype(FONT, size, index=1)
-    d.text((S / 2, 105), text, font=font, fill=255, anchor="mm")
-    letters = np.zeros((S, S), bool)
-    letters[40:250] = np.asarray(img) > 128
-    b.put(letters, col=(.97, .96, .92), h=1.0, r=.3)
+    # the fascia (U54.4): a plain painted steel panel; the sign itself is a board of its own in front of it
+    # (make_signs.py, make_street.py sign_*), so the shops' signs differ instead of repeating four words
+    b.put(b.rect(0, 40, S, 250), col=tuple(.35 * c + .12 for c in sign), h=1.0, r=.45, tint=0)
     b.put(b.rect(0, 262, S, 330), col=(.62, .63, .65), h=.99, r=.4, tint=0)  # the roller-shutter box, steel
     b.window(30, 335, 994, 1024, frame=(.25, .26, .28), f=20, mullions=1, transom=False)  # the glass front
     for y in (520, 700, 880):  # shelves with goods behind the glass, dim (the shop's inside)
