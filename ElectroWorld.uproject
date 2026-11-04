@@ -11,6 +11,7 @@
 		{ "Name": "EditorScriptingUtilities", "Enabled": true },
 		{ "Name": "EnhancedInput", "Enabled": true },
 		{ "Name": "ModelingToolsEditorMode", "Enabled": false },
-		{ "Name": "MetaHumanCharacter", "Enabled": true }
+		{ "Name": "MetaHumanCharacter", "Enabled": true },
+		{ "Name": "ProceduralMeshComponent", "Enabled": true }
 	]
 }
