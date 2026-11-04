@@ -6,6 +6,7 @@
 # textures of make_foliage_tex.py (masked in Unreal). Vertex colours darken the crown's inside (ambient occlusion by
 # depth). Materials are named for the Unreal import (bark_plane, bark_pine, leaf_broad, leaf_pine, leaf_cypress).
 # Run: /Applications/Blender.app/Contents/MacOS/Blender -b --python Tools/make_trees.py
+import json
 import math
 import os
 import random
@@ -106,6 +107,49 @@ class Tree:
                 loop[self.uv].uv = uv
                 loop[self.col] = (shade, shade, shade, 1)
 
+    def twigs(self, facing, centre, scale, per_card=1, up=.5):
+        """U53.6: the twig places for the scanned twigs (make_trees_ue.py) in place of the cards: at each card point
+        per_card twigs, their stem (+z of the twig mesh) pointing out of the crown (or up, for the pine) with up of
+        upward lean, turned about it at random; scale a range. In Unreal's frame (x, -y, z), metres: [x, y, z, zx, zy,
+        zz, xx, xy, xz, s] (the twig's z and x axes)."""
+        out = []
+        for p in self.cards:
+            for _ in range(per_card):
+                q = p + Vector((self.rng.gauss(0, .2), self.rng.gauss(0, .2), self.rng.gauss(0, .15)))
+                if facing == "up":
+                    z = Vector((self.rng.gauss(0, .5), self.rng.gauss(0, .5), 1.0))
+                else:
+                    z = Vector((q.x - centre.x, q.y - centre.y, q.z - centre.z)).normalized() + Vector((self.rng.gauss(0, .45), self.rng.gauss(0, .45), up + self.rng.gauss(0, .3)))
+                z.normalize()
+                x = z.orthogonal().normalized()
+                x.rotate(Matrix.Rotation(self.rng.uniform(0, 2 * math.pi), 3, z))
+                k = self.rng.uniform(*scale)
+                out.append([round(v, 4) for v in (q.x, -q.y, q.z, z.x, -z.y, z.z, x.x, -x.y, x.z, k)])
+        self.twig_list = out
+
+    def write_trunk(self):
+        """The branches alone (the bark faces) as <name>_trunk.gltf and the twig places as <name>_twigs.json."""
+        bm = self.bm.copy()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index != 0], context="FACES")
+        me = bpy.data.meshes.new(self.name + "_trunk")
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(self.mats[0])
+        for poly in me.polygons:
+            poly.use_smooth = True
+        ob = bpy.data.objects.new(self.name + "_trunk", me)
+        bpy.context.scene.collection.objects.link(ob)
+        bpy.ops.object.select_all(action="DESELECT")
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        os.makedirs(OUT, exist_ok=True)
+        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, self.name + "_trunk.gltf"), export_format="GLTF_SEPARATE", use_selection=True,
+                                  export_yup=True, export_texcoords=True, export_normals=True, export_materials="EXPORT",
+                                  export_vertex_color="ACTIVE", export_cameras=False, export_lights=False)
+        json.dump(self.twig_list, open(os.path.join(OUT, self.name + "_twigs.json"), "w"))
+        print("TRUNK", self.name, len(me.polygons), "faces,", len(self.twig_list), "twigs")
+        bpy.data.objects.remove(ob)
+
     def write(self):
         me = bpy.data.meshes.new(self.name)
         self.bm.to_mesh(me)
@@ -137,6 +181,8 @@ def plane_tree(seed):
         az = 2 * math.pi * k / 5 + t.rng.uniform(-.3, .3)
         d = Vector((math.cos(az) * .7, math.sin(az) * .7, 1)).normalized()
         t.branch(trunk[-1], d, 6.5 * t.rng.uniform(.85, 1.1), .24, 0, spec)
+    t.twigs("out", Vector((0, 0, 8.0)), (2.2, 3.0))
+    t.write_trunk()
     t.foliage(1.6, "any", Vector((0, 0, 9.0)), 6.5)
     t.write()
 
@@ -154,6 +200,8 @@ def stone_pine(seed):
         d = Vector((math.cos(az), math.sin(az), .45)).normalized()
         t.branch(trunk[-1], d, 4.5 * t.rng.uniform(.85, 1.1), .16, 0, spec)
     t.cards = [p for p in t.cards if p.z > 8.4]  # needles only on the crown's top part
+    t.twigs("up", trunk[-1], (3.0, 4.0), per_card=2)
+    t.write_trunk()
     t.foliage(1.8, "up", trunk[-1] + Vector((0, 0, 2.2)), 5.0)
     t.write()
 
@@ -167,6 +215,8 @@ def cypress(seed):
         rmax = 1.25 * (1 - (z - 1.2) / 11.5) ** .7 + .15
         a, r = t.rng.uniform(0, 2 * math.pi), rmax * math.sqrt(t.rng.random())
         t.cards.append(Vector((r * math.cos(a), r * math.sin(a), z)))
+    t.twigs("out", Vector((0, 0, 6.5)), (2.4, 3.2), per_card=4, up=.9)
+    t.write_trunk()
     t.foliage(1.3, "side", Vector((0, 0, 6.5)), 1.6)
     t.write()
 
