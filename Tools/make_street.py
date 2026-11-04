@@ -6,6 +6,7 @@
 #              where the cabin is, tyres and rims, lamps (lit at night)
 #   roofs      dish (an 80 cm satellite dish towards Türksat), solar (a solar water heater: two panels and its tank),
 #              antenna (a TV mast with a yagi), chimney, ac_roof (a condenser), ac (a split unit's outdoor box, on walls)
+#   signs      sign_00 .. sign_31, shop signs from make_signs.py's atlas (U54.4)
 #   balconies  balcony_bar (a steel railing), balcony_wall (a plastered parapet), balcony_glass (closed in with glass)
 #              on a 2.6 m slab (U53.4)
 #   furniture  bench (wooden slats on cast iron), bin (a steel litter bin), bollards (four black posts)
@@ -312,12 +313,15 @@ m.write()
 #   win_apt      a 1960s-90s apartment's window: opening 1.40 x 1.65 m from 0.90 m, its reveal 18 cm deep, the
 #                roller-shutter box at its head (20 cm), a white uPVC frame of two sashes, the glass 13 cm in, a marble
 #                sill 5 cm out; win_apt_s1, win_apt_s2: its shutter a third and two thirds down
+#   win_aptw     (U54.4) its wide version, 2.10 m, three sashes; win_aptw_s1 its shutter part down; win_apt_g,
+#                win_aptw_g with a wrought-iron grille on the wall (the lower storeys of the photos)
 #   door_apt     the balcony door: opening 1.20 x 2.55 m from the floor, a uPVC door with a lower panel and a side light
 #   win_lev      a Beyoğlu Levantine window: opening 1.00 x 2.00 m from 0.60 m, 25 cm reveal, a stone surround 15 cm
 #                wide and 5 cm out, a cornice cap over it, a stone sill, a painted timber window of two casements with
 #                three glazing bars each, louvred timber shutters open on the wall either side
 #   door_lev     its balcony door: opening 1.10 x 2.60 m, the same surround and shutters
 APT_WIN, APT_DOOR = (.70, .90, 2.55), (.60, 0.0, 2.55)  # half width, bottom, top of the opening
+APT_WIDE = (1.05, .90, 2.55)  # U54.4: the wide three-sash window of the photos
 LEV_WIN, LEV_DOOR = (.50, .60, 2.60), (.55, 0.0, 2.60)
 
 
@@ -344,25 +348,36 @@ def frame(m, x, hw, z0, z1, w, mat, mullions=(), bars=()):
     m.poly([(x - t / 2, -hw, z0), (x - t / 2, hw, z0), (x - t / 2, hw, z1), (x - t / 2, -hw, z1)], "glass_win")
 
 
-def apt_window(name, shut):
+def apt_window(name, shut, wide=False, grille=False):
     m = Model(name)
-    hw, z0, z1 = APT_WIN
+    hw, z0, z1 = APT_WIDE if wide else APT_WIN
     zb = z1 - .2  # the shutter box's underside
     reveal(m, hw, z0, z1, .18)
     m.box((-.18, -hw, zb), (-.02, hw, z1), "shutter_box")
-    frame(m, -.10, hw, z0, zb, .065, "upvc", mullions=(0.0,))
+    frame(m, -.10, hw, z0, zb, .065, "upvc", mullions=(-hw / 3, hw / 3) if wide else (0.0,))
     if shut > 0:  # the roller shutter let down: horizontal slats in front of the glass
         zs = zb - shut * (zb - z0)
         m.box((-.05, -hw + .02, zs), (-.03, hw - .02, zb), "shutter")
         for z in [zs + k * .045 for k in range(int((zb - zs) / .045))]:
             m.box((-.03, -hw + .02, z), (-.025, hw - .02, z + .01), "shutter_line")
     m.box((-.18, -hw - .08, z0 - .04), (.05, hw + .08, z0), "marble")  # the sill
+    if grille:  # a wrought-iron grille on the wall's face: square bars every 12 cm, two flat ties, a frame
+        for y in [-hw + .06 + k * .12 for k in range(int((2 * hw - .06) / .12) + 1)]:
+            m.box((.02, y - .009, z0 + .02), (.038, y + .009, zb), "railing")
+        for z in (z0 + .02, z0 + (zb - z0) * .5, zb - .03):
+            m.box((.015, -hw - .02, z), (.04, hw + .02, z + .03), "railing")
+        for y in (-hw - .02, hw - .01):
+            m.box((0, y, z0), (.04, y + .03, zb + .02), "railing")
     m.write()
 
 
 apt_window("win_apt", 0)
 apt_window("win_apt_s1", .33)
 apt_window("win_apt_s2", .66)
+apt_window("win_apt_g", 0, grille=True)
+apt_window("win_aptw", 0, wide=True)
+apt_window("win_aptw_s1", .4, wide=True)
+apt_window("win_aptw_g", 0, wide=True, grille=True)
 
 m = Model("door_apt")
 hw, z0, z1 = APT_DOOR
@@ -404,6 +419,21 @@ def lev_opening(name, hw, z0, z1, door):
 
 lev_opening("win_lev", *LEV_WIN, door=False)
 lev_opening("door_lev", *LEV_DOOR, door=True)
+
+# ---------------------------------------------------------------- shop signs (U54.4)
+# sign_00 .. sign_31: a sign board 3.6 x 0.68 m, 7 cm deep, on the shop front's head (x out of the wall, z up from its
+# bottom); its face shows one cell of the atlas of make_signs.py (2 x 16 cells, row 0 at the image's top)
+for i in range(32):
+    m = Model(f"sign_{i:02d}")
+    m.box((0, -1.8, 0), (.07, 1.8, .68), "sign_frame")
+    f = m.poly([(.071, -1.78, .02), (.071, 1.78, .02), (.071, 1.78, .66), (.071, -1.78, .66)], "shop_sign")
+    c, r = i % 2, i // 2
+    u0, u1 = c / 2, (c + 1) / 2
+    v0, v1 = 1 - (r + 1) / 16, 1 - r / 16  # Blender's v from the bottom
+    for loop in f.loops:
+        y, z = loop.vert.co.y, loop.vert.co.z
+        loop[m.uv].uv = (u0 if y < 0 else u1, v0 if z < .3 else v1)
+    m.write()
 
 # ---------------------------------------------------------------- balconies (U53.4)
 # An Istanbul apartment's balcony on a 3 m bay: the slab 2.6 m along the wall, 1.1 m out, 16 cm thick with a drip edge,

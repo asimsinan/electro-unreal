@@ -269,6 +269,8 @@ for name, (c, n, r, rs, br) in SURF.items():
     mel.set_material_instance_scalar_parameter_value(mi, "Bright", br)
     eal.save_loaded_asset(mi)
     MI[name] = mi
+if eal.does_asset_exist(GAME + "/MI3/MI_plaster_kit"):  # the façade kit's painted plaster (make_kit_materials.py, U54.4)
+    MI["plaster_kit"] = unreal.load_asset(GAME + "/MI3/MI_plaster_kit")
 say("material instances: %d" % len(MI))
 if os.environ.get("MATERIALS_ONLY"):  # the materials alone (the level untouched)
     raise SystemExit
