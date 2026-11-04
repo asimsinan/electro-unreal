@@ -14,6 +14,10 @@ struct FElectroInstanceSet
 	UPROPERTY(EditAnywhere) TArray<FTransform> Transforms;
 	UPROPERTY(EditAnywhere) bool bSolid = true;  // false: a sheet on a wall or the road (graffiti, a manhole cover): no shadow, no collision
 	UPROPERTY(EditAnywhere) TArray<float> Custom;  // U54.4: one value per transform for the material (PerInstanceCustomData 0: a shop sign's name in the atlas)
+	UPROPERTY(EditAnywhere) TObjectPtr<UMaterialInterface> Paint;  // U53.7: on the slot PaintSlot instead of the model's own (a parked car's colour)
+	UPROPERTY(EditAnywhere) FName PaintSlot;
+	UPROPERTY(EditAnywhere) TMap<FName, TObjectPtr<UMaterialInterface>> Overrides;
+	UPROPERTY(EditAnywhere) float CullDistance = 0.f;  // cm, > 0: this set's own, nearer than the actor's (the parked cars)  // and others by slot (the cars' glass made opaque)
 	UPROPERTY(EditAnywhere) float GroundUp = -1.f;  // >= 0: in play, each stood this many cm over the ground traced 1.5 m in front of it (a wall's graffiti over its pavement)
 };
 

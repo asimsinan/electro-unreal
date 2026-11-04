@@ -65,7 +65,7 @@ def shoot(name, view):
     # (to a file: the trace server Unreal forks keeps a pipe open after the game has quit)
     logf = os.path.join(d, view + ".log")
     with open(logf, "w") as f:
-        subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=400)
+        subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT, timeout=int(os.environ.get("SHOT_TIMEOUT", "400")))
     # the frame cost is in the game's own log (not on stdout); a copy beside the shot
     game_log = os.path.expanduser("~/Library/Logs/ElectroWorld/ElectroWorld.log")
     log = open(game_log, errors="replace").read() if os.path.exists(game_log) else ""

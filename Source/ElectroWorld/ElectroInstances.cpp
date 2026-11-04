@@ -31,14 +31,23 @@ void AElectroInstances::Build(bool bTraceGround)
 	}
 	for (const FElectroInstanceSet& S : Sets)
 	{
-		if (!S.Mesh || S.Transforms.Num() == 0)
+		if (!S.Mesh || S.Transforms.Num() == 0 || (S.Paint && FParse::Param(FCommandLine::Get(), TEXT("NoParked"))))  // -NoParked: for timing
 		{
 			continue;
 		}
 		UHierarchicalInstancedStaticMeshComponent* C = NewObject<UHierarchicalInstancedStaticMeshComponent>(this);
 		C->SetStaticMesh(S.Mesh);
+		for (const TPair<FName, TObjectPtr<UMaterialInterface>>& O : S.Overrides)
+		{
+			C->SetMaterialByName(O.Key, O.Value);
+		}
+		if (S.Paint)  // a parked car: out of Lumen's distance fields, as the moving ones (65,000 of them)
+		{
+			C->SetMaterialByName(S.PaintSlot, S.Paint);
+			C->bAffectDistanceFieldLighting = false;
+		}
 		C->SetupAttachment(RootComponent);
-		C->SetCullDistances(0, CullDistance);
+		C->SetCullDistances(0, S.CullDistance > 0.f ? FMath::Min(S.CullDistance, CullDistance) : CullDistance);
 		C->SetMobility(EComponentMobility::Static);
 		C->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);  // trees, lamps, clutter: the third-person camera's arm passes them
 		if (!S.bSolid)

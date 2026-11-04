@@ -49,8 +49,14 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> Kinds;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<float> Weights;  // how often each kind
+	// U53.7: each kind's paint (none: the model's own), on the material slot PaintSlot: one model in several colours
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UMaterialInterface>> Paints;
+	UPROPERTY(EditAnywhere, Category = "Electro") FName PaintSlot = TEXT("veh_carPaint");
+	// and on every kind, by slot: City Sample's glass made opaque (Nanite, thousands of cars)
+	UPROPERTY(EditAnywhere, Category = "Electro") TMap<FName, TObjectPtr<UMaterialInterface>> Overrides;
 	UPROPERTY(EditAnywhere, Category = "Electro") float Spacing = 6000.f;  // cm of lane per car, on average
 	UPROPERTY(EditAnywhere, Category = "Electro") int32 MaxCars = 3500;
+	UPROPERTY(EditAnywhere, Category = "Electro") float CullDistance = 150000.f;  // cm: not drawn further away
 
 private:
 	// S: its middle along its lane; Mid, Fwd: where its middle is and the way it faces (Place: its model's origin is
@@ -58,6 +64,7 @@ private:
 	struct FCar { int32 Lane = 0; float S = 0.f; int32 Kind = 0; int32 Index = 0; float Wait = 0.f; FVector Mid = FVector::ZeroVector, Fwd = FVector::ForwardVector; };
 	void Place(FCar& C, FTransform& Out, const FVector& Cam) const;
 	TArray<float> KindLen;  // each kind's length (cm)
+	TArray<float> KindRear;  // where its rear is along its x (cm; 0: the origin at the rear, City Sample's cars: at the middle)
 	FCollisionQueryParams GroundQ;  // the city's ground only: not the props, the vans, the people, the cars
 	int32 NextLane(int32 Lane);
 	void Spawn();  // the cars, on the first tick: the fleet's routes are known by then

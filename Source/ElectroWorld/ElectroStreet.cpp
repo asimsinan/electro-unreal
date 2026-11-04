@@ -161,7 +161,8 @@ void AElectroTraffic::Spawn()
 		const FCollisionQueryParams& Q = GroundQ;
 		for (const UStaticMesh* K : Kinds)
 		{
-			KindLen.Add(K ? K->GetBoundingBox().Max.X : 450.f);
+			KindLen.Add(K ? K->GetBoundingBox().Max.X - FMath::Min(K->GetBoundingBox().Min.X, 0.f) : 450.f);
+			KindRear.Add(K ? FMath::Min(K->GetBoundingBox().Min.X, 0.f) : 0.f);
 		}
 		int32 Points = 0, Off = 0;
 		float Worst = 0.f;
@@ -211,6 +212,7 @@ void AElectroTraffic::Spawn()
 		UE_LOG(LogElectro, Display, TEXT("Traffic: %d lanes on the vans' routes, kept clear"), Marked);
 	}
 	// the cars: every lane gets its share by length, at random places along it
+	FParse::Value(FCommandLine::Get(), TEXT("-TrafficCars="), MaxCars);  // for timing
 	float WSum = 0.f;
 	for (int32 k = 0; k < Kinds.Num(); ++k)
 	{
@@ -245,10 +247,18 @@ void AElectroTraffic::Spawn()
 	{
 		UInstancedStaticMeshComponent* Comp = NewObject<UInstancedStaticMeshComponent>(this);
 		Comp->SetStaticMesh(Kinds[k]);
+		for (const TPair<FName, TObjectPtr<UMaterialInterface>>& O : Overrides)
+		{
+			Comp->SetMaterialByName(O.Key, O.Value);
+		}
+		if (Paints.IsValidIndex(k) && Paints[k])
+		{
+			Comp->SetMaterialByName(PaintSlot, Paints[k]);
+		}
 		Comp->SetupAttachment(RootComponent);
 		Comp->SetMobility(EComponentMobility::Movable);
 		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Comp->SetCullDistances(0, 150000);
+		Comp->SetCullDistances(0, CullDistance);
 		Comp->bAffectDistanceFieldLighting = false;
 		Comp->RegisterComponent();
 		Comp->AddInstances(Xf[k], false, true);
@@ -388,7 +398,7 @@ void AElectroTraffic::Place(FCar& C, FTransform& Out, const FVector& Cam) const
 	const FRotator Rot(FMath::RadiansToDegrees(FMath::Atan2(Body.Z, FMath::Max(Body.Size2D(), 1.f))), FMath::RadiansToDegrees(FMath::Atan2(Body.Y, Body.X)), 0.f);
 	C.Fwd = Rot.Vector();
 	C.Mid = Rear + C.Fwd * Half;
-	Out = FTransform(Rot, Rear);
+	Out = FTransform(Rot, Rear - C.Fwd * (KindRear.IsValidIndex(C.Kind) ? KindRear[C.Kind] : 0.f));
 }
 
 void AElectroTraffic::Tick(float DeltaSeconds)
@@ -556,7 +566,9 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 	{
 		if (Xf[k].Num())
 		{
-			Comps[k]->BatchUpdateInstancesTransforms(0, Xf[k], true, true, false);
+			// (not the render state made again every frame: with City Sample's Nanite cars that alone cost 8 ms of the game
+			// thread; the instances' new places go to the renderer as an update)
+			Comps[k]->BatchUpdateInstancesTransforms(0, Xf[k], true, false, false);
 		}
 	}
 }
