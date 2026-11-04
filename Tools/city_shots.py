@@ -34,6 +34,8 @@ VIEWS = {
     "kiyi": (29.00850, 41.04050, None, -3, 160, "Beşiktaş açığı, 3 m"),
     "bogaz": (29.02400, 41.04650, None, -3, 30, "Ortaköy açığı, 15 m"),
     "kus": (29.00000, 41.05200, 300.0, -25, 120, "Beşiktaş üstü, 300 m"),
+    "kahvalti": (29.00254, 41.043828, 1.7, 3, -3, "Kahvaltıcılar Sokağı, Beşiktaş (tabelalar)"),
+    "akaretler": (29.002691, 41.042455, 1.7, 3, -125, "Akaretler, Beşiktaş (tabelalar)"),
 }
 SEA_Z = {"kiyi": 3.0, "bogaz": 15.0}
 
@@ -58,7 +60,7 @@ def shoot(name, view):
     os.makedirs(d, exist_ok=True)
     png = os.path.join(d, view + ".png")
     cmd = [UE, os.path.join(HERE, "ElectroWorld.uproject"), "/Game/Maps/Istanbul", "-game", "-windowed", "-ResX=1600",
-           "-ResY=900", "-nosound", "-AutoShot=" + png, "-AutoShotDelay=45", "-AutoShotNoHUD", "-Hour=10.5",
+           "-ResY=900", "-nosound", "-AutoShot=" + png, "-AutoShotDelay=45", "-AutoShotNoHUD", "-Hour=" + os.environ.get("SHOT_HOUR", "10.5"),
            f"-AutoShotCam={x:.0f},{y:.0f},{z * 100:.0f},{pitch},{yaw}"]
     # (to a file: the trace server Unreal forks keeps a pipe open after the game has quit)
     logf = os.path.join(d, view + ".log")
