@@ -148,9 +148,11 @@ def simple_mat(name, color, metallic=0.0, rough=0.5, **kw):
     m = bpy.data.materials.new(name); b = NB(m); b.output(b.bsdf(color, metallic, rough, **kw)); return m
 
 # ---------------------------------------------------------------------------------------------------------------
-# Step 2-3: layout and blockout. The body is one closed lattice box whose vertices are mapped onto the van's
-# surfaces: a height profile along x (roof, windscreen, bonnet), a plan taper at the front, tumblehome above
-# the belt line. A subdivision surface rounds it; the lattice spacing near the edges sets the corner radii.
+# Step 2-3: layout and blockout, measured on the reference's side view (pixels to metres with the 5.30 m length):
+# a one-box van whose windscreen (44 degrees) runs from 0.25 m behind the nose at 1.11 m up to 1.29 m behind it at
+# 2.11 m, a short steep nose below it, a long 3.65 m wheelbase with 0.80 m overhangs and 0.74 m wheels, a round
+# shoulder into the roof and a well rounded rear roof edge. The body is one closed lattice box whose vertices are
+# mapped onto these surfaces; a subdivision surface rounds it.
 def pchip(pts):
     xs = np.array([p[0] for p in pts], float); ys = np.array([p[1] for p in pts], float)
     h = np.diff(xs); d = np.diff(ys) / h; m = np.zeros_like(ys)
@@ -165,27 +167,41 @@ def pchip(pts):
                 + (-2 * t**3 + 3 * t**2) * ys[i + 1] + (t**3 - t**2) * h[i] * m[i + 1])
     return f
 
-XR, XF = -2.70, 2.70                      # rear and front faces
-AXF, AXR, WR = 1.70, -1.60, 0.357         # axles and the tyre radius (235/60 R17)
-ARCH = 0.425
-ZT = pchip([(-2.70, 2.28), (0.90, 2.31), (1.12, 2.29), (1.34, 2.17), (1.74, 1.73), (2.08, 1.28),
-            (2.22, 1.18), (2.46, 1.10), (2.70, 1.00)])
+XR, XF = -2.68, 2.62                      # rear and front faces (5.30 m)
+AXF, AXR, WR = 1.82, -1.83, 0.372         # axles (3.65 m wheelbase) and the tyre radius (245/60 R18)
+ARCH = 0.445
+WSB = (2.37, 1.11); WST = (1.33, 2.11)    # windscreen base and top in the side view
+HALF = 1.04                               # half width of the body (2.08 m)
+R_SH, R_RR = 0.20, 0.24                   # shoulder radius into the roof, rear roof edge radius
+ZT0 = pchip([(XR, 2.30), (0.60, 2.31), (0.98, 2.29), (1.18, 2.23), WST, (1.85, 1.61), WSB,
+             (2.50, 0.99), (XF, 0.84)])
+def ZT(x):
+    z = ZT0(x)
+    if x < XR + R_RR:
+        t = (XR + R_RR - x) / R_RR; z -= R_RR * (1 - math.sqrt(max(0.0, 1 - t * t)))
+    return z
 def zb(x):
-    r = max(0.0, (abs(x) - 2.40) / 0.30)
-    return 0.26 + 0.07 * r * r
+    if x > 2.25: return 0.30 + 0.08 * ((x - 2.25) / 0.37) ** 2
+    if x < -2.35: return 0.30 + 0.10 * ((-2.35 - x) / 0.33) ** 2
+    return 0.30
 def hw(x, z):
-    w = 1.01
-    if x > 2.20: w -= 0.12 * ((x - 2.20) / 0.50) ** 2
-    if x < -2.55: w -= 0.015 * ((-2.55 - x) / 0.15) ** 2
-    if z > 1.15: w -= 0.085 * ((z - 1.15) / 1.16) ** 1.5
-    if z < 0.45: w -= 0.025 * ((0.45 - z) / 0.19)
+    w = HALF
+    rf = 0.32                                 # the nose rounds into the flanks in plan
+    if x > XF - rf: w -= rf - math.sqrt(max(0.0, rf * rf - (x - (XF - rf)) ** 2))
+    rr = 0.09
+    if x < XR + rr: w -= rr - math.sqrt(max(0.0, rr * rr - (XR + rr - x) ** 2))
+    if z > 1.10: w -= 0.11 * ((z - 1.10) / 1.20) ** 1.3      # tumblehome of the greenhouse
+    zt = ZT(x)
+    if z > zt - R_SH:                                          # the round shoulder into the roof
+        t = min(1.0, (z - (zt - R_SH)) / R_SH); w -= R_SH * (1 - math.sqrt(max(0.0, 1 - t * t)))
+    if z < 0.46: w -= 0.035 * ((0.46 - z) / 0.16)
     return w
 
 def body_mesh():
     def clus(n, a):
         t = np.linspace(0, 1, n + 1); return (1 - a) * t + a * (0.5 - 0.5 * np.cos(np.pi * t))
-    NU, NV, NW = 80, 28, 30
-    us, vs, ws = clus(NU, 0.55), clus(NV, 0.62), clus(NW, 0.62)
+    NU, NV, NW = 104, 32, 40
+    us, vs, ws = clus(NU, 0.5), clus(NV, 0.62), clus(NW, 0.62)
     idx, verts, faces = {}, [], []
     def vid(i, j, k):
         if (i, j, k) not in idx:
@@ -209,10 +225,13 @@ def body_mesh():
         x = XR + (XF - XR) * u
         z = zb(x) + w * (ZT(x) - zb(x))
         y = v * hw(x, z)
-        if x > 2.15: x -= 0.10 * v * v * ((x - 2.15) / 0.55) ** 2           # the nose rounds off in plan
-        if x > 2.55 and z < 0.62: x += 0.035 * min(1.0, (0.62 - z) / 0.10)  # the bumper stands proud
-        if x < -2.60: x += 0.02 * v * v                                     # a slight wrap at the rear
-        z += 0.03 * (1 - v * v) * w ** 10                                   # roof and bonnet crown
+        if x > XF - 0.40:                     # the front face: a bulge at the bumper, a chin tucked under
+            f = ((x - (XF - 0.40)) / 0.40) ** 2
+            x += f * (0.035 * math.exp(-((z - 0.60) / 0.16) ** 2) - 0.08 * max(0.0, (0.40 - z) / 0.10) ** 2
+                      - 0.07 * v * v)
+        if x < XR + 0.30 and z < 0.68:        # the rear bumper stands proud of the doors
+            x -= 0.035 * min(1.0, (0.68 - z) / 0.06) * ((XR + 0.30 - x) / 0.30) ** 2
+        z += 0.025 * (1 - v * v) * w ** 12   # roof crown
         co.append((x, y, z))
     me = bpy.data.meshes.new("body")
     me.from_pydata(co, [], faces)
@@ -236,27 +255,29 @@ def arch_cutters():
     return objs
 
 # ---------------------------------------------------------------------------------------------------------------
-# Step 4 (materials and wear) for the body: one shader, the parts as exact masks in object space.
+# Step 4 (materials and wear) for the body: one shader, the parts as exact masks in object space. The colour
+# blocking follows the reference: pearl silver body; a black greenhouse (cab glass and pillars) and a black band
+# under a silver roof edge; a dark solar roof; a black dotted band with a light line under the windscreen; a black
+# dotted glass rear with a red light frame; dark grey bumpers, sills and arches.
 def body_material():
     mat = bpy.data.materials.new("van_body"); b = NB(mat)
     x, y, z = b.x, b.y, b.z
     ay = b.ab(y)
-    side = b.ss(0.55, 0.75, b.ab(b.ny))
+    side = b.ss(0.50, 0.70, b.ab(b.ny))
     top = b.ss(0.25, 0.40, b.nz)
     front = b.ss(0.55, 0.75, b.nx)
     rear = b.ss(-0.55, -0.75, b.nx)
-    roof = b.ss(0.85, 0.95, b.nz)
+    roof = b.ss(0.82, 0.92, b.nz)
 
-    # panel seams: segments in the side view (x, z), the rear view (y, z) and on the left flank only
+    # panel seams in the side view (x, z), the rear (y, z); the charging lid on the left only
     pxz = b.vec(x, z); pyz = b.vec(y, z)
-    SIDE = [((1.00, 0.33), (1.00, 2.22)), ((1.00, 0.33), (1.16, 0.33)), ((1.00, 2.22), (1.27, 2.22)),
-            ((2.10, 1.21), (1.29, 2.19)), ((2.12, 0.84), (2.10, 1.21)),
-            ((-0.42, 0.33), (0.94, 0.33)), ((-0.42, 2.20), (0.94, 2.20)), ((-0.42, 0.33), (-0.42, 2.20)),
-            ((0.94, 0.33), (0.94, 2.20)), ((-2.46, 1.63), (-0.42, 1.63)), ((-2.52, 0.50), (-2.52, 2.14))]
-    REAR = [((-0.935, 0.44), (0.935, 0.44)), ((-0.935, 2.19), (0.935, 2.19)), ((-0.935, 0.44), (-0.935, 2.19)),
-            ((0.935, 0.44), (0.935, 2.19)), ((0.0, 0.44), (0.0, 2.19))]
-    LEFT = [((2.27, 0.84), (2.47, 0.84)), ((2.27, 0.99), (2.47, 0.99)), ((2.27, 0.84), (2.27, 0.99)),
-            ((2.47, 0.84), (2.47, 0.99))]
+    SIDE = [((0.60, 0.44), (0.60, 1.97)), ((0.60, 0.44), (1.37, 0.44)), ((1.37, 0.44), (1.50, 0.88)),
+            ((1.47, 0.86), (1.47, 1.14)),
+            ((-0.38, 0.44), (0.54, 0.44)), ((-0.38, 1.97), (0.54, 1.97)), ((-0.38, 0.44), (-0.38, 1.97)),
+            ((0.54, 0.44), (0.54, 1.97)), ((-2.40, 0.50), (-0.38, 0.50))]
+    REAR = [((0.0, 0.70), (0.0, 2.04)), ((-0.90, 0.68), (0.90, 0.68))]
+    LEFT = [((1.80, 0.95), (1.94, 0.95)), ((1.80, 1.05), (1.94, 1.05)), ((1.80, 0.95), (1.80, 1.05)),
+            ((1.94, 0.95), (1.94, 1.05))]
     def dmin(p, segs):
         d = None
         for a, c in segs:
@@ -267,78 +288,96 @@ def body_material():
     seam_rear = b.mul(rear, b.ss(0.0028, 0.0012, dmin(pyz, REAR)))
     seam = b.mx(b.mx(seam_side, seam_left), seam_rear)
 
-    # glass: the windscreen (on the raked face), the cab door windows (on the flanks); each with a black frit band
-    d_ws = b.rbox(x, y, 1.64, 0.0, 0.43, 0.83, 0.10)
-    ws_zone = b.mul(top, b.ss(0.97, 0.90, b.nz))       # not the roof itself
-    d_win = b.mx(b.mx(b.sub(1.07, x), b.sub(1.28, z)), b.mx(b.sub(z, 2.15),
-                 b.mul(b.add(b.sub(x, 1.95), b.mul(0.893, b.sub(z, 1.30))), 0.746)))
-    glass_ws = b.mul(ws_zone, b.inside(b.add(d_ws, 0.045)))
+    # glass: the windscreen wraps round the corners; the cab door windows
+    d_ws = b.rbox(x, y, 1.855, 0.0, 0.50, 0.84, 0.14)
+    ws_zone = b.mul(b.ss(0.25, 0.40, b.nz), b.ss(0.93, 0.86, b.nz))
+    glass_ws = b.mul(ws_zone, b.inside(b.add(d_ws, 0.035)))
     frit_ws = b.mul(ws_zone, b.inside(d_ws))
-    glass_sd = b.mul(side, b.inside(b.add(d_win, 0.022)))
-    frit_sd = b.mul(side, b.inside(d_win))
+    # door window: behind a line parallel to the A-pillar, above 1.20 m, below 1.95 m, in front of 0.68 m
+    xline = b.sub(2.27, b.mul(1.04, b.sub(z, 1.11)))
+    d_win = b.mx(b.mx(b.sub(0.68, x), b.sub(1.20, z)), b.mx(b.sub(z, 1.95), b.mul(b.sub(x, xline), 0.69)))
+    glass_sd = b.mul(side, b.inside(b.add(d_win, 0.018)))
     glass = b.mx(glass_ws, glass_sd)
-    frit = b.mx(frit_ws, frit_sd)
-
-    # the dot-matrix front panel, the black rear door glass, the solar roof, the lower cladding
-    d_gr = b.rbox(y, z, 0.0, 0.725, 0.80, 0.175, 0.07)
-    grille = b.mul(front, b.inside(d_gr))
-    d_rg = b.rbox(ay, z, 0.475, 1.52, 0.395, 0.60, 0.05)
-    rear_glass = b.mul(rear, b.inside(d_rg))
-    d_sol = b.rbox(x, y, -0.72, 0.0, 1.70, 0.78, 0.04)
-    solar = b.mul(roof, b.inside(d_sol))
-    clad_top = b.add(0.50, b.mul(0.06, b.ss(2.30, 2.62, b.ab(x))))
+    # the black greenhouse on the flanks (cab, from the B-pillar forward, above the belt) and the black band
+    cab_black = b.mul(side, b.mul(b.ss(0.585, 0.60, x), b.ss(1.135, 1.15, z)))
+    band = b.mul(b.ss(0.60, 0.70, b.ab(b.ny)), b.band(z, 1.985, 2.14, 0.003))
+    black = b.mx(b.mx(cab_black, band), frit_ws)
+    # the silver roof edge stays paint; the roof is solar, the roof front above the windscreen dark too
+    solar = b.mx(b.mul(roof, b.inside(b.rbox(x, y, -0.62, 0.0, 1.98, 0.84, 0.06))),
+                 b.mul(top, b.mul(b.band(x, 0.98, 1.40, 0.004), b.ss(0.86, 0.80, ay))))
+    # the dotted band under the windscreen: the steep nose above the bumper
+    nose = b.mul(b.ss(2.355, 2.37, x), b.ss(0.80, 0.82, z))
+    nose = b.mul(nose, b.ss(0.0, 0.004, b.sub(b.sub(1.12, z), 0.0)))
+    # the rear: dotted black glass above the bumper; dark grey bumpers, sills, arches
+    rear_glass = b.mul(rear, b.mul(b.ss(0.695, 0.705, z), b.ss(0.93, 0.92, ay)))
+    clad_top = b.add(0.44, b.mul(0.24, b.ss(-2.35, -2.50, x)))
+    clad_top = b.sub(clad_top, b.mul(0.06, b.ss(2.30, 2.45, x)))
     clad = b.ss(0.004, -0.004, b.sub(z, clad_top))
+    # the front corner light slots: dark rounded recesses either side of the plate
+    slot = b.mul(front, b.inside(b.rbox(ay, z, 0.74, 0.56, 0.05, 0.13, 0.04)))
+    chin = b.mul(front, b.inside(b.rbox(y, z, 0.0, 0.405, 0.52, 0.035, 0.03)))
 
-    # wear: a road film that thickens towards the sills and behind the wheels; never strong on a fleet van
+    # wear: a light road film, thicker low down and behind the wheels
     n1 = b.noise(3.0, 6.0, 0.6); n2 = b.noise(40.0, 3.0, 0.5)
     spray = b.mx(b.ss(0.95, 0.40, b.vm("LENGTH", b.vm("SUBTRACT", b.vec(x, z), (AXR - 0.35, 0.30, 0)), out=1)),
                  b.ss(0.85, 0.40, b.vm("LENGTH", b.vm("SUBTRACT", b.vec(x, z), (AXF - 0.40, 0.30, 0)), out=1)))
-    dirt = b.mul(b.mx(b.ss(0.95, 0.30, z), b.mul(spray, 0.8)), b.add(0.15, b.mul(0.55, b.ss(0.35, 0.75, n1))))
-    dirt = b.mul(dirt, b.add(0.75, b.mul(0.5, n2)))
-    dirt = b.mul(dirt, 0.55)
+    dirt = b.mul(b.mx(b.ss(0.85, 0.32, z), b.mul(spray, 0.8)), b.add(0.15, b.mul(0.55, b.ss(0.35, 0.75, n1))))
+    dirt = b.mul(b.mul(dirt, b.add(0.75, b.mul(0.5, n2))), 0.45)
 
-    paint_col = b.mixc(dirt, (0.66, 0.67, 0.68), (0.32, 0.29, 0.25))
+    # the paint: pearl silver whose interference film varies along the body, so the flanks show soft rainbow bands
+    film = b.add(320.0, b.mul(900.0, b.noise(0.55, 1.5, 0.35, vec=b.vec(b.add(x, b.mul(z, 0.8)), b.mul(y, 0.3)))))
+    lw = b.N.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
+    hue = b.m("FRACT", b.add(b.add(b.mul(lw.outputs["Facing"], 1.3), b.mul(x, 0.12)),
+                            b.mul(b.noise(0.35, 2.0, 0.4), 0.9)))
+    hsv = b.N.new("ShaderNodeCombineColor"); hsv.mode = "HSV"
+    b._in(hsv.inputs[0], hue); hsv.inputs[1].default_value = 0.42; hsv.inputs[2].default_value = 0.93
+    pearl = b.mixc(b.mul(b.ss(0.05, 0.55, lw.outputs["Facing"]), 0.85), (0.86, 0.87, 0.88), hsv.outputs[0])
+    paint_col = b.mixc(dirt, pearl, (0.32, 0.29, 0.25))
     paint_col = b.mixc(seam, paint_col, (0.03, 0.03, 0.03))
     seam_n = b.bump(b.mul(seam, -1.0), 1.0, 0.004)
-    paint = b.bsdf(paint_col, 1.0, b.mixf(dirt, 0.24, 0.6), coat=b.mixf(dirt, 1.0, 0.3), coat_rough=0.03,
-                   film=230.0, film_ior=1.30, normal=seam_n)
+    paint = b.bsdf(paint_col, 0.75, b.mixf(dirt, 0.15, 0.55), coat=b.mixf(dirt, 1.0, 0.3), coat_rough=0.02,
+                   film=film, film_ior=1.85, normal=seam_n)
     clad_n = b.bump(b.noise(900.0, 2.0, 0.5), 0.15, 0.001, normal=seam_n)
-    cladding = b.bsdf(b.mixc(dirt, (0.045, 0.047, 0.05), (0.13, 0.12, 0.10)), 0.0,
-                      b.mixf(dirt, 0.58, 0.75), normal=clad_n)
-    # glass: thin, so a fresnel mix of a tinted see-through and a sharp reflection; light water spots
+    cladding = b.bsdf(b.mixc(dirt, (0.07, 0.072, 0.078), (0.14, 0.13, 0.11)), 0.0,
+                      b.mixf(dirt, 0.5, 0.72), normal=clad_n)
     spots = b.ss(0.10, 0.03, b.voronoi(55.0))
     fr = b.N.new("ShaderNodeFresnel"); fr.inputs["IOR"].default_value = 1.52
-    tr = b.N.new("ShaderNodeBsdfTransparent"); tr.inputs[0].default_value = (0.42, 0.46, 0.46, 1)
+    tr = b.N.new("ShaderNodeBsdfTransparent"); tr.inputs[0].default_value = (0.62, 0.66, 0.68, 1)
     gl = b.N.new("ShaderNodeBsdfGlossy"); b._in(gl.inputs["Roughness"], b.mixf(b.mul(spots, 0.3), 0.01, 0.12))
-    glass_sh = b.mixs(b.add(fr.outputs[0], 0.04), tr.outputs[0], gl.outputs[0])
-    black_gl = b.bsdf((0.004, 0.004, 0.005), 0.0, 0.04, coat=1.0, coat_rough=0.02)
-    # dots: a grid of round LEDs on the front panel, bigger towards the edges (like the reference)
-    sp = 0.013
-    gy = b.sub(b.m("FRACT", b.m("DIVIDE", y, sp)), 0.5); gz = b.sub(b.m("FRACT", b.m("DIVIDE", z, sp)), 0.5)
+    tr2 = b.N.new("ShaderNodeBsdfTransparent"); tr2.inputs[0].default_value = (0.22, 0.24, 0.25, 1)
+    tint = b.mixs(glass_sd, tr.outputs[0], tr2.outputs[0])
+    glass_sh = b.mixs(b.add(fr.outputs[0], 0.05), tint, gl.outputs[0])
+    black_gl = b.bsdf((0.006, 0.006, 0.007), 0.0, 0.05, coat=1.0, coat_rough=0.02)
+    # LED dots: a grid that is dense at the outer ends of the band and thins towards the middle (the reference)
+    sp = 0.012
+    gy = b.sub(b.m("FRACT", b.m("DIVIDE", y, sp)), 0.5)
+    gz = b.sub(b.m("FRACT", b.m("DIVIDE", b.add(z, b.mul(x, 0.9)), sp)), 0.5)
     rr = b.m("SQRT", b.add(b.mul(gy, gy), b.mul(gz, gz)))
-    edge = b.ss(-0.12, -0.0, d_gr)
-    dot_r = b.add(0.05, b.mul(0.30, b.mx(b.mul(edge, edge), b.mul(b.ss(0.30, 0.80, ay), b.ss(0.30, 0.80, ay)))))
-    dots = b.mul(grille, b.ss(0.03, -0.03, b.sub(rr, dot_r)))
-    dot_sh = b.bsdf((0.75, 0.78, 0.80), 1.0, 0.2, emit=(0.85, 0.92, 1.0), emit_str=b.mul(dots, 0.6))
-    # the rear glass: black with a faint dot field
-    rdots = b.mul(rear_glass, b.ss(0.03, -0.03, b.sub(rr, b.add(0.10, b.mul(0.18, b.ss(-0.3, 0.0, d_rg))))))
-    # solar cells: dark blue under a coat, silver lines between cells, fine busbars
+    dot_r = b.add(0.04, b.mul(0.30, b.m("POWER", b.ss(0.05, 0.95, ay), 1.2)))
+    dots = b.mul(nose, b.ss(0.03, -0.03, b.sub(rr, dot_r)))
+    dot_sh = b.bsdf((0.80, 0.82, 0.85), 1.0, 0.18, emit=(0.80, 0.90, 1.0), emit_str=b.mul(dots, 0.8))
+    # the rear glass dots: two soft fields, bluish, like the reference's
+    gz2 = b.sub(b.m("FRACT", b.m("DIVIDE", z, sp)), 0.5)
+    rr2 = b.m("SQRT", b.add(b.mul(gy, gy), b.mul(gz2, gz2)))
+    field = b.ss(0.55, 0.0, b.vm("LENGTH", b.vec(b.sub(ay, 0.42), b.mul(b.sub(z, 1.50), 0.7)), out=1))
+    rdots = b.mul(rear_glass, b.ss(0.03, -0.03, b.sub(rr2, b.add(0.08, b.mul(0.30, field)))))
+    rdot_sh = b.bsdf((0.40, 0.48, 0.55), 1.0, 0.25, emit=(0.30, 0.65, 1.0), emit_str=b.add(0.15, b.mul(field, 1.6)))
     cs = 0.156
     cx = b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", x, cs)), 0.5)); cy = b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", y, cs)), 0.5))
     cell_gap = b.mx(b.ss(0.47, 0.49, cx), b.ss(0.47, 0.49, cy))
     bus = b.ss(0.012, 0.0, b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", x, cs / 3)), 0.5)))
-    sol_col = b.mixc(b.mx(cell_gap, b.mul(bus, 0.5)), (0.012, 0.018, 0.045), (0.55, 0.57, 0.60))
+    sol_col = b.mixc(b.mx(cell_gap, b.mul(bus, 0.5)), (0.010, 0.014, 0.032), (0.40, 0.42, 0.46))
     solar_sh = b.bsdf(sol_col, 0.2, 0.25, coat=1.0, coat_rough=0.01)
 
     sh = b.mixs(clad, paint, cladding)
-    sh = b.mixs(frit, sh, black_gl)
+    sh = b.mixs(black, sh, black_gl)
     sh = b.mixs(glass, sh, glass_sh)
-    sh = b.mixs(grille, sh, black_gl)
+    sh = b.mixs(nose, sh, black_gl)
     sh = b.mixs(dots, sh, dot_sh)
     sh = b.mixs(rear_glass, sh, black_gl)
-    sh = b.mixs(b.mul(rdots, 0.8), sh, b.bsdf((0.25, 0.27, 0.30), 1.0, 0.3))
+    sh = b.mixs(rdots, sh, rdot_sh)
     sh = b.mixs(solar, sh, solar_sh)
-    # seen from inside through the glass, the shell is a dark grey trim
+    sh = b.mixs(b.mx(slot, chin), sh, b.bsdf((0.01, 0.01, 0.012), 0.0, 0.35))
     inside = b.bsdf((0.035, 0.036, 0.038), 0.0, 0.7)
     sh = b.mixs(b.geo.outputs["Backfacing"], sh, inside)
     b.output(sh)
@@ -412,9 +451,9 @@ def rim_material():
     x, z = b.x, b.z
     r = b.m("SQRT", b.add(b.mul(x, x), b.mul(z, z)))
     # two-tone aero face: machined silver outer ring, gloss black centre; brake dust near the edge
-    ring = b.ss(0.185, 0.19, r)
+    ring = b.ss(0.203, 0.206, r)
     dust = b.mul(b.ss(0.12, 0.21, r), b.add(0.2, b.mul(0.6, b.noise(25.0))))
-    col = b.mixc(ring, (0.02, 0.021, 0.023), (0.62, 0.63, 0.65))
+    col = b.mixc(ring, (0.012, 0.012, 0.014), (0.55, 0.56, 0.58))
     col = b.mixc(b.mul(dust, 0.45), col, (0.22, 0.19, 0.16))
     b.output(b.bsdf(col, b.mixf(ring, 0.3, 1.0), b.mixf(dust, 0.18, 0.5), coat=b.mixf(ring, 1.0, 0.0)))
     return mat
@@ -430,7 +469,7 @@ def wheel_template():
         th = math.pi / 2 * t
         prof.append((0.336 + 0.021 * math.sin(th), W2 * 0.98 - 0.020 * (1 - math.cos(th)) - 0.0))
     for a in np.linspace(W2 * 0.78, -W2 * 0.78, 13):  # tread
-        prof.append((WR, a))
+        prof.append((0.357, a))
     prof += [(r, -a) for r, a in reversed(prof[:18])]
     prof = [(r, a) for r, a in prof]
     tyre = lathe("tyre", prof, 160)
@@ -452,9 +491,10 @@ def wheel_template():
         rr = 0.045 + (0.214 - 0.045) * (i + 0.5) / NR
         for j in range(NA):
             a = 2 * math.pi * (j + 0.5) / NA
-            # five openings, swept by the radius (a turbine look)
-            ph = (a - 1.6 * (rr - 0.09)) % (2 * math.pi / 5) / (2 * math.pi / 5)
-            if 0.085 < rr < 0.180 and 0.18 < ph < 0.70:
+            # ten openings between five pairs of slim spokes, slightly swept
+            k = 2 * math.pi / 10
+            ph = (a - 0.9 * (rr - 0.08)) % k / k
+            if 0.072 < rr < 0.192 and 0.20 < ph < (0.86 if int((a - 0.9 * (rr - 0.08)) // k) % 2 else 0.80):
                 continue
             bm.faces.new((grid[(i, j)], grid[(i + 1, j)], grid[(i + 1, (j + 1) % NA)], grid[(i, (j + 1) % NA)]))
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-6)
@@ -488,7 +528,7 @@ def place_wheels():
     tpl = wheel_template()
     for name, ax, side in (("fl", AXF, 1), ("fr", AXF, -1), ("rl", AXR, 1), ("rr", AXR, -1)):
         root = bpy.data.objects.new("wheel_" + name, None); link(root)
-        root.location = (ax, side * 0.885, WR)
+        root.location = (ax, side * 0.895, WR); root.scale = (WR / 0.357,) * 3
         root.rotation_euler = (0, 0, 0 if side > 0 else math.pi)
         for p in tpl:
             o = p.copy(); o.parent = root; link(o)
@@ -499,14 +539,14 @@ def place_wheels():
 
 def arch_flares():
     mat = bpy.data.materials.new("flare"); b = NB(mat)
-    b.output(b.bsdf((0.035, 0.036, 0.04), 0.0, 0.62, normal=b.bump(b.noise(700.0), 0.12, 0.001)))
+    b.output(b.bsdf((0.07, 0.072, 0.078), 0.0, 0.55, normal=b.bump(b.noise(700.0), 0.12, 0.001)))
     for ax in (AXF, AXR):
         for side in (1, -1):
             bm = bmesh.new()
             rings = []
             A = np.linspace(math.radians(-8), math.radians(188), 70)
-            prof = [(ARCH - 0.005, -0.03), (ARCH + 0.008, 0.002), (ARCH + 0.045, 0.012), (ARCH + 0.075, 0.004),
-                    (ARCH + 0.085, -0.03)]
+            prof = [(ARCH - 0.005, -0.03), (ARCH + 0.010, 0.004), (ARCH + 0.060, 0.016), (ARCH + 0.105, 0.006),
+                    (ARCH + 0.118, -0.03)]
             for a in A:
                 ca, sa = math.cos(a), math.sin(a)
                 zc = WR + sa * ARCH
@@ -535,33 +575,35 @@ def tube(name, pts, radius, mat, cname="van"):
     o = bpy.data.objects.new(name, cu); link(o, cname); o.data.materials.append(mat); return o
 
 def lights():
-    white = emissive("led_white", (0.92, 0.96, 1.0), 18.0)
+    white = emissive("led_white", (0.92, 0.96, 1.0), 22.0)
     amber = emissive("led_amber", (1.0, 0.45, 0.05), 0.0)
-    red = emissive("led_red", (1.0, 0.03, 0.02), 9.0)
-    # the front light bar under the bonnet edge and the vertical corner lamps
+    red = emissive("led_red", (1.0, 0.03, 0.02), 10.0)
+    # the light line across the dotted band, its ends bending down into the corners (the reference's "brows")
     bar = []
-    for yy in np.linspace(-0.86, 0.86, 41):
-        hit, n = surf((4, yy, 0.955), (-1, 0, 0)); bar.append(tuple(hit + n * 0.006))
-    tube("front_lightbar", bar, 0.008, white)
+    for yy in np.linspace(-0.93, 0.93, 61):
+        zz = 0.975 - 0.07 * (max(0.0, (abs(yy) - 0.62) / 0.31)) ** 2
+        hit, n = surf((4, yy, zz), (-1, 0, 0)); bar.append(tuple(hit + n * 0.0075))
+    tube("front_lightbar", bar, 0.0065, white)
     for side in (1, -1):
         col = []
-        for zz in np.linspace(0.50, 0.86, 12):
-            hit, n = surf((4, side * 0.83, zz), (-1, 0, 0)); col.append(tuple(hit + n * 0.007))
-        tube("front_corner_lamp", col, 0.011, white)
-        # the rear frame: vertical bars on the corners and a bar along the top, around the doors
+        for zz in np.linspace(0.46, 0.66, 9):
+            hit, n = surf((4, side * 0.765, zz), (-1, 0, 0)); col.append(tuple(hit + n * 0.004))
+        tube("front_corner_lamp", col, 0.010, white)
+        # the rear frame: a thin red line down both sides of the glass and along its top
         rc = []
-        for zz in np.linspace(0.58, 2.15, 30):
-            hit, n = surf((-4, side * 0.965, zz), (1, 0, 0)); rc.append(tuple(hit + n * 0.007))
-        tube("rear_light", rc, 0.013, red)
+        for zz in np.linspace(0.76, 2.00, 26):
+            hit, n = surf((-4, side * 0.945, zz), (1, 0, 0)); rc.append(tuple(hit + n * 0.012))
+        hit, n = surf((-4, side * 0.90, 2.035), (1, 0, 0)); rc.append(tuple(hit + n * 0.012))
+        tube("rear_light", rc, 0.010, red)
     top = []
-    for yy in np.linspace(-0.95, 0.95, 40):
-        hit, n = surf((-4, yy, 2.215), (1, 0, 0)); top.append(tuple(hit + n * 0.007))
-    tube("rear_light_top", top, 0.009, red)
-    # side markers (amber, off) at the front corners
+    for yy in np.linspace(-0.90, 0.90, 40):
+        hit, n = surf((-4, yy, 2.035), (1, 0, 0)); top.append(tuple(hit + n * 0.012))
+    tube("rear_light_top", top, 0.010, red)
     for side in (1, -1):
-        hit, n = surf((2.55, side * 3, 0.70), (0, -side, 0))
-        tube("side_marker", [tuple(hit + n * 0.004 + Vector((-0.04, 0, 0))), tuple(hit + n * 0.004 + Vector((0.04, 0, 0)))],
-             0.008, amber)
+        for yy in (0.62,):
+            hit, n = surf((-4, side * yy, 0.52), (1, 0, 0))
+            tube("rear_reflector", [tuple(hit + n * 0.004 + Vector((0, -0.06, 0))), tuple(hit + n * 0.004 + Vector((0, 0.06, 0)))],
+                 0.008, emissive("reflector", (0.5, 0.02, 0.01), 0.3))
 
 def rounded_box(name, size, loc, rot=(0, 0, 0), mat=None, levels=2, bevel=None):
     bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
@@ -580,57 +622,50 @@ def details():
     satin_black = simple_mat("satin_black", (0.02, 0.02, 0.022), 0.0, 0.45)
     mirror_mat = simple_mat("mirror_glass", (0.9, 0.9, 0.9), 1.0, 0.0)
     for side in (1, -1):
-        base, n = surf((1.98, side * 3, 1.33), (0, -side, 0))
-        rounded_box("mirror_base", (0.10, 0.05, 0.07), base + n * 0.02, mat=satin_black)
-        tip = Vector((base.x + 0.03, side * 1.215, 1.42))
-        tube("mirror_arm", [tuple(base + n * 0.03), tuple(tip)], 0.012, satin_black)
-        tube("mirror_arm2", [tuple(base + n * 0.03 + Vector((0, 0, -0.03))), tuple(tip + Vector((0, 0, -0.10)))],
-             0.010, satin_black)
-        hz = rounded_box("mirror_housing", (0.075, 0.20, 0.31), (tip.x, side * 1.27, 1.43), mat=gloss_black,
-                         levels=1, bevel=0.025)
-        rounded_box("mirror_glass", (0.004, 0.172, 0.28), (tip.x - 0.039, side * 1.27, 1.43), mat=mirror_mat,
-                    levels=1, bevel=0.012)
-        # flush handles: front door and the sliding door
-        for (hx, hz_) in ((1.12, 1.10), (0.85, 1.08)):
+        # mirrors on the door's front top corner, on a short arm, a tall rounded black housing
+        base, n = surf((1.56, side * 3, 1.22), (0, -side, 0))
+        rounded_box("mirror_base", (0.10, 0.04, 0.06), base + n * 0.015, mat=gloss_black, levels=1, bevel=0.015)
+        tip = Vector((base.x + 0.05, side * 1.19, 1.27))
+        tube("mirror_arm", [tuple(base + n * 0.02), tuple(tip)], 0.014, gloss_black)
+        rounded_box("mirror_housing", (0.08, 0.17, 0.25), (tip.x + 0.01, side * 1.25, 1.31), mat=gloss_black,
+                    levels=1, bevel=0.03)
+        rounded_box("mirror_glass", (0.004, 0.145, 0.22), (tip.x - 0.032, side * 1.25, 1.31), mat=mirror_mat,
+                    levels=1, bevel=0.015)
+        # vertical flush handles: the cab door near its rear edge, the sliding door near its front edge
+        for (hx, hz_) in ((0.70, 1.02), (0.45, 1.02)):
             h, hn = surf((hx, side * 3, hz_), (0, -side, 0))
-            rounded_box("door_handle", (0.17, 0.012, 0.035), h + hn * 0.004, mat=gloss_black)
+            rounded_box("door_handle", (0.04, 0.014, 0.15), h + hn * 0.004, mat=gloss_black, levels=1, bevel=0.012)
     # wipers parked along the base of the windscreen
-    for yy, ln in ((0.30, 0.62), (-0.36, 0.55)):
-        h, n = surf((2.06, yy, 4), (0, 0, -1))
-        tube("wiper", [tuple(h + n * 0.01 + Vector((0, -ln / 2, 0))), tuple(h + n * 0.01 + Vector((0, ln / 2, 0.0)))],
+    for yy, ln in ((0.32, 0.66), (-0.36, 0.58)):
+        h, n = surf((2.28, yy, 4), (0, 0, -1))
+        tube("wiper", [tuple(h + n * 0.012 + Vector((0, -ln / 2, 0))), tuple(h + n * 0.012 + Vector((0, ln / 2, 0.0)))],
              0.006, satin_black)
-    # the roof sensor pod above the windscreen (camera and lidar), black with a glass front
-    h, n = surf((1.05, 0, 4), (0, 0, -1))
+    # the sensor box on the roof's front edge: a black housing with a camera window facing forward
+    h, n = surf((1.12, 0, 4), (0, 0, -1))
     lens = simple_mat("lens", (0.02, 0.03, 0.05), 0.0, 0.02, coat=1.0)
-    rounded_box("roof_sensor", (0.34, 0.40, 0.055), h + Vector((0, 0, 0.022)), mat=gloss_black, levels=1, bevel=0.02)
-    rounded_box("roof_camera", (0.012, 0.26, 0.032), h + Vector((0.166, 0, 0.028)), mat=lens, levels=1, bevel=0.006)
-    lid = lathe("roof_lidar", [(0.0, 0.0), (0.062, 0.0), (0.066, 0.004), (0.066, 0.080), (0.060, 0.086), (0.0, 0.086)], 64)
-    link(lid); lid.rotation_euler = (math.pi / 2, 0, 0); lid.location = h + Vector((-0.02, 0, 0.045))
-    lid.data.materials.append(gloss_black)
-    band = lathe("roof_lidar_window", [(0.0675, 0.030), (0.0675, 0.062)], 64)
-    link(band); band.rotation_euler = (math.pi / 2, 0, 0); band.location = lid.location; band.data.materials.append(lens)
-    # charging socket lid outline sits in the body shader (left front); a small bolt marks it below
-    # roof rails along the solar roof
-    for side in (1, -1):
-        h, n = surf((-0.7, side * 0.86, 4), (0, 0, -1))
-        rounded_box("roof_rail", (3.40, 0.025, 0.018), (-0.72, side * 0.86, h.z + 0.008), mat=satin_black, levels=1)
+    rounded_box("roof_sensor", (0.24, 0.30, 0.11), h + Vector((0, 0, 0.05)), mat=gloss_black, levels=1, bevel=0.025)
+    rounded_box("roof_camera", (0.012, 0.20, 0.06), h + Vector((0.121, 0, 0.055)), mat=lens, levels=1, bevel=0.012)
 
 def interior():
-    trim = simple_mat("trim", (0.03, 0.03, 0.032), 0.0, 0.6)
+    trim = simple_mat("trim", (0.10, 0.10, 0.105), 0.0, 0.6)
     seat = bpy.data.materials.new("seat"); b = NB(seat)
-    b.output(b.bsdf((0.05, 0.05, 0.055), 0.0, 0.8, normal=b.bump(b.noise(400.0), 0.2, 0.001)))
-    rounded_box("dash", (0.42, 1.85, 0.30), (1.90, 0, 1.08), mat=trim, bevel=0.04)
-    rounded_box("dash_screen", (0.02, 0.36, 0.14), (1.72, 0.18, 1.30), rot=(0, math.radians(-20), 0),
+    b.output(b.bsdf((0.28, 0.27, 0.26), 0.0, 0.75, normal=b.bump(b.noise(400.0), 0.2, 0.001)))
+    rounded_box("dash", (0.50, 1.90, 0.26), (2.05, 0, 0.98), mat=trim, bevel=0.04)
+    rounded_box("dash_screen", (0.02, 0.40, 0.15), (1.82, 0.12, 1.17), rot=(0, math.radians(-25), 0),
                 mat=emissive("screen", (0.15, 0.55, 0.45), 1.5), levels=1)
     wh = lathe("steering", [(0.17, -0.016), (0.19, -0.016), (0.19, 0.016), (0.17, 0.016)], 64)
-    link(wh); wh.location = (1.62, 0.48, 1.30); wh.rotation_euler = (0, math.radians(-62), math.radians(90))
+    link(wh); wh.location = (1.70, 0.50, 1.17); wh.rotation_euler = (0, math.radians(-58), math.radians(90))
     wh.data.materials.append(trim)
-    for yy in (0.48, -0.48):
-        rounded_box("seat_base", (0.50, 0.52, 0.16), (1.20, yy, 0.82), mat=seat, bevel=0.03)
-        rounded_box("seat_back", (0.14, 0.50, 0.70), (0.92, yy, 1.22), rot=(0, math.radians(-12), 0), mat=seat,
+    for yy in (0.50, -0.50):
+        rounded_box("seat_base", (0.50, 0.52, 0.16), (1.12, yy, 0.78), mat=seat, bevel=0.03)
+        rounded_box("seat_back", (0.14, 0.50, 0.70), (0.84, yy, 1.18), rot=(0, math.radians(-12), 0), mat=seat,
                     bevel=0.04)
-        rounded_box("headrest", (0.10, 0.26, 0.17), (0.86, yy, 1.66), mat=seat, bevel=0.03)
-    rounded_box("bulkhead", (0.03, 1.98, 2.06), (0.70, 0, 1.30), mat=simple_mat("bulkhead", (0.25, 0.26, 0.27), 0.6, 0.5),
+        rounded_box("headrest", (0.10, 0.26, 0.17), (0.78, yy, 1.62), mat=seat, bevel=0.03)
+    lamp = bpy.data.objects.new("cab_light", bpy.data.lights.new("cab_light", "AREA")); link(lamp)
+    lamp.data.size = 1.0; lamp.data.energy = 10.0; lamp.data.color = (1.0, 0.96, 0.9)
+    lamp.location = (1.30, 0, 2.10); lamp.rotation_euler = (0, 0, 0)
+    lamp.visible_camera = False; lamp.visible_glossy = False; lamp.visible_transmission = False
+    rounded_box("bulkhead", (0.03, 2.3, 2.4), (0.55, 0, 1.20), mat=simple_mat("bulkhead", (0.10, 0.10, 0.105), 0.0, 0.6),
                 levels=1)
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -672,37 +707,60 @@ def wrap_decals(body):
         sw = o.modifiers.new("wrap", "SHRINKWRAP"); sw.target = body; sw.wrap_method = "NEAREST_SURFACEPOINT"
         sw.wrap_mode = "OUTSIDE_SURFACE"; sw.offset = 0.0012
 
+def battery_icon(name, h, mat):
+    """an outlined battery with a bolt, as one flat mesh in the XY plane, h high"""
+    w, t = 1.9 * h, 0.12 * h
+    bm = bmesh.new()
+    def quad(x0, y0, x1, y1):
+        bm.faces.new([bm.verts.new((x0, y0, 0)), bm.verts.new((x1, y0, 0)), bm.verts.new((x1, y1, 0)),
+                      bm.verts.new((x0, y1, 0))])
+    quad(-w / 2, -h / 2, w / 2, -h / 2 + t); quad(-w / 2, h / 2 - t, w / 2, h / 2)
+    quad(-w / 2, -h / 2 + t, -w / 2 + t, h / 2 - t); quad(w / 2 - t, -h / 2 + t, w / 2, h / 2 - t)
+    quad(w / 2, -0.18 * h, w / 2 + 0.14 * h, 0.18 * h)
+    pts = [(0.10, 0.36), (-0.22, -0.04), (-0.02, -0.04), (-0.10, -0.36), (0.22, 0.06), (0.02, 0.06)]
+    bm.faces.new([bm.verts.new((px * h, py * h, 0)) for px, py in pts])
+    for x0 in (-0.62, -0.38):
+        quad(x0 * h, -0.30 * h, (x0 + 0.17) * h, 0.30 * h)
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); link(o); o.data.materials.append(mat); return o
+
 def livery():
     navy = simple_mat("vinyl_navy", NAVY, 0.0, 0.35, coat=0.6)
     green = simple_mat("vinyl_green", GREEN, 0.0, 0.35, coat=0.6)
     white = simple_mat("vinyl_white", (0.85, 0.87, 0.88), 0.0, 0.35, coat=0.6)
-    green_glow = emissive("glow_green", (0.10, 1.0, 0.45), 4.0)
+    green_glow = emissive("glow_green", (0.10, 1.0, 0.40), 5.0)
     for side in (1, -1):
-        # the name on the cargo side, the badge before it; a small line under it
         rot = (math.pi / 2, 0, math.pi) if side > 0 else (math.pi / 2, 0, 0)
-        xs = -1.05
-        h, n = surf((xs, side * 3, 1.86), (0, -side, 0))
-        t = text_mesh("livery_name", "ELECTRO", "Arial Bold Italic.ttf", 0.25, navy, align="CENTER")
-        place_on(t, h, n, rot)
-        h, n = surf((xs + side * 0.0 + (0.86 if side > 0 else -0.86), side * 3, 1.95), (0, -side, 0))
-        bg = badge("livery_badge", 0.12, green, white); place_on(bg, h, n, rot)
-        h, n = surf((xs, side * 3, 1.72), (0, -side, 0))
-        t = text_mesh("livery_line", "%100 elektrikli teslimat", "Arial.ttf", 0.075, navy, align="CENTER")
-        place_on(t, h, n, rot)
-        h, n = surf((1.55, side * 3, 0.98), (0, -side, 0))
-        t = text_mesh("livery_door", "ELECTRO", "Arial Bold Italic.ttf", 0.075, navy, align="CENTER")
-        place_on(t, h, n, rot)
-    # charging socket mark on the left lid
-    h, n = surf((2.37, 3, 0.915), (0, -1, 0))
-    bg = badge("charge_badge", 0.035, green, white); place_on(bg, h, n, (math.pi / 2, 0, math.pi))
-    # front: the badge in the dot panel; rear: the glowing word on the black glass and the name above the bumper
-    h, n = surf((4, 0, 0.73), (-1, 0, 0))
-    bg = badge("front_badge", 0.075, green, white); place_on(bg, h, n, (math.pi / 2, 0, math.pi / 2))
-    h, n = surf((-4, -0.475, 1.12), (1, 0, 0))
+        # the name small and white on the black band above the sliding door, like the reference's
+        h, n = surf((-0.10, side * 3, 2.06), (0, -side, 0))
+        t = text_mesh("livery_band", "ELECTRO", "Arial Bold.ttf", 0.075, white, align="CENTER"); place_on(t, h, n, rot)
+        # on the rear quarter: a battery with a bolt, %100 and ELEKTRİKLİ under it
+        xq = -1.95
+        h, n = surf((xq, side * 3, 1.78), (0, -side, 0))
+        place_on(battery_icon("livery_battery", 0.16, navy), h, n, rot)
+        h, n = surf((xq, side * 3, 1.52), (0, -side, 0))
+        t = text_mesh("livery_pct", "%100", "Arial Black.ttf", 0.15, navy, align="CENTER"); place_on(t, h, n, rot)
+        h, n = surf((xq, side * 3, 1.40), (0, -side, 0))
+        t = text_mesh("livery_word", "ELEKTRİKLİ", "Arial Bold.ttf", 0.075, navy, align="CENTER"); place_on(t, h, n, rot)
+    h, n = surf((1.87, 3, 1.00), (0, -1, 0))
+    bg = badge("charge_badge", 0.026, green, white); place_on(bg, h, n, (math.pi / 2, 0, math.pi))
+    # the front: a small name over the light line; the rear: the glowing word low on the black glass
+    h, n = surf((4, 0, 1.055), (-1, 0, 0))
+    t = text_mesh("front_name", "ELECTRO", "Arial Bold.ttf", 0.040, white, align="CENTER")
+    place_on(t, h, n, (math.pi / 2, 0, math.pi / 2))
+    for yy in (0.07, -0.07):
+        h, n = surf((-4, yy, 1.30), (1, 0, 0))
+        rounded_box("rear_handle", (0.022, 0.035, 0.15), h + n * 0.012,
+                    mat=simple_mat("rear_handle", (0.02, 0.02, 0.022), 0.0, 0.3, coat=1.0), levels=1, bevel=0.01)
+    # printed on the solar roof, as in the reference's top view: the name and %100 ELEKTRİKLİ
+    for txt, xx, size, font in (("ELECTRO", -0.35, 0.30, "Arial Bold.ttf"), ("%100 ELEKTRİKLİ", -0.35, 0.10, "Arial.ttf")):
+        h, n = surf((xx, 0.0 if size > 0.2 else -0.0, 4), (0, 0, -1))
+        t = text_mesh("roof_" + txt[:4], txt, font, size, white, align="CENTER")
+        t.rotation_euler = (0, 0, math.pi)
+        t.location = h + Vector((0.0, 0.06 if size > 0.2 else 0.22, 0.0015))
+        DECALS.append(t)
+    h, n = surf((-4, 0, 0.84), (1, 0, 0))
     t = text_mesh("rear_word", "ELEKTRİKLİ", "Arial Bold.ttf", 0.085, green_glow, align="CENTER")
-    place_on(t, h, n, (math.pi / 2, 0, -math.pi / 2))
-    h, n = surf((-4, 0.475, 1.12), (1, 0, 0))
-    t = text_mesh("rear_name", "ELECTRO", "Arial Bold Italic.ttf", 0.085, green_glow, align="CENTER")
     place_on(t, h, n, (math.pi / 2, 0, -math.pi / 2))
 
 def plate(name, loc, normal, rot):
@@ -719,8 +777,8 @@ def plate(name, loc, normal, rot):
     t.parent = root; t.location = (0.025, -0.030, 0.0035)
 
 def plates():
-    h, n = surf((4, 0, 0.36), (-1, 0, 0)); plate("plate_front", h, n, (math.pi / 2, 0, math.pi / 2))
-    h, n = surf((-4, 0, 0.33), (1, 0, 0)); plate("plate_rear", h, n, (math.pi / 2, 0, -math.pi / 2))
+    h, n = surf((4, 0, 0.57), (-1, 0, 0)); plate("plate_front", h, n, (math.pi / 2, 0, math.pi / 2))
+    h, n = surf((-4, 0, 0.50), (1, 0, 0)); plate("plate_rear", h, n, (math.pi / 2, 0, -math.pi / 2))
 
 # ---------------------------------------------------------------------------------------------------------------
 # The yard: worn concrete with painted bays, warehouses with roller doors, a charger, a physical sky and sun.
@@ -728,31 +786,29 @@ def ground():
     me = bpy.data.meshes.new("ground")
     bm = bmesh.new(); bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=60); bm.to_mesh(me); bm.free()
     o = bpy.data.objects.new("ground", me); link(o, "yard")
-    mat = bpy.data.materials.new("concrete"); b = NB(mat)
+    mat = bpy.data.materials.new("asphalt"); b = NB(mat)
     x, y = b.x, b.y
-    big = b.noise(0.35, 6.0, 0.6); mid = b.noise(4.0, 8.0, 0.6); fine = b.noise(180.0, 2.0, 0.5)
-    base = b.mixc(b.ss(0.3, 0.75, big), (0.40, 0.39, 0.37), (0.50, 0.49, 0.46))
-    base = b.mixc(b.mul(b.ss(0.45, 0.7, mid), 0.35), base, (0.30, 0.29, 0.27))
-    # slab joints every 6 m, oil drips under the parked vans, tyre marks along x
-    jx = b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", x, 6.0)), 0.5)); jy = b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", y, 6.0)), 0.5))
-    joint = b.mx(b.ss(0.4985, 0.4995, jx), b.ss(0.4985, 0.4995, jy))
+    # asphalt as in the reference: dark, with a pale aggregate, patches, oil and rubber, worn white lane paint
+    big = b.noise(0.35, 6.0, 0.6); mid = b.noise(4.0, 8.0, 0.6); fine = b.noise(260.0, 2.0, 0.5)
+    agg = b.ss(0.08, 0.02, b.voronoi(420.0))
+    base = b.mixc(b.ss(0.3, 0.75, big), (0.060, 0.060, 0.062), (0.085, 0.084, 0.083))
+    base = b.mixc(b.mul(b.ss(0.45, 0.7, mid), 0.4), base, (0.045, 0.045, 0.046))
+    base = b.mixc(b.mul(agg, 0.5), base, (0.20, 0.20, 0.19))
     stain = b.mul(b.ss(0.62, 0.70, b.noise(1.6, 3.0, 0.5)), b.ss(1.6, 0.5, b.ab(y)))
     marks = b.mul(b.ss(0.55, 0.75, b.noise(1.0, 2.0, 0.5, vec=b.vec(b.mul(x, 0.08), b.mul(y, 3.0)))), 0.5)
-    patch = b.mul(b.ss(0.55, 0.68, b.noise(0.6, 4.0, 0.6)), 0.45)
-    arcs = b.mul(b.ss(0.92, 0.99, b.m("SINE", b.mul(b.vm("LENGTH", b.vec(b.sub(x, 9.0), b.sub(y, -9.0)), out=1), 9.0))),
-                 b.mul(b.ss(0.5, 0.7, b.noise(2.0, 2.0, 0.5)), 0.5))
-    base = b.mixc(patch, base, (0.27, 0.265, 0.25))
-    base = b.mixc(b.mx(b.mx(b.mul(stain, 0.6), b.mul(marks, 0.4)), arcs), base, (0.16, 0.155, 0.15))
-    base = b.mixc(joint, base, (0.10, 0.10, 0.10))
-    # painted bay lines (white) and a yellow walkway edge, worn by the tyres
-    lines = b.mx(b.band(b.ab(b.sub(y, 0.0)), 1.55, 1.65, 0.004), b.band(x, -4.3, -4.2, 0.004))
-    lines = b.mul(lines, b.ss(-6.0, -5.5, y))
-    yellow = b.band(y, 5.0, 5.15, 0.004)
-    wear = b.ss(0.35, 0.65, b.noise(9.0, 6.0, 0.7))
-    base = b.mixc(b.mul(lines, wear), base, (0.78, 0.78, 0.74))
+    patch = b.mul(b.ss(0.55, 0.68, b.noise(0.6, 4.0, 0.6)), 0.5)
+    base = b.mixc(patch, base, (0.11, 0.108, 0.105))
+    base = b.mixc(b.mx(b.mul(stain, 0.7), b.mul(marks, 0.5)), base, (0.025, 0.025, 0.025))
+    dash = b.ss(0.52, 0.48, b.m("FRACT", b.m("DIVIDE", x, 3.0)))
+    lines = b.mx(b.mul(b.band(b.ab(y), 2.35, 2.47, 0.004), dash), b.band(y, -6.12, -6.0, 0.004))
+    lines = b.mx(lines, b.mul(b.band(y, 6.0, 6.12, 0.004), dash))
+    yellow = b.band(y, -9.0, -8.85, 0.004)
+    wear = b.ss(0.30, 0.60, b.noise(9.0, 6.0, 0.7))
+    base = b.mixc(b.mul(lines, wear), base, (0.75, 0.75, 0.72))
     base = b.mixc(b.mul(yellow, wear), base, (0.80, 0.60, 0.05))
-    rough = b.mixf(b.mul(stain, 0.6), b.add(0.72, b.mul(0.15, fine)), 0.35)
-    nrm = b.bump(b.add(b.mul(fine, 0.6), b.mul(joint, -1.0)), 0.35, 0.003)
+    rough = b.mixf(b.mul(stain, 0.6), b.add(0.80, b.mul(0.12, fine)), 0.45)
+    rough = b.mixf(b.mul(lines, wear), rough, 0.55)
+    nrm = b.bump(b.add(b.mul(fine, 0.5), b.mul(agg, 0.5)), 0.45, 0.002)
     b.output(b.bsdf(base, 0.0, rough, normal=nrm))
     o.data.materials.append(mat)
 
@@ -801,7 +857,7 @@ def charger(loc, rot_z):
     for p in parts:
         [c.objects.unlink(p) for c in p.users_collection]; link(p, "yard"); p.parent = root
 
-SUN_EL, SUN_AZ = 32.0, -40.0   # the sun towards the front right of the van (+x, -y), mid-morning
+SUN_EL, SUN_AZ = 34.0, 55.0   # the sun towards the front right of the van (+x, -y), mid-morning
 def sky():
     w = bpy.data.worlds.new("sky"); sc.world = w; w.use_nodes = True; nt = w.node_tree
     for n in list(nt.nodes):
@@ -824,7 +880,8 @@ def yard():
     warehouse("warehouse_north", (2.0, 23.0, 0), 44, 18, 10, 0.0)
     warehouse("warehouse_west", (-26.0, -2.0, 0), 30, 16, 9, math.pi / 2, doors=4)
     warehouse("warehouse_south", (0.0, -26.0, 0), 44, 14, 8, math.pi)
-    charger((-3.7, 2.95, 0), 0.0)
+    charger((-4.1, -4.4, 0), 0.0)
+    charger((4.3, -4.4, 0), 0.0)
     sky()
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -836,15 +893,16 @@ def camera(name, loc, target, lens):
     cam.data.dof.use_dof = False
 
 SHOT = {
+    # the reference's four panels: front three-quarter, left side, front and rear, top
+    "ref_34": ((3.3, 4.2, 0.95), (-0.10, 0.0, 1.10), 22),
+    "ref_side": ((0.05, 8.8, 1.20), (0.05, 0.0, 1.08), 38),
+    "ref_front": ((8.8, 0.0, 1.25), (0.0, 0.0, 1.15), 55),
+    "ref_rear": ((-8.8, 0.0, 1.40), (0.0, 0.0, 1.20), 55),
+    "ref_top": None,
     "front34": ((6.4, -4.4, 1.25), (0.1, 0.2, 1.05), 38),
-    "front34l": ((6.4, 4.4, 1.25), (0.1, -0.2, 1.05), 38),
-    "side": ((0.2, 9.5, 1.20), (0.2, 0, 1.05), 40),
-    "front": ((8.5, 0.0, 1.20), (0, 0, 1.10), 45),
     "rear34": ((-6.4, -4.6, 1.55), (0, 0.1, 1.15), 38),
-    "top": ((4.5, -6.5, 8.5), (0, 0, 0.9), 35),
-    "detail": ((3.6, -2.2, 0.95), (2.3, -0.7, 0.85), 45),
-    "cab": ((3.9, -2.4, 1.85), (1.8, 0.0, 1.45), 35),
-    "wheel": ((2.6, -2.2, 0.45), (1.70, -0.95, 0.36), 50),
+    "detail": ((3.9, 2.3, 1.10), (2.3, 0.5, 0.95), 45),
+    "wheel": ((2.8, 2.3, 0.45), (1.82, 0.95, 0.37), 50),
 }
 
 def render_setup():
@@ -859,7 +917,7 @@ def render_setup():
     sc.view_settings.view_transform = "AgX"
     try: sc.view_settings.look = "AgX - Medium High Contrast"
     except Exception: pass
-    sc.view_settings.exposure = -0.7
+    sc.view_settings.exposure = -0.15
 
 def main():
     global BVH
@@ -874,7 +932,11 @@ def main():
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, "electro_van_v2.blend"))
     for s in SHOTS:
         if s not in SHOT: continue
-        camera(s, *SHOT[s])
+        if SHOT[s] is None:   # straight down, the front to the left as in the reference
+            camera(s, (0, 2.9, 13.5), (0, 0, 0), 70)
+            bpy.data.objects["cam"].rotation_euler = (math.radians(12), 0, math.pi)
+        else:
+            camera(s, *SHOT[s])
         sc.render.filepath = os.path.join(OUT, "renders", s + ".png")
         bpy.ops.render.render(write_still=True)
         print("SHOT", s)
