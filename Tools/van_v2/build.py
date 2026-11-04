@@ -225,10 +225,11 @@ def body_mesh():
         x = XR + (XF - XR) * u
         z = zb(x) + w * (ZT(x) - zb(x))
         y = v * hw(x, z)
-        if x > XF - 0.40:                     # the front face: a bulge at the bumper, a chin tucked under
-            f = ((x - (XF - 0.40)) / 0.40) ** 2
-            x += f * (0.035 * math.exp(-((z - 0.60) / 0.16) ** 2) - 0.08 * max(0.0, (0.40 - z) / 0.10) ** 2
-                      - 0.05 * v ** 4)
+        if x > XF - 0.40:                     # the front face: the bumper's shoulder under the dotted band, a
+            f = ((x - (XF - 0.40)) / 0.40) ** 2   # convex face, a chin tucked under
+            sh = min(1.0, max(0.0, (0.84 - z) / 0.06)); sh = sh * sh * (3 - 2 * sh)
+            x += f * (0.035 * sh + 0.025 * math.exp(-((z - 0.55) / 0.18) ** 2)
+                      - 0.08 * max(0.0, (0.36 - z) / 0.10) ** 2 - 0.05 * v ** 4)
         if x < XR + 0.30 and z < 0.68:        # the rear bumper stands proud of the doors
             x -= 0.035 * min(1.0, (0.68 - z) / 0.06) * ((XR + 0.30 - x) / 0.30) ** 2
         z += 0.025 * (1 - v * v) * w ** 12   # roof crown
@@ -300,7 +301,8 @@ def body_material():
     glass_sd = b.mul(side, b.inside(b.add(d_win, 0.018)))
     glass = b.mx(glass_ws, glass_sd)
     # black greenhouse (cab from the B-pillar forward, above the belt) and the black band to the rear
-    cab_black = b.mul(side, b.mul(b.ss(0.585, 0.60, x), b.ss(1.135, 1.15, z)))
+    cab_black = b.mul(b.ss(0.585, 0.60, x), b.mul(b.ss(1.135, 1.15, z), b.ss(2.19, 2.17, z)))
+    cab_black = b.mul(cab_black, b.ss(0.86, 0.80, b.nz))
     band = b.mul(b.ss(0.60, 0.70, b.ab(b.ny)), b.mul(b.band(z, 2.02, 2.18, 0.003), b.ss(-2.36, -2.34, x)))
     black = b.mx(b.mx(cab_black, band), frit_ws)
     # solar roof, and the roof front over the windscreen
@@ -314,14 +316,14 @@ def body_material():
     nose = b.mul(b.ss(0.002, -0.002, b.sub(zl, z)), b.ss(1.135, 1.13, z))
     nose = b.mul(nose, b.mx(b.ss(2.06, 2.08, x), b.mul(b.inv(side), b.ss(2.30, 2.32, x))))
     nose = b.mul(nose, b.inv(glass_ws))
-    # slots at the corners, the lower grille, the dark lip
-    slot = b.mul(b.ss(0.15, 0.30, b.nx), b.inside(b.rbox(ay, z, 0.835, 0.555, 0.085, 0.175, 0.05)))
-    grille = b.mul(front, b.inside(b.rbox(y, z, 0.0, 0.285, 0.66, 0.06, 0.03)))
+    # the rear plate recess
     plate_rec = b.mul(rear, b.inside(b.rbox(y, z, 0.0, 0.50, 0.33, 0.085, 0.02)))
     # dark grey: sills and arches, the front lip, the rear bumper, the rear corner columns
     clad_top = b.add(0.42, b.mul(0.32, b.ss(-2.35, -2.50, x)))
     clad_top = b.sub(clad_top, b.mul(0.20, b.ss(2.30, 2.45, x)))
     clad = b.ss(0.004, -0.004, b.sub(z, clad_top))
+    front_low = b.add(0.20, b.mul(0.20, b.ss(0.62, 0.74, ay)))
+    clad = b.mx(clad, b.mul(b.mul(front, b.ss(2.40, 2.45, x)), b.ss(0.004, -0.004, b.sub(z, front_low))))
     column = b.mul(b.ss(0.45, 0.6, b.ab(b.ny)), b.mul(b.ss(-2.40, -2.42, x), b.ss(2.03, 2.02, z)))
     clad = b.mx(clad, column)
     sill_line = b.mul(side, b.mul(b.band(z, 0.395, 0.412, 0.002), b.band(x, AXR + 0.55, AXF - 0.55, 0.01)))
@@ -335,19 +337,30 @@ def body_material():
     dirt = b.mul(b.mx(b.ss(0.75, 0.28, z), b.mul(spray, 0.7)), b.add(0.15, b.mul(0.55, b.ss(0.35, 0.75, n1))))
     dirt = b.mul(b.mul(dirt, b.add(0.75, b.mul(0.5, n2))), 0.35)
 
-    # holographic pearl: pastel pink, green and blue bands that drift along the body and with the view
+    # holographic silver as in the reference: a bright neutral silver that, seen at an angle, runs through a
+    # rainbow along the body (pink at the front, yellow-green on the sliding door, cyan and blue to violet at the
+    # rear), the bands leaning a little; head-on it is nearly white
     lw = b.N.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = 0.5
-    hue = b.m("FRACT", b.add(b.add(b.mul(x, 0.16), b.mul(z, 0.22)),
-                            b.add(b.mul(lw.outputs["Facing"], 0.9), b.mul(b.noise(0.30, 2.0, 0.4), 0.6))))
+    fac = lw.outputs["Facing"]
+    hue = b.m("FRACT", b.add(b.add(0.95, b.mul(b.sub(2.6, x), 0.15)),
+                            b.add(b.mul(z, -0.12), b.add(b.mul(fac, 0.20), b.mul(b.noise(0.5, 2.0, 0.4), 0.10)))))
     hsv = b.N.new("ShaderNodeCombineColor"); hsv.mode = "HSV"
-    b._in(hsv.inputs[0], hue); hsv.inputs[1].default_value = 0.50; hsv.inputs[2].default_value = 0.95
-    holo = b.add(0.35, b.mul(0.55, b.ss(0.0, 0.6, lw.outputs["Facing"])))
-    pearl = b.mixc(holo, (0.88, 0.89, 0.90), hsv.outputs[0])
+    b._in(hsv.inputs[0], hue); b._in(hsv.inputs[1], b.add(0.12, b.mul(0.58, b.ss(0.04, 0.38, fac))))
+    hsv.inputs[2].default_value = 0.97
+    holo = b.add(b.add(0.60, b.mul(0.35, b.ss(0.04, 0.35, fac))), b.mul(0.20, b.sub(b.noise(0.8, 2.0, 0.5), 0.5)))
+    pearl = b.mixc(holo, (0.88, 0.89, 0.91), hsv.outputs[0])
     paint_col = b.mixc(dirt, pearl, (0.32, 0.29, 0.25))
     paint_col = b.mixc(seam, paint_col, (0.03, 0.03, 0.03))
     seam_n = b.bump(b.mul(seam, -1.0), 1.0, 0.004)
-    paint = b.bsdf(paint_col, 0.72, b.mixf(dirt, 0.14, 0.5), coat=b.mixf(dirt, 1.0, 0.3), coat_rough=0.02,
-                   film=b.add(300.0, b.mul(700.0, b.noise(0.5, 1.5, 0.3))), film_ior=1.6, normal=seam_n)
+    # the bumper's sculpting: two soft creases from the slots' inner edges down to the grille's ends
+    crease = b.mx(b.seg(b.vec(ay, z), (0.70, 0.74), (0.60, 0.36)), b.mul(b.inv(front), 9.0))
+    crease_h = b.mul(b.mul(b.ss(0.05, 0.0, crease), b.ss(2.45, 2.50, x)), 0.6)
+    paint_n = b.bump(crease_h, 0.35, 0.012, normal=seam_n)
+    # the bumper below the dotted band is a darker, more metallic silver than the flanks (the reference)
+    bumper = b.mul(b.ss(2.38, 2.46, x), b.ss(0.84, 0.80, z))
+    paint_col = b.mixc(b.mul(bumper, 0.8), paint_col, (0.62, 0.63, 0.65))
+    paint = b.bsdf(paint_col, b.mixf(bumper, 0.45, 0.85), b.mixf(dirt, 0.15, 0.5), coat=b.mixf(dirt, 1.0, 0.3),
+                   coat_rough=0.01, normal=paint_n)
     clad_n = b.bump(b.noise(900.0, 2.0, 0.5), 0.12, 0.001, normal=seam_n)
     cladding = b.bsdf(b.mixc(dirt, (0.12, 0.125, 0.13), (0.16, 0.15, 0.13)), 0.25, b.mixf(dirt, 0.38, 0.6),
                       coat=0.3, normal=clad_n)
@@ -391,12 +404,6 @@ def body_material():
     bus = b.ss(0.012, 0.0, b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", x, cs / 3)), 0.5)))
     sol_col = b.mixc(b.mx(cell_gap, b.mul(bus, 0.5)), (0.010, 0.014, 0.032), (0.40, 0.42, 0.46))
     solar_sh = b.bsdf(sol_col, 0.2, 0.25, coat=1.0, coat_rough=0.01)
-    # the lower grille: a fine dark mesh
-    mx_ = b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", y, 0.02)), 0.5)); mz_ = b.ab(b.sub(b.m("FRACT", b.m("DIVIDE", z, 0.02)), 0.5))
-    mesh = b.mx(b.ss(0.38, 0.45, mx_), b.ss(0.38, 0.45, mz_))
-    grille_sh = b.bsdf(b.mixc(mesh, (0.004, 0.004, 0.005), (0.05, 0.05, 0.055)), 0.0, 0.4,
-                       normal=b.bump(mesh, 0.5, 0.004))
-
     sh = b.mixs(clad, paint, cladding)
     sh = b.mixs(sill_line, sh, chrome)
     sh = b.mixs(black, sh, black_gl)
@@ -406,8 +413,7 @@ def body_material():
     sh = b.mixs(rear_glass, sh, black_gl)
     sh = b.mixs(rdots, sh, rdot_sh)
     sh = b.mixs(solar, sh, solar_sh)
-    sh = b.mixs(slot, sh, b.bsdf((0.008, 0.008, 0.009), 0.0, 0.35))
-    sh = b.mixs(grille, sh, grille_sh)
+
     sh = b.mixs(plate_rec, sh, dark_panel)
     inside = b.bsdf((0.035, 0.036, 0.038), 0.0, 0.7)
     sh = b.mixs(b.geo.outputs["Backfacing"], sh, inside)
@@ -425,6 +431,40 @@ def build_body():
         bo = o.modifiers.new("arch", "BOOLEAN"); bo.object = c; bo.operation = "DIFFERENCE"; bo.solver = "EXACT"
         bo.material_mode = "TRANSFER"
     return o
+
+def front_recesses(body):
+    """corner slots and the lower grille as recesses cut into the bumper (as in the reference), lined with a
+    dark honeycomb mesh; placed on the body's surface found by raycasts before the cut"""
+    mat = bpy.data.materials.new("bumper_mesh"); b = NB(mat)
+    cell = b.voronoi(90.0, vec=b.vec(b.y, b.z))
+    hole = b.ss(0.30, 0.22, cell)
+    b.output(b.bsdf(b.mixc(hole, (0.03, 0.03, 0.034), (0.002, 0.002, 0.002)), 0.2, 0.4,
+                    normal=b.bump(b.mul(hole, -1.0), 0.8, 0.004)))
+    cuts = []
+    def cutter(name, p, n, size, depth):
+        bm = bmesh.new(); bmesh.ops.create_cube(bm, size=1.0)
+        me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+        o = bpy.data.objects.new(name, me); link(o, "cutters"); o.data.materials.append(mat)
+        o.scale = (0.30, size[0], size[1])
+        o.rotation_euler = (0, 0, math.atan2(n.y, n.x))
+        o.location = p + n * (0.15 - depth)
+        bv = o.modifiers.new("bevel", "BEVEL"); bv.width = min(size) * 0.25; bv.segments = 4
+        bv.affect = "EDGES"
+        o.hide_render = True; o.display_type = "WIRE"
+        cuts.append(o)
+    for side in (1, -1):
+        p, n = surf((4, side * 0.835, 0.555), (-1, 0, 0))
+        cutter("slot_cut", p, n, (0.15, 0.33), 0.045)
+    p, n = surf((4, 0.0, 0.285), (-1, 0, 0))
+    cutter("grille_cut", p, Vector((1, 0, 0)), (1.30, 0.11), 0.05)
+    for c in cuts:
+        bo = body.modifiers.new("recess", "BOOLEAN"); bo.object = c; bo.operation = "DIFFERENCE"
+        bo.solver = "EXACT"; bo.material_mode = "TRANSFER"
+    # horizontal slats across the grille opening
+    slat = simple_mat("grille_slat", (0.02, 0.02, 0.022), 0.0, 0.35, coat=0.5)
+    for zz in (0.255, 0.285, 0.315):
+        q, m = surf((4, 0.0, zz), (-1, 0, 0))
+        rounded_box("grille_slat", (0.012, 1.24, 0.008), q + Vector((-0.02, 0, 0)), mat=slat, levels=0)
 
 # raycasts against the finished body, so that every part sits on the real surface
 BVH = None
@@ -623,7 +663,7 @@ def lights():
         # the corner slots' lamps: a vertical line on each slot's outer edge
         col = []
         for zz in np.linspace(0.41, 0.70, 12):
-            hit, n = surf((4, side * 0.905, zz), (-1, 0, 0)); col.append(tuple(hit + n * 0.006))
+            hit, n = surf((4, side * 0.895, zz), (-1, 0, 0)); col.append(tuple(hit + n * 0.010))
         tube("front_corner_lamp", col, 0.008, white)
         # the rear frame: a thin red line down each side of the glass, thicker as a tail lamp low down
         rc = []
@@ -966,6 +1006,9 @@ def render_setup():
 def main():
     global BVH
     body = build_body()
+    bpy.context.view_layer.update()
+    BVH = bvh_of(body)
+    front_recesses(body)
     bpy.context.view_layer.update()
     BVH = bvh_of(body)
     place_wheels(); arch_flares(); lights(); details(); interior(); livery(); plates(); yard()
