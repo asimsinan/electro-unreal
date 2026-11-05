@@ -66,7 +66,7 @@ def shoot(name, view):
     png = os.path.join(d, view + ".png")
     cmd = [UE, os.path.join(HERE, "ElectroWorld.uproject"), "/Game/Maps/Istanbul", "-game", "-windowed", "-ResX=1600",
            "-ResY=900", "-nosound", "-AutoShot=" + png, "-AutoShotDelay=45", "-AutoShotNoHUD", "-Hour=" + os.environ.get("SHOT_HOUR", "10.5"),
-           f"-AutoShotCam={x:.0f},{y:.0f},{z * 100:.0f},{pitch},{yaw}"]
+           f"-AutoShotCam={x:.0f},{y:.0f},{z * 100:.0f},{pitch},{yaw}"] + os.environ.get("SHOT_ARGS", "").split()
     # (to a file: the trace server Unreal forks keeps a pipe open after the game has quit)
     logf = os.path.join(d, view + ".log")
     with open(logf, "w") as f:

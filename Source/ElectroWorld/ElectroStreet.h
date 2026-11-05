@@ -31,7 +31,10 @@ bool ElectroLoadPaths(const FString& Key, TArray<FElectroPath>& Out);
 // The moving traffic: cars along the right-hand lanes at the lane's speed, one instanced component per kind, all moved
 // every frame. At a lane's end a car takes a lane starting within 12 m (not the way back), else starts again elsewhere.
 // None on the lanes the fleet's vans drive (AElectroFleet::RouteCells). Nobody passes through anybody: a car waits
-// for a car, a van, the player or someone walking in front of it (at a junction the one first in the list goes).
+// for a car, a van, the player or someone walking in front of it (at a junction the one first in the list goes); a car
+// never moves into another's body (their boxes tested), and one stuck on another for 8 s
+// (out of sight, or 30 s) starts again somewhere else instead of driving through it (yürütücü 2026-11-05: "arabalar hala
+// birbirinin içinden geçiyor").
 UCLASS()
 class ELECTROWORLD_API AElectroTraffic : public AActor
 {
@@ -70,6 +73,10 @@ private:
 	TArray<float> KindLen;  // each kind's length (cm)
 	TArray<float> KindRear;  // where its rear is along its x (cm; 0: the origin at the rear, City Sample's cars: at the middle)
 	TArray<float> KindLift;  // its wheels' bottom under its origin (cm; City Sample's: 5-20 cm): lifted by it (U53.8)
+	TArray<float> KindHalfW;  // its half width (cm)
+	void Body(int32 Lane, float S, int32 Kind, FVector& Mid, FVector& Fwd) const;  // its rear and front on the lane: its middle and heading, as Place
+	bool Clear(int32 i, const FVector& Mid, const FVector& Fwd, bool bAheadOnly = true) const;  // car i's body there clear of the cars (ahead of it)
+	bool Respawn(int32 i, const FVector& Cam, const FVector& CamFwd, bool bCam);  // somewhere out of sight and clear
 	FCollisionQueryParams GroundQ;  // the city's ground only: not the props, the vans, the people, the cars
 	int32 NextLane(int32 Lane);
 	void Spawn();  // the cars, on the first tick: the fleet's routes are known by then
@@ -118,6 +125,34 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Electro") int32 NearCount = 12;
 	UPROPERTY(EditAnywhere, Category = "Electro") float NearRadius = 3500.f;  // cm
 	UPROPERTY(EditAnywhere, Category = "Electro") float MetaHumanAnimSpeed = 150.f;  // cm/s the walk loop covers at rate 1
+	// U57: the MetaHuman Crowd Sample's people (import_crowd.py; yürütücü 2026-11-05: "karakterler türk insan yapısına
+	// uygun, farklı giysi, tipte, vücut tipinde olmalı"). With Faces set, Bodies are MetaHuman bodies and each person
+	// gets the face going with theirs (following the body's head and neck), clothes fitted to their build (BodyBuild: 0
+	// man, 1 heavy man, 2 woman, 3 heavy woman; Tops, Bottoms, Shoes: four meshes an item, one a build), recoloured
+	// as Istanbul dresses in autumn, a hairstyle of their sex (HairCards, HairSex 0 men 1 women, the atlas
+	// textures), some men a beard or a moustache, and skin a shade warmer or darker
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> Faces;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<int32> BodyBuild;
+	// (Chaos cloth assets, one a fit: drawn skinned on the body's pose, not simulated)
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UObject>> Tops;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UObject>> Bottoms;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UObject>> Shoes;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> HairCards;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<int32> HairSex;  // 0 men, 1 women, 2 a man's beard or moustache
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UTexture>> HairAttribute;  // "Coverage-Depth-Seed"
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UTexture>> HairTangent;  // "Tangent-CoordU"
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> HairMaterial;  // MetaHumanCrowd's MI_Hair_Cards_Actor
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> HairRef;  // the grooms' own body (man, woman): where their head is
+	// U57, our own people (make_crowd_mh.py, set by import_crowd.py; "bunlar zenci asyalı tipler avrupalı türk tipi yok"):
+	// each body (Bodies, Faces) with its own clothes, the skeletal meshes fitted to it at assembly (PersonParts, PartOf:
+	// the body's index), and from afar its hair and facial hair as their grooms' helmet meshes (PersonHair, its
+	// material, HairOf); near the camera the very MetaHumans (MetaHumans, the same order), each walker becoming its own,
+	// its clothes in the walker's colours
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> PersonParts;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<int32> PartOf;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> PersonHair;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UMaterialInterface>> PersonHairMaterial;
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<int32> HairOf;
 
 private:
 	// Side: the walk's own offset (right of its line); Aside: the step out of others' way, eased; Dodge: which way
@@ -137,6 +172,8 @@ private:
 		float Flee = 0.f, FleeAside = 0.f, Rush = 0.f;
 		float FleeSide = 1.f;  // which side of the van's line it gets to (+1 its right), chosen once
 		TObjectPtr<USkeletalMeshComponent> Comp;
+		int32 Body = 0;  // which of Bodies (U57: which MetaHuman)
+		TArray<FLinearColor> Colours;  // U57: its clothes' two colours each, in PersonParts' order
 	};
 	FVector ClearFrom = FVector::ZeroVector, ClearDir = FVector::ForwardVector;
 	float ClearLen = 0.f, ClearHalf = 0.f, ClearFor = 0.f;
@@ -150,9 +187,10 @@ private:
 	static constexpr int32 OpenSlots = 64;
 	void Place(FWalker& W);
 	void Vary(USkeletalMeshComponent* Comp);
+	void Dress57(FWalker& W, int32 Body);  // U57: face, clothes, hair onto a MetaHuman body
 	void Dress(float Dt);  // the MetaHumans onto the nearest walkers
 
-	struct FNear { TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Body; int32 Who = -1; };
+	struct FNear { TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Body; int32 Who = -1; int32 Class = -1; TArray<TObjectPtr<UMaterialInstanceDynamic>> Cloth; };
 	TArray<FNear> Near;
 	float DressIn = 0.f;
 	FVector CamAt = FVector::ZeroVector;

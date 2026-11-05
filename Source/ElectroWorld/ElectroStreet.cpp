@@ -20,6 +20,8 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "ChaosClothAsset/ClothComponent.h"
+#include "ChaosClothAsset/ClothAssetBase.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
@@ -139,6 +141,94 @@ void AElectroTraffic::BeginPlay()
 	}
 }
 
+static FIntPoint CarCell(const FVector& P);
+
+// two cars' bodies on the ground (middles, headings, half lengths and widths, cm) overlapping: the separating axis test
+static bool Overlap2D(const FVector& Ca, const FVector& Fa, float La, float Wa, const FVector& Cb, const FVector& Fb, float Lb, float Wb)
+{
+	const FVector2D A2 = FVector2D(Fa.X, Fa.Y).GetSafeNormal(), B2 = FVector2D(Fb.X, Fb.Y).GetSafeNormal();
+	const FVector2D Ra(-A2.Y, A2.X), Rb(-B2.Y, B2.X), D(Cb.X - Ca.X, Cb.Y - Ca.Y);
+	for (const FVector2D& Ax : {A2, Ra, B2, Rb})
+	{
+		const float Pa = La * FMath::Abs(Ax | A2) + Wa * FMath::Abs(Ax | Ra);
+		const float Pb = Lb * FMath::Abs(Ax | B2) + Wb * FMath::Abs(Ax | Rb);
+		if (FMath::Abs(D | Ax) > Pa + Pb)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool AElectroTraffic::Clear(int32 i, const FVector& Mid, const FVector& Fwd, bool bAheadOnly) const
+{
+	// (only the cars ahead of where it is now: one already in it from behind does not hold it back, it moves away)
+	const FCar& C = Cars[i];
+	const float La = (KindLen.IsValidIndex(C.Kind) ? KindLen[C.Kind] : 450.f) * .5f + 40.f, Wa = (KindHalfW.IsValidIndex(C.Kind) ? KindHalfW[C.Kind] : 95.f) + 15.f;
+	const FIntPoint Cc = CarCell(Mid);
+	for (int32 dx = -1; dx <= 1; ++dx)
+	{
+		for (int32 dy = -1; dy <= 1; ++dy)
+		{
+			if (const TArray<int32>* L = Grid.Find(Cc + FIntPoint(dx, dy)))
+			{
+				for (int32 j : *L)
+				{
+					const FCar& O = Cars[j];
+					if (j == i || FMath::Abs(O.Mid.Z - Mid.Z) > 400.f || (bAheadOnly && FVector::DotProduct(O.Mid - C.Mid, Fwd) <= 0.f))
+					{
+						continue;
+					}
+					if (Overlap2D(Mid, Fwd, La, Wa, O.Mid, O.Fwd, (KindLen.IsValidIndex(O.Kind) ? KindLen[O.Kind] : 450.f) * .5f, KindHalfW.IsValidIndex(O.Kind) ? KindHalfW[O.Kind] : 95.f))
+					{
+						return false;
+					}
+				}
+			}
+		}
+	}
+	return true;
+}
+
+void AElectroTraffic::Body(int32 Lane, float S, int32 Kind, FVector& Mid, FVector& Fwd) const
+{
+	const FElectroPath& L = Lanes[Lane];
+	const float Half = (KindLen.IsValidIndex(Kind) ? KindLen[Kind] : 450.f) * .5f;
+	FVector P, Dir, Rear, Front, D;
+	L.At(S, P, Dir);
+	if (S - Half >= 0.f) { L.At(S - Half, Rear, D); } else { Rear = P - Dir * Half; }
+	if (S + Half <= L.Length()) { L.At(S + Half, Front, D); } else { Front = P + Dir * Half; }
+	Fwd = (Front - Rear).GetSafeNormal();
+	Mid = Rear + Fwd * Half;
+}
+
+bool AElectroTraffic::Respawn(int32 i, const FVector& Cam, const FVector& CamFwd, bool bCam)
+{
+	FCar& C = Cars[i];
+	for (int32 Try = 0; Try < 24; ++Try)
+	{
+		const int32 L = Rng.RandRange(0, Lanes.Num() - 1);
+		if ((OnRoute.IsValidIndex(L) && OnRoute[L]) || Lanes[L].Length() < 2000.f)
+		{
+			continue;
+		}
+		const float S = Rng.FRandRange(500.f, Lanes[L].Length() - 500.f);
+		FVector M, D;
+		Body(L, S, C.Kind, M, D);
+		const bool bSeen = bCam && FVector::DistSquared2D(M, Cam) < 12000.f * 12000.f && FVector::DotProduct(M - Cam, CamFwd) > 0.f;
+		if (!bSeen && Clear(i, M, D, false))
+		{
+			C.Lane = L;
+			C.S = S;
+			C.Mid = M;
+			C.Fwd = D;
+			C.Wait = 0.f;
+			return true;
+		}
+	}
+	return false;
+}
+
 void AElectroTraffic::Spawn()
 {
 	// the lanes' heights (the street data's) onto the city's ground as it is built: every point traced from 3 m over it
@@ -164,6 +254,7 @@ void AElectroTraffic::Spawn()
 			KindLen.Add(K ? K->GetBoundingBox().Max.X - FMath::Min(K->GetBoundingBox().Min.X, 0.f) : 450.f);
 			KindRear.Add(K ? FMath::Min(K->GetBoundingBox().Min.X, 0.f) : 0.f);
 			KindLift.Add(K ? FMath::Max(-K->GetBoundingBox().Min.Z, 0.f) : 0.f);
+			KindHalfW.Add(K ? FMath::Min(FMath::Max(K->GetBoundingBox().Max.Y, -K->GetBoundingBox().Min.Y), 125.f) : 95.f);  // (one model's box is 4.2 m wide)
 		}
 		int32 Points = 0, Off = 0;
 		float Worst = 0.f;
@@ -237,11 +328,17 @@ void AElectroTraffic::Spawn()
 					break;
 				}
 			}
-			C.Index = Xf[C.Kind].Num();
 			FTransform T;
 			Place(C, T, FVector(1e9f));
+			Cars.Add(C);  // (for Clear: the grid holds the ones placed so far)
+			if (!Clear(Cars.Num() - 1, C.Mid, C.Fwd, false))  // another's body here: none
+			{
+				Cars.Pop();
+				continue;
+			}
+			Cars.Last().Index = Xf[C.Kind].Num();
 			Xf[C.Kind].Add(T);
-			Cars.Add(C);
+			Grid.FindOrAdd(CarCell(C.Mid)).Add(Cars.Num() - 1);
 		}
 	}
 	for (int32 k = 0; k < Kinds.Num(); ++k)
@@ -270,6 +367,7 @@ void AElectroTraffic::Spawn()
 		Comp->AddInstances(Xf[k], false, true);
 		Comps.Add(Comp);
 	}
+	Grid.Reset();
 	UE_LOG(LogElectro, Display, TEXT("Traffic: %d lanes, %d cars"), Lanes.Num(), Cars.Num());
 }
 
@@ -526,26 +624,64 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 			}
 		}
 	}
+	// moving: never into another's body; stuck on a car 8 s and out of sight (or 30 s): somewhere else (before: through
+	// it after 8 s; far from the camera too, and those came into view in one another)
+	FVector CamFwd = FVector::ForwardVector;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager)
+	{
+		CamFwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	}
+	auto Near = [&](const FVector& P) { return bCam && FVector::DistSquared2D(P, Cam) < 40000.f * 40000.f; };
+	static const bool bOld = FParse::Param(FCommandLine::Get(), TEXT("TrafficOld"));  // -TrafficOld: as before (for the comparison)
+	auto Keep = [&](const FVector&) { return !bOld; };
+	auto OutOfSight = [&](const FVector& P) { return !bCam || FVector::DistSquared2D(P, Cam) > 12000.f * 12000.f || FVector::DotProduct(P - Cam, CamFwd) < 0.f; };
 	for (int32 i = 0; i < Cars.Num(); ++i)
 	{
 		FCar& C = Cars[i];
 		const int32 j = Blocker[i];
 		const bool bWait = Stop[i] || (j >= 0 && !(Blocker[j] == i && i < j));
-		if (bWait && C.Wait < 8.f)
+		const bool bNear = Keep(C.Mid);
+		if (bWait)
 		{
 			C.Wait += Dt;
-			continue;  // waits
+			if (C.Wait < 8.f || bNear)
+			{
+				if (bNear && !Stop[i] && C.Wait >= 8.f && (OutOfSight(C.Mid) || C.Wait > 30.f))
+				{
+					Respawn(i, Cam, CamFwd, bCam);
+				}
+				continue;  // waits
+			}
+		}
+		float S = C.S + Lanes[C.Lane].V * Dt;
+		int32 Lane = C.Lane;
+		while (S > Lanes[Lane].Length())
+		{
+			S -= Lanes[Lane].Length();
+			Lane = NextLane(Lane);
+		}
+		if (bNear)
+		{
+			FVector M, D;
+			Body(Lane, S, C.Kind, M, D);
+			if (!Clear(i, M, D))
+			{
+				C.Wait += Dt;
+				if (C.Wait >= 8.f && (OutOfSight(C.Mid) || C.Wait > 30.f))
+				{
+					Respawn(i, Cam, CamFwd, bCam);
+				}
+				continue;
+			}
+			C.Mid = M;  // (the cars after it this frame see it there)
+			C.Fwd = D;
 		}
 		if (!bWait)
 		{
 			C.Wait = 0.f;
 		}
-		C.S += Lanes[C.Lane].V * Dt;
-		while (C.S > Lanes[C.Lane].Length())
-		{
-			C.S -= Lanes[C.Lane].Length();
-			C.Lane = NextLane(C.Lane);
-		}
+		C.S = S;
+		C.Lane = Lane;
 	}
 	// the queue on each lane: nobody closer than 3.5 m behind the car ahead (bumper to bumper; S is their middles)
 	TMap<int32, TArray<int32>> OnLane;
@@ -560,6 +696,10 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 		{
 			const FCar& Ahead = Cars[L.Value[k - 1]];
 			FCar& Behind = Cars[L.Value[k]];
+			if (Keep(Behind.Mid))  // (the bodies are kept apart as they move; pulled back here one could land in
+			{                      // another, or many at the lane's start)
+				continue;
+			}
 			const float Gap = (KindLen.IsValidIndex(Ahead.Kind) ? KindLen[Ahead.Kind] : 450.f) * .5f + (KindLen.IsValidIndex(Behind.Kind) ? KindLen[Behind.Kind] : 450.f) * .5f + 350.f;
 			Behind.S = FMath::Min(Behind.S, Ahead.S - Gap);
 			Behind.S = FMath::Max(Behind.S, 0.f);
@@ -568,6 +708,53 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 	for (FCar& C : Cars)
 	{
 		Place(C, Xf[C.Kind][C.Index], bCam ? Cam : FVector(1e9f));
+	}
+	// every 5 s: the cars within 400 m of the camera whose bodies overlap another's (for checking; should be none)
+	static float CheckedAt = 0.f;
+	if (bCam && GetWorld()->GetTimeSeconds() - CheckedAt > 5.f)
+	{
+		CheckedAt = GetWorld()->GetTimeSeconds();
+		int32 NearCars = 0, Pairs = 0;
+		TMap<FIntPoint, TArray<int32>> G;
+		for (int32 i = 0; i < Cars.Num(); ++i)
+		{
+			if (Near(Cars[i].Mid))
+			{
+				++NearCars;
+				G.FindOrAdd(CarCell(Cars[i].Mid)).Add(i);
+			}
+		}
+		for (const TPair<FIntPoint, TArray<int32>>& Cell : G)
+		{
+			for (int32 i : Cell.Value)
+			{
+				for (int32 dx = -1; dx <= 1; ++dx)
+				{
+					for (int32 dy = -1; dy <= 1; ++dy)
+					{
+						if (const TArray<int32>* L = G.Find(Cell.Key + FIntPoint(dx, dy)))
+						{
+							for (int32 j : *L)
+							{
+								const FCar &A = Cars[i], &B = Cars[j];
+								if (j > i && FMath::Abs(A.Mid.Z - B.Mid.Z) < 400.f && Overlap2D(A.Mid, A.Fwd, KindLen[A.Kind] * .5f, KindHalfW[A.Kind], B.Mid, B.Fwd, KindLen[B.Kind] * .5f, KindHalfW[B.Kind]))
+								{
+									++Pairs;
+									if (Pairs <= 4)
+									{
+										UE_LOG(LogElectro, Display, TEXT("Traffic overlap: lanes %d/%d (next %d) S %.0f/%.0f of %.0f/%.0f, apart %.0f cm, headings %.0f deg, ahead A->B %.0f B->A %.0f, waits %.1f/%.1f, half widths %.0f/%.0f"),
+											A.Lane, B.Lane, Next[A.Lane].Contains(B.Lane) ? 1 : (Next[B.Lane].Contains(A.Lane) ? 2 : 0), A.S, B.S, Lanes[A.Lane].Length(), Lanes[B.Lane].Length(),
+											FVector::Dist2D(A.Mid, B.Mid), FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(A.Fwd | B.Fwd, -1.f, 1.f))),
+											FVector::DotProduct(B.Mid - A.Mid, A.Fwd), FVector::DotProduct(A.Mid - B.Mid, B.Fwd), A.Wait, B.Wait, KindHalfW[A.Kind], KindHalfW[B.Kind]);
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		UE_LOG(LogElectro, Display, TEXT("Traffic check: %d cars within 400 m, %d overlapping pairs"), NearCars, Pairs);
 	}
 	for (int32 k = 0; k < Comps.Num(); ++k)
 	{
@@ -651,12 +838,20 @@ void AElectroCrowd::BeginPlay()
 		{
 			W.Comp->PlayAnimation(WalkAnims[B], true);
 		}
-		Vary(W.Comp);
+		W.Body = B;
+		if (Faces.Num())
+		{
+			Dress57(W, B);
+		}
+		else
+		{
+			Vary(W.Comp);
+		}
 		W.V = Rng.FRandRange(85.f, 160.f);  // a stroll to a hurry
 		W.Comp->SetPlayRate(W.V / AnimSpeed);
 		W.Comp->SetPosition(Rng.FRand());
 		W.Frac = Rng.FRand() < .8f ? Rng.FRandRange(0.f, 1.f) : Rng.FRandRange(-.7f, 0.f);  // mostly keeping right, in the walking direction
-		W.Comp->SetVisibility(false);
+		W.Comp->SetVisibility(false, true);
 		People.Add(W);
 	}
 	GroundQ = FCollisionQueryParams(TEXT("ElectroCrowd"), true, this);
@@ -694,6 +889,8 @@ void AElectroCrowd::BeginPlay()
 		}
 		UE_LOG(LogElectro, Display, TEXT("Crowd: walks onto the ground: %d points off by more than 20 cm"), Off);
 	}
+	FParse::Value(FCommandLine::Get(), TEXT("CrowdNear="), NearCount);  // (for measuring: how many near MetaHumans)
+	static const bool bFaceRig = FParse::Param(FCommandLine::Get(), TEXT("CrowdFaceRig"));
 	for (int32 n = 0; MetaHumans.Num() > 0 && n < NearCount; ++n)  // the MetaHumans, hidden until someone near wears them
 	{
 		FActorSpawnParameters P;
@@ -707,15 +904,38 @@ void AElectroCrowd::BeginPlay()
 		A->SetActorEnableCollision(false);
 		FNear Nr;
 		Nr.Actor = A;
-		TArray<USkeletalMeshComponent*> Skins;
+		Nr.Class = n % MetaHumans.Num();
+		TArray<USkeletalMeshComponent*> Skins, FaceOf;
 		A->GetComponents(Skins);
 		for (USkeletalMeshComponent* K : Skins)
 		{
+			K->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;  // (hidden until worn: nothing worked out meanwhile)
 			if (K->GetFName() == TEXT("Body"))
 			{
 				Nr.Body = K;
 			}
+			else if (K->GetFName() == TEXT("Face") && !bFaceRig)  // (the face on the body's pose: no face rig evaluated for a passer-by)
+			{
+				FaceOf.Add(K);
+			}
+			else if (PartOf.Num() && K->GetFName() != TEXT("Face"))  // its clothes (as import_crowd.py listed them): recoloured as the walker it becomes
+			{
+				for (int32 i = 0; i < K->GetNumMaterials(); ++i)
+				{
+					Nr.Cloth.Add(K->CreateDynamicMaterialInstance(i));
+				}
+				Nr.Cloth.Add(nullptr);  // (the end of a garment)
+			}
 		}
+		for (USkeletalMeshComponent* F : FaceOf)
+		{
+			if (Nr.Body)
+			{
+				F->SetAnimInstanceClass(nullptr);
+				F->SetLeaderPoseComponent(Nr.Body);
+			}
+		}
+		FaceOf.Reset();
 		if (Nr.Body && MetaHumanWalk)
 		{
 			Nr.Body->SetAnimationMode(EAnimationMode::AnimationSingleNode);
@@ -783,6 +1003,236 @@ void AElectroCrowd::Vary(USkeletalMeshComponent* Comp)
 		}
 	}
 	Comp->SetRelativeScale3D(FVector(Rng.FRandRange(.93f, 1.07f)));
+}
+
+void AElectroCrowd::Dress57(FWalker& W, int32 B)
+{
+	USkeletalMeshComponent* Comp = W.Comp;
+	// what people in Istanbul wear in autumn: black, charcoal, greys, navy, denim, camel and beige, brown, olive,
+	// burgundy, a few in colour; linear values
+	static const FLinearColor Cloths[] = {{.012f, .012f, .014f}, {.03f, .03f, .035f}, {.08f, .08f, .085f}, {.2f, .2f, .2f}, {.45f, .45f, .44f},
+		{.015f, .02f, .05f}, {.03f, .05f, .12f}, {.06f, .09f, .17f}, {.32f, .22f, .12f}, {.5f, .4f, .26f}, {.12f, .06f, .03f}, {.07f, .08f, .04f},
+		{.18f, .03f, .035f}, {.6f, .58f, .55f}, {.25f, .05f, .02f}, {.03f, .1f, .09f}};
+	static const FLinearColor Denim[] = {{.05f, .08f, .15f}, {.08f, .12f, .22f}, {.12f, .17f, .28f}, {.02f, .02f, .025f}, {.1f, .1f, .11f}};
+	const int32 Build = BodyBuild.IsValidIndex(B) ? BodyBuild[B] : 0;
+	const bool bWoman = Build >= 2;
+	auto Pick = [](const auto& A, FRandomStream& R) { return A[R.RandRange(0, UE_ARRAY_COUNT(A) - 1)]; };
+	// skin: the head's own a shade warmer (olive) and up to a little darker; the same on the face and the body
+	const float Dark = Rng.FRandRange(.8f, 1.f);
+	const FLinearColor Skin(Dark, Dark * Rng.FRandRange(.9f, .96f), Dark * Rng.FRandRange(.78f, .88f));
+	auto Tint = [&](UMeshComponent* M)
+	{
+		for (int32 i = 0; i < M->GetNumMaterials(); ++i)
+		{
+			const UMaterialInterface* Mat = M->GetMaterial(i);
+			if (Mat && (Mat->GetName().Contains(TEXT("Body")) || Mat->GetName().Contains(TEXT("Skin"))))
+			{
+				if (UMaterialInstanceDynamic* D = M->CreateDynamicMaterialInstance(i))
+				{
+					D->SetVectorParameterValue(TEXT("Basecolor Global Multiply Post-Bake"), Skin);
+				}
+			}
+		}
+	};
+	if (!PartOf.Num())
+	{
+		Tint(Comp);
+	}
+	static const bool bPartShadows = FParse::Param(FCommandLine::Get(), TEXT("CrowdPartShadows"));
+	auto Part = [&](USkeletalMesh* Mesh) -> USkeletalMeshComponent*
+	{
+		if (!Mesh)
+		{
+			return nullptr;
+		}
+		USkeletalMeshComponent* P = NewObject<USkeletalMeshComponent>(this);
+		P->SetSkeletalMesh(Mesh);
+		P->SetupAttachment(Comp);
+		P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		P->bAffectDistanceFieldLighting = false;
+		P->bUseBoundsFromLeaderPoseComponent = true;  // (the body's bounds: none worked out per garment)
+		// (a new skeletal mesh component refreshes its bones every frame, seen or not: ~900 garments and faces a frame on
+		// the people out of sight; Unreal Insights, Divanyolu)
+		P->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+		P->SetCastShadow(!PartOf.Num() || bPartShadows);  // (the body's shadow stands for the clothes' and the face's)
+		P->RegisterComponent();
+		P->SetLeaderPoseComponent(Comp);
+		return P;
+	};
+	if (PartOf.Num())  // our own people: their face, their clothes in colours of the walker's own, their hair from afar
+	{
+		Part(Faces.IsValidIndex(B) ? Faces[B].Get() : nullptr);
+		for (int32 k = 0; k < PersonParts.Num(); ++k)
+		{
+			if (!PartOf.IsValidIndex(k) || PartOf[k] != B)
+			{
+				continue;
+			}
+			USkeletalMeshComponent* P = Part(PersonParts[k]);
+			if (!P)
+			{
+				continue;
+			}
+			const bool bJeans = PersonParts[k]->GetPathName().Contains(TEXT("Outfits")) && P->GetMaterial(0) && P->GetMaterial(0)->GetName().Contains(TEXT("Jeans"));
+			const FLinearColor A = bJeans && Rng.FRand() < .8f ? Pick(Denim, Rng) : Pick(Cloths, Rng), Bc = Pick(Cloths, Rng);
+			W.Colours.Add(A);
+			W.Colours.Add(Bc);
+			for (int32 i = 0; i < P->GetNumMaterials(); ++i)
+			{
+				if (UMaterialInstanceDynamic* D = P->CreateDynamicMaterialInstance(i))
+				{
+					D->SetVectorParameterValue(TEXT("diffuse_color_1"), A);
+					D->SetVectorParameterValue(TEXT("diffuse_color_2"), Bc);
+				}
+			}
+		}
+		// (the helmet is in its own MetaHuman's space: placed by that body's own head, whatever its height)
+		static TMap<int32, FTransform> HeadRefs;
+		const int32 Ref = B;
+		if (!HeadRefs.Contains(Ref) && Bodies.IsValidIndex(B) && Bodies[B])
+		{
+			const FReferenceSkeleton& RS = Bodies[B]->GetRefSkeleton();
+			FTransform T = FTransform::Identity;
+			for (int32 i = RS.FindBoneIndex(TEXT("head")); i != INDEX_NONE; i = RS.GetParentIndex(i))
+			{
+				T = T * RS.GetRefBonePose()[i];
+			}
+			HeadRefs.Add(Ref, T);
+		}
+		for (int32 k = 0; k < PersonHair.Num(); ++k)
+		{
+			if (!HairOf.IsValidIndex(k) || HairOf[k] != B || !PersonHair[k])
+			{
+				continue;
+			}
+			UStaticMeshComponent* H = NewObject<UStaticMeshComponent>(this);
+			H->SetStaticMesh(PersonHair[k]);
+			H->SetupAttachment(Comp, HeadRefs.Contains(Ref) ? FName(TEXT("head")) : NAME_None);
+			H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			H->bAffectDistanceFieldLighting = false;
+			H->SetCastShadow(bPartShadows);
+			H->RegisterComponent();
+			if (HeadRefs.Contains(Ref))
+			{
+				H->SetRelativeTransform(HeadRefs[Ref].Inverse());
+			}
+			if (PersonHairMaterial.IsValidIndex(k) && PersonHairMaterial[k])
+			{
+				for (int32 i = 0; i < H->GetNumMaterials(); ++i)
+				{
+					H->SetMaterial(i, PersonHairMaterial[k]);
+				}
+			}
+		}
+		return;
+	}
+	if (USkeletalMeshComponent* F = Part(Faces.IsValidIndex(B) ? Faces[B].Get() : nullptr))
+	{
+		Tint(F);
+	}
+	// clothes: an item of each that has this build (its Chaos cloth for this fit, skinned on the body's pose, not
+	// simulated), two colours each (jeans mostly denim)
+	for (const TArray<TObjectPtr<UObject>>* Set : {&Tops, &Bottoms, &Shoes})
+	{
+		const int32 Items = Set->Num() / 4;
+		for (int32 Try = 0; Try < 8 && Items > 0; ++Try)
+		{
+			UChaosClothAssetBase* M = Cast<UChaosClothAssetBase>((*Set)[Rng.RandRange(0, Items - 1) * 4 + Build].Get());
+			if (!M)
+			{
+				continue;
+			}
+			UChaosClothComponent* P = NewObject<UChaosClothComponent>(this);
+			P->SetAsset(M);
+			P->SetEnableSimulation(false);
+			P->SetBindToLeaderComponent(true);
+			P->SetupAttachment(Comp);
+			P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			P->bAffectDistanceFieldLighting = false;
+			P->RegisterComponent();
+			P->SetLeaderPoseComponent(Comp);
+			const bool bJeans = M->GetPathName().Contains(TEXT("Jeans"));
+			for (int32 i = 0; i < P->GetNumMaterials(); ++i)
+			{
+				if (UMaterialInstanceDynamic* D = P->CreateDynamicMaterialInstance(i))
+				{
+					D->SetVectorParameterValue(TEXT("diffuse_color_1"), bJeans && Rng.FRand() < .8f ? Pick(Denim, Rng) : Pick(Cloths, Rng));
+					D->SetVectorParameterValue(TEXT("diffuse_color_2"), Pick(Cloths, Rng));
+				}
+			}
+			break;
+		}
+	}
+	// hair (cards, on the head bone where the grooms' own body has its head) and for some men a beard or a moustache
+	static TMap<int32, FTransform> HeadOf;  // the grooms' bodies' head in their reference pose (component space)
+	const int32 Ref = bWoman ? 1 : 0;
+	if (!HeadOf.Contains(Ref) && HairRef.IsValidIndex(Ref) && HairRef[Ref])
+	{
+		const FReferenceSkeleton& RS = HairRef[Ref]->GetRefSkeleton();
+		FTransform T = FTransform::Identity;
+		for (int32 i = RS.FindBoneIndex(TEXT("head")); i != INDEX_NONE; i = RS.GetParentIndex(i))
+		{
+			T = T * RS.GetRefBonePose()[i];
+		}
+		HeadOf.Add(Ref, T);
+	}
+	auto Groom = [&](int32 Sex, float Melanin, float Redness)
+	{
+		TArray<int32> Ok;
+		for (int32 i = 0; i < HairCards.Num(); ++i)
+		{
+			if (HairSex.IsValidIndex(i) && HairSex[i] == Sex && HairCards[i])
+			{
+				Ok.Add(i);
+			}
+		}
+		static int32 Said = 0;
+		if (Said++ < 3)
+		{
+			UE_LOG(LogElectro, Display, TEXT("Crowd hair: sex %d, %d styles of %d, head ref %s, material %s"), Sex, Ok.Num(), HairCards.Num(),
+				HeadOf.Contains(Ref) ? *HeadOf[Ref].GetLocation().ToString() : TEXT("none"), HairMaterial ? *HairMaterial->GetName() : TEXT("none"));
+		}
+		if (!Ok.Num() || !HeadOf.Contains(Ref))
+		{
+			return;
+		}
+		const int32 h = Ok[Rng.RandRange(0, Ok.Num() - 1)];
+		UStaticMeshComponent* H = NewObject<UStaticMeshComponent>(this);
+		H->SetStaticMesh(HairCards[h]);
+		H->SetupAttachment(Comp, TEXT("head"));
+		H->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		H->bAffectDistanceFieldLighting = false;
+		H->SetCastShadow(false);
+		H->RegisterComponent();
+		H->SetRelativeTransform(HeadOf[Ref].Inverse());
+		if (HairMaterial)
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(HairMaterial, H);
+			if (HairAttribute.IsValidIndex(h) && HairAttribute[h])
+			{
+				D->SetTextureParameterValue(TEXT("Coverage-Depth-Seed"), HairAttribute[h]);
+			}
+			if (HairTangent.IsValidIndex(h) && HairTangent[h])
+			{
+				D->SetTextureParameterValue(TEXT("Tangent-CoordU"), HairTangent[h]);
+			}
+			D->SetScalarParameterValue(TEXT("Melanin"), Melanin);
+			D->SetScalarParameterValue(TEXT("Redness"), Redness);
+			for (int32 i = 0; i < H->GetNumMaterials(); ++i)
+			{
+				H->SetMaterial(i, D);
+			}
+		}
+	};
+	// hair mostly black or dark brown, some brown, a few lighter; a man's beard the same
+	const float Melanin = Rng.FRand() < .75f ? Rng.FRandRange(.8f, 1.f) : Rng.FRandRange(.55f, .8f);
+	const float Redness = Rng.FRandRange(.1f, .3f);
+	Groom(Ref, Melanin, Redness);
+	if (!bWoman && Rng.FRand() < .45f)
+	{
+		Groom(2, Melanin, Redness);
+	}
+	Comp->SetRelativeScale3D(FVector(Rng.FRandRange(.97f, 1.03f)));
 }
 
 bool AElectroCrowd::Respawn(FWalker& W, const FVector& Cam)
@@ -1073,7 +1523,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	{
 		for (FWalker& W : People)
 		{
-			W.Comp->SetVisibility(!bHigh && W.Comp->GetVisibleFlag());
+			W.Comp->SetVisibility(!bHigh && W.Comp->GetVisibleFlag(), true);
 		}
 		bHidden = bHigh;
 	}
@@ -1083,8 +1533,78 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		Dress(0.f);
 		return;
 	}
+	// -CrowdLineup: the first people, one of each body (and then again), in two rows 6-9 m before the camera, facing it
+	// (for checking the people; nobody else walks)
+	static const bool bLineup = FParse::Param(FCommandLine::Get(), TEXT("CrowdLineup"));
+	if (bLineup)
+	{
+		const APlayerController* PC = GetWorld()->GetFirstPlayerController();
+		const FRotator R = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraRotation() : FRotator::ZeroRotator;
+		const FVector F = FRotator(0.f, R.Yaw, 0.f).Vector(), Rt(-F.Y, F.X, 0.f);
+		const int32 N = FMath::Min(People.Num(), 2 * Bodies.Num()), PerRow = (N + 1) / 2;
+		for (int32 i = 0; i < People.Num(); ++i)
+		{
+			FWalker& W = People[i];
+			if (i >= N)
+			{
+				W.Comp->SetVisibility(false, true);
+				continue;
+			}
+			const int32 Row = i / PerRow, Col = i % PerRow;
+			FVector P = Cam + F * (600.f + Row * 300.f) + Rt * ((Col - (PerRow - 1) * .5f) * 95.f + Row * 45.f);
+			FHitResult Hit;
+			if (GetWorld()->LineTraceSingleByChannel(Hit, P + FVector(0, 0, 300.f), P - FVector(0, 0, 3000.f), ECC_Visibility, GroundQ))
+			{
+				P = Hit.ImpactPoint;
+			}
+			W.Comp->SetWorldLocationAndRotation(P, FRotator(0.f, R.Yaw + 180.f + MeshYaw, 0.f));
+			W.Comp->SetVisibility(true, true);
+		}
+		static int32 Told = 0;
+		if (Told++ == 200)  // (once, a few seconds in: where the first people's hair is against their heads)
+		{
+			for (int32 i = 0; i < FMath::Min(N, 4); ++i)
+			{
+				const USkeletalMeshComponent* C = People[i].Comp;
+				for (const USceneComponent* K : C->GetAttachChildren())
+				{
+					if (const UStaticMeshComponent* H = Cast<UStaticMeshComponent>(K))
+					{
+						UE_LOG(LogElectro, Display, TEXT("Lineup %d: hair %s at %s (head %s), extent %s, visible %d hidden %d, material %s"), i,
+							*GetNameSafe(H->GetStaticMesh()), *H->Bounds.Origin.ToString(), *C->GetSocketLocation(TEXT("head")).ToString(),
+							*H->Bounds.BoxExtent.ToString(), H->IsVisible(), H->bHiddenInGame, *GetNameSafe(H->GetMaterial(0)));
+					}
+				}
+			}
+		}
+		if (!FParse::Param(FCommandLine::Get(), TEXT("CrowdFar")))  // (the near ones as their MetaHumans, as in the game)
+		{
+			Dress(DeltaSeconds);
+		}
+		return;
+	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
 	StepDt = Dt;
+	static float TellAt = 40.f;  // (once, 40 s in: how many walk in sight, how far, at which level of detail)
+	if (GetWorld()->GetTimeSeconds() > TellAt)
+	{
+		TellAt = 1e9f;
+		int32 Shown = 0, Parts = 0, Lods[8] = {};
+		double Far = 0.;
+		for (const FWalker& W : People)
+		{
+			if (W.Comp->IsVisible() && W.Comp->WasRecentlyRendered(.5f))
+			{
+				++Shown;
+				Far += FVector::Dist(W.Comp->GetComponentLocation(), Cam);
+				++Lods[FMath::Clamp(W.Comp->GetPredictedLODLevel(), 0, 7)];
+				Parts += W.Comp->GetAttachChildren().Num();
+			}
+		}
+		UE_LOG(LogElectro, Display, TEXT("Crowd seen: %d of %d people, %.0f m away on average, %d parts on them, body LODs %d/%d/%d/%d/%d (of %d)"),
+			Shown, People.Num(), Shown ? Far / Shown / 100. : 0., Parts, Lods[0], Lods[1], Lods[2], Lods[3], Lods[4],
+			Bodies.Num() && Bodies[0] ? Bodies[0]->GetLODNum() : 0);
+	}
 	ClearFor = FMath::Max(ClearFor - Dt, 0.f);
 	// people do not walk through each other or the player: whoever comes near pushes them aside up to 1 m (to their
 	// chosen side, kept while it lasts, so nobody flips from side to side; never into a wall, Place), eased in and out;
@@ -1304,10 +1824,10 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		{
 			if (!Respawn(W, Cam))
 			{
-				W.Comp->SetVisibility(false);
+				W.Comp->SetVisibility(false, true);
 				continue;
 			}
-			W.Comp->SetVisibility(true);
+			W.Comp->SetVisibility(true, true);
 			W.bSnap = true;
 			W.Flee = W.Rush = 0.f;
 			W.Comp->SetPlayRate(W.V / AnimSpeed);
@@ -1354,7 +1874,7 @@ void AElectroCrowd::Dress(float Dt)
 		{
 			if (Nr.Who >= 0 && !Want.Contains(Nr.Who))
 			{
-				People[Nr.Who].Comp->SetHiddenInGame(false);
+				People[Nr.Who].Comp->SetHiddenInGame(false, true);
 				Nr.Who = -1;
 				Nr.Actor->SetActorHiddenInGame(true);
 			}
@@ -1363,14 +1883,44 @@ void AElectroCrowd::Dress(float Dt)
 				Want.Remove(Nr.Who);
 			}
 		}
-		for (FNear& Nr : Near)  // onto the newly near
+		for (int32 Pass = 0; Pass < 2; ++Pass)  // onto the newly near: each its own MetaHuman first (the same body), then any free
+		for (FNear& Nr : Near)
 		{
 			if (Nr.Who < 0 && Want.Num() > 0)
 			{
-				const int32 i = *Want.CreateIterator();
+				int32 i = INDEX_NONE;
+				for (int32 w : Want)
+				{
+					if (Pass == 1 || !PartOf.Num() || People[w].Body == Nr.Class)
+					{
+						i = w;
+						break;
+					}
+				}
+				if (i == INDEX_NONE)
+				{
+					continue;
+				}
 				Want.Remove(i);
 				Nr.Who = i;
-				People[i].Comp->SetHiddenInGame(true);  // (hidden in game only: its visible flag still says it walks)
+				if (PartOf.Num())  // its clothes in the walker's colours
+				{
+					int32 g = 0;
+					for (UMaterialInstanceDynamic* D : Nr.Cloth)
+					{
+						if (!D)
+						{
+							++g;
+							continue;
+						}
+						if (People[i].Colours.IsValidIndex(2 * g + 1))
+						{
+							D->SetVectorParameterValue(TEXT("diffuse_color_1"), People[i].Colours[2 * g]);
+							D->SetVectorParameterValue(TEXT("diffuse_color_2"), People[i].Colours[2 * g + 1]);
+						}
+					}
+				}
+				People[i].Comp->SetHiddenInGame(true, true);  // (hidden in game only: its visible flag still says it walks)
 				Nr.Actor->SetActorHiddenInGame(false);
 			}
 		}

@@ -5,7 +5,7 @@
 # nose to tail at their own lengths with 0.7-1.6 m between them, and empty stretches: about half the kerb taken (SHARE).
 # A car that would touch another (at junctions, where two roads' kerbs meet) is left out. Each car stands on the
 # terrain at both axles, pitched with the slope, its wheels on the road (the models' tyres reach 5-20 cm under their
-# origin: "araç lastikleri yol içine giriyor").
+# origin: "araç lastikleri yol içine giriyor"). None stands in a moving lane ("arabalar hala birbirinin içinden geçiyor").
 #   in:  Import/istanbul/street.json, Import/street/car_bounds.json (import_vehicles.py), the terrain grid (dem.png)
 #   out: Import/street/parked_cars.json: [model, colour, x, y, z (cm), yaw, pitch (degrees)]
 # Run: uv run --with numpy --with pillow --with shapely python Tools/park_cars.py
@@ -18,7 +18,7 @@ import sys
 import numpy as np
 from PIL import Image
 from shapely import STRtree
-from shapely.geometry import Polygon
+from shapely.geometry import LineString, Polygon
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from vehicle_kinds import PARKED  # noqa: E402
@@ -50,7 +50,8 @@ def rnd(*k):
     return int.from_bytes(hashlib.blake2b(":".join(map(str, k)).encode(), digest_size=4).digest(), "little") / 0xffffffff
 
 
-slots = json.load(open(os.path.join(HERE, "Import", "istanbul", "street.json")))["parked"]
+street = json.load(open(os.path.join(HERE, "Import", "istanbul", "street.json")))
+slots = street["parked"]
 bounds = json.load(open(os.path.join(HERE, "Import", "street", "car_bounds.json")))
 TOT = sum(w for _, _, w in PARKED)
 
@@ -114,9 +115,15 @@ for ri, run in enumerate(runs):
         s += L + gap
         k += 1
 
+# none in a moving lane's path (the city builder leaves the lanes room along their own road, street_layout; this is
+# where another road's lanes pass, at junctions): a lane's line with a car's half width (1.1 m) either side
+lane_zones = [LineString([(p[i], p[i + 1]) for i in range(0, len(p), 3)]).buffer(110, cap_style="flat")
+              for p in (ln["p"] for ln in street["lanes"]) if len(p) >= 6]
+lane_tree = STRtree(lane_zones)
+in_lane = {i for i, bx in enumerate(boxes) if len(lane_tree.query(bx.buffer(-25), predicate="intersects"))}
 # at junctions and where two roads' kerbs meet: the later of two touching cars goes
 tree = STRtree(boxes)
-drop = set()
+drop = set(in_lane)
 for i, bx in enumerate(boxes):
     if i in drop:
         continue
@@ -125,4 +132,5 @@ for i, bx in enumerate(boxes):
             drop.add(int(j))
 out = [p for i, p in enumerate(placed) if i not in drop]
 json.dump(out, open(os.path.join(HERE, "Import", "street", "parked_cars.json"), "w"))
-print(f"{len(slots)} slots in {len(runs)} kerbs -> {len(placed)} cars, {len(drop)} touching another left out: {len(out)} parked")
+print(f"{len(slots)} slots in {len(runs)} kerbs -> {len(placed)} cars, {len(in_lane)} in a lane's path and {len(drop) - len(in_lane)} touching"
+      f" another left out: {len(out)} parked")
