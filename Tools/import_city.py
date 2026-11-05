@@ -5,6 +5,7 @@
 # at its centre; the props (trees, lamps, water tanks) go into one instanced actor (AElectroInstances); the sea is a
 # plane at sea level. The test block and the flat ground of U50.1 are removed.
 import json
+from collections import defaultdict
 import math
 import os
 
@@ -350,6 +351,99 @@ if os.environ.get("MESHES_ONLY"):  # the changed squares' meshes alone, in place
         if sm:
             assign(sm)
     say("meshes only: %d changed, the level untouched" % len(CHANGED))
+    if not os.environ.get("SYNC_LEVEL"):
+        raise SystemExit
+    # U55 (SYNC_LEVEL=1, with MESHES_ONLY): the detailed area grown or shrunk without rebuilding the level: the squares,
+    # ground and far tiles not yet in it placed (as below), those gone removed; the props (lamps, water tanks, the trees
+    # of import_foliage.py and make_trees_ue.py, by the same draw) and the street's clutter of import_street.py (roof,
+    # wall and street furniture; the balconies, the kit and the cars are import_balconies.py's and import_vehicles.py's)
+    # laid out again from the builder's files, on the meshes the level has now; the lanes and walks the game reads
+    # (Content/Data/street.json) rewritten
+    import zlib  # noqa: E402
+
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)
+    eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    have = {a.get_actor_label(): a for a in eas.get_all_level_actors() if a.get_actor_label().startswith(("sq_", "ter_", "far_"))}
+    want = {}
+    for s in index["squares"]:
+        want[s["name"]] = (GAME + "/Squares", s["ue"], "City")
+        if s.get("terrain"):
+            want["ter_" + s["name"]] = (GAME + "/Squares", s["ue"], "Ground")
+    for f in index.get("far", []):
+        want[f["name"]] = (GAME + "/Far", f["ue"], "Far")
+    added = removed = 0
+    for n, a in have.items():
+        if n not in want:
+            eas.destroy_actor(a)
+            removed += 1
+    for n, (folder, at_, group) in want.items():
+        if n in have:
+            continue
+        sm = mesh(folder, n)
+        if not sm:
+            continue
+        act = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(*at_))
+        act.set_actor_label(n)
+        act.static_mesh_component.set_static_mesh(sm)
+        act.set_folder_path(group)
+        if group != "City":
+            act.static_mesh_component.set_editor_property("affect_distance_field_lighting", False)
+        added += 1
+    say("squares: %d placed, %d removed" % (added, removed))
+    actors = {a.get_actor_label(): a for a in eas.get_all_level_actors()}
+    props = actors["Props"]
+    by = defaultdict(list)
+    for sq in index["squares"]:
+        for p in sq["props"]:
+            n, sc = p["m"], p["s"]
+            if n.startswith("tree"):  # import_foliage.py's draw
+                h = zlib.crc32(("%.0f,%.0f" % (p["t"][0], p["t"][1])).encode()) % 100
+                n = "tree_plane" if h < 60 else "tree_pine" if h < 85 else "tree_cypress"
+                sc = p["s"] * (0.8 if n == "tree_plane" else 0.9)
+            by[n].append(unreal.Transform(unreal.Vector(*p["t"]), unreal.Rotator(0, 0, p["yaw"]), unreal.Vector(sc, sc, sc)))
+    sets = []
+    for st in props.get_editor_property("sets"):
+        m = st.get_editor_property("mesh")
+        key = m.get_name().removesuffix("_full") if m else ""
+        ns_ = unreal.ElectroInstanceSet()
+        ns_.set_editor_property("mesh", m)
+        ns_.set_editor_property("transforms", by.get(key, st.get_editor_property("transforms")))
+        sets.append(ns_)
+    props.set_editor_property("sets", sets)
+    say("props: %s" % {s.get_editor_property("mesh").get_name(): len(s.get_editor_property("transforms")) for s in sets})
+    street = json.load(open(os.path.join(ROOT, "street.json")))
+    os.makedirs(os.path.join(os.path.dirname(os.path.dirname(ROOT)), "Content", "Data"), exist_ok=True)
+    json.dump({"lanes": street["lanes"], "walks": street["walks"]},
+              open(os.path.join(os.path.dirname(os.path.dirname(ROOT)), "Content", "Data", "street.json"), "w"), separators=(",", ":"))
+
+    def hh(i, salt):
+        return zlib.crc32(f"{salt}:{i}".encode()) & 0xffffffff
+
+    clutter = defaultdict(list)
+    for i, (x, y, z, yaw, kind) in enumerate(street["roof"]):  # as import_street.py
+        if kind == "dish":
+            yaw = 70 + hh(i, "dish") % 16 - 8
+        elif kind == "solar":
+            yaw = 90 + hh(i, "solar") % 30 - 15
+        clutter[kind].append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)))
+    for x, y, z, yaw, kind in street["wall"] + street["furniture"]:
+        clutter[kind].append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)))
+    st_actor = actors["Street"]
+    sets, done = [], []
+    for st in st_actor.get_editor_property("sets"):
+        m = st.get_editor_property("mesh")
+        name = m.get_name() if m else ""
+        if name in clutter and not name.startswith(("balcony_", "win_", "door_", "sign_")):
+            ns_ = unreal.ElectroInstanceSet()
+            for prop in ("mesh", "custom", "solid", "paint", "paint_slot", "overrides", "cull_distance"):
+                ns_.set_editor_property(prop, st.get_editor_property(prop))
+            ns_.set_editor_property("transforms", clutter[name])
+            st, _ = ns_, done.append(name)
+        sets.append(st)
+    st_actor.set_editor_property("sets", sets)
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+    say("level saved; street clutter laid out again: %s; not in the level: %s" % (
+        {n: len(clutter[n]) for n in done}, [n for n in clutter if n not in done and not n.startswith(("balcony_", "win_", "door_", "sign_"))]))
     raise SystemExit
 # ---- the level
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(MAP)

@@ -14,7 +14,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "Import", "street")
-CW, CH, COLS = 512, 96, 8
+CW0, CH0, MAXW, MAXH = 512, 96, 8192, 16384  # a cell at full size; the atlas at most 8192 x 16384 (U54.5: the whole
+# city's shops, about 3,000: the cells shrink in steps until they all fit)
 F = "/System/Library/Fonts/Supplemental/"
 BOLD = F + "Arial Bold.ttf"
 # kind: (panel, letters)
@@ -48,15 +49,22 @@ def fit(draw, text, max_w, max_h):
 
 
 names = json.load(open(os.path.join(HERE, "Import", "istanbul", "street.json"))).get("sign_names", [])
-rows = max(1, math.ceil(len(names) / COLS))
-W = CW * COLS
+k = 1.0
+while True:
+    CW, CH = int(CW0 * k) // 4 * 4, int(CH0 * k) // 4 * 4
+    W = min(MAXW, 1 << math.ceil(math.log2(CW * max(1, min(len(names), 16)))))
+    COLS = W // CW
+    rows = max(1, math.ceil(len(names) / COLS))
+    if rows * CH <= MAXH:
+        break
+    k *= .9
 H = 1 << max(9, math.ceil(math.log2(rows * CH)))
 atlas = Image.new("RGB", (W, H), (52, 54, 60))
 for i, (name, kind) in enumerate(names):
     panel, ink = COLOURS.get(kind, DEFAULT)
-    cell = Image.new("RGB", (CW, CH), panel)
+    cell = Image.new("RGB", (CW0, CH0), panel)
     d = ImageDraw.Draw(cell)
-    d.rectangle([2, 2, CW - 3, CH - 3], outline=tuple(max(0, c - 45) for c in panel), width=4)
+    d.rectangle([2, 2, CW0 - 3, CH0 - 3], outline=tuple(max(0, c - 45) for c in panel), width=4)
     left = 0
     if kind == "pharmacy":
         d.rectangle([10, 12, 82, 84], fill=(204, 20, 30))
@@ -64,9 +72,11 @@ for i, (name, kind) in enumerate(names):
         d.text((46 - we / 2, 48 - he / 2 - ye), "E", font=fe, fill=(255, 255, 255))
         left = 90
     text = tr_upper(name)
-    f, w, h, y0 = fit(d, text, CW - 36 - left, CH - 26)
-    d.text((left + (CW - left - w) / 2, (CH - h) / 2 - y0), text, font=f, fill=ink)
+    f, w, h, y0 = fit(d, text, CW0 - 36 - left, CH0 - 26)
+    d.text((left + (CW0 - left - w) / 2, (CH0 - h) / 2 - y0), text, font=f, fill=ink)
+    if (CW, CH) != (CW0, CH0):
+        cell = cell.resize((CW, CH), Image.LANCZOS)
     atlas.paste(cell, ((i % COLS) * CW, (i // COLS) * CH))
 atlas.save(os.path.join(OUT, "signs.png"))
 json.dump({"cols": COLS, "cell_w": CW, "cell_h": CH, "width": W, "height": H, "count": len(names)}, open(os.path.join(OUT, "signs.json"), "w"))
-print("signs:", len(names), "atlas", W, "x", H)
+print("signs:", len(names), "atlas", W, "x", H, "cell", CW, "x", CH)

@@ -36,6 +36,11 @@ VIEWS = {
     "kus": (29.00000, 41.05200, 300.0, -25, 120, "Beşiktaş üstü, 300 m"),
     "kahvalti": (29.00254, 41.043828, 1.7, 3, -3, "Kahvaltıcılar Sokağı, Beşiktaş (tabelalar)"),
     "akaretler": (29.002691, 41.042455, 1.7, 3, -125, "Akaretler, Beşiktaş (tabelalar)"),
+    "sultanahmet": (28.9752, 41.0058, 1.7, 8, 18, "Sultanahmet Meydanı, Sultanahmet Camii'ne doğru (U55.1)"),
+    "divanyolu": (28.9730, 41.00834, 1.7, -2, 185, "Divanyolu, kuzey kaldırımı, batıya (U55.1)"),
+    "eminonu": (28.9733, 41.0178, 1.7, 3, 146, "Eminönü, Yeni Cami'ye doğru (U55.1)"),
+    "plaka": (29.0028077, 41.0424517, 1.1, -10, -147, "Akaretler, park eden bir arabanın arkası (plaka)"),
+    "plaka2": (29.0027567, 41.0424364, 1.1, -10, -76, "Akaretler, park eden bir arabanın arkası (plaka, öbür yan)"),
 }
 SEA_Z = {"kiyi": 3.0, "bogaz": 15.0}
 

@@ -13,6 +13,7 @@ import json
 import math
 import os
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -20,8 +21,14 @@ import osmium
 from PIL import Image, ImageDraw, ImageFont
 from shapely.geometry import Point, Polygon
 
-BOX = (28.998, 41.040, 29.012, 41.048)  # the kit's trial box (build_offline_city.py KIT_BOX): W, S, E, N
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Import", "mapillary")
+# the area (W, S, E, N): by default the kit's trial box in Beşiktaş (build_offline_city.py KIT_TRIAL); MLY_AREA=taksim
+# (U54.7: Taksim, the upper İstiklal, Talimhane and Cihangir's top) into Import/mapillary/taksim
+AREAS = {"besiktas": (28.998, 41.040, 29.012, 41.048), "taksim": (28.976, 41.031, 28.990, 41.040),
+         "tarihi": (28.958, 41.000, 28.986, 41.023),  # U55.1: the historic peninsula's core (build_offline_city.py U55_BOXES)
+         "laleli": (28.940, 41.000, 28.958, 41.020)}  # U55.2: Laleli, Aksaray and Kumkapı's west (Kumkapı itself is in U55.1's box)
+AREA_NAME = os.environ.get("MLY_AREA", "besiktas")
+BOX = AREAS[AREA_NAME]
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Import", "mapillary", *(() if AREA_NAME == "besiktas" else (AREA_NAME,)))
 KY = 6371000 * math.pi / 180
 KX = KY * math.cos(math.radians(41.044))
 TOKEN = os.environ["MAPILLARY_TOKEN"]
@@ -59,8 +66,22 @@ def main():
     h = Buildings()
     h.apply_file(sys.argv[1], locations=True)
     print("buildings in the box:", len(h.b))
-    imgs = api({"fields": "id,captured_at,compass_angle,computed_compass_angle,computed_geometry,is_pano,exif_orientation,thumb_1024_url,thumb_2048_url",
-                "bbox": ",".join(map(str, BOX)), "limit": 2000})["data"]
+    # in tiles (the API fails on a busy area's whole box: Taksim)
+    fields = "id,captured_at,compass_angle,computed_compass_angle,computed_geometry,is_pano,exif_orientation,thumb_1024_url,thumb_2048_url"
+    nt = int(os.environ.get("MLY_TILES", "1"))
+    seen = {}
+    for i in range(nt):
+        for j in range(nt):
+            w, e = BOX[0] + (BOX[2] - BOX[0]) * i / nt, BOX[0] + (BOX[2] - BOX[0]) * (i + 1) / nt
+            so, no = BOX[1] + (BOX[3] - BOX[1]) * j / nt, BOX[1] + (BOX[3] - BOX[1]) * (j + 1) / nt
+            for attempt in range(3):
+                try:
+                    for im in api({"fields": fields, "bbox": f"{w},{so},{e},{no}", "limit": 2000})["data"]:
+                        seen[im["id"]] = im
+                    break
+                except urllib.error.HTTPError as err:
+                    print("tile", i, j, "attempt", attempt, err)
+    imgs = list(seen.values())
     for im in imgs:
         g = im.get("computed_geometry") or {}
         im["xy"] = m_xy(*g["coordinates"]) if g.get("coordinates") else None
@@ -103,8 +124,11 @@ def main():
                 continue
             open(path, "wb").write(urllib.request.urlopen(url, timeout=90).read())
         ph = Image.open(path).convert("RGB")
-        if im.get("exif_orientation") == 3:  # taken upside down
-            ph = ph.rotate(180)
+        rot = {3: 180, 6: 270, 8: 90}.get(im.get("exif_orientation"))  # taken upside down or sideways (U55: the
+        if rot:  # bazaar's photos came out upside down and sideways with only 3 handled)
+            ph = ph.rotate(rot, expand=True)
+        if max(ph.convert("L").getextrema()) - min(ph.convert("L").getextrema()) < 24:  # a blank (grey or black) thumbnail
+            continue
         if im.get("is_pano"):  # the slice towards the building: 90 degrees, the upper two thirds (wrapping round)
             W, H = ph.size
             twice = Image.new("RGB", (2 * W, H))
