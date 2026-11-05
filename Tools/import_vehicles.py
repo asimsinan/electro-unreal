@@ -11,9 +11,8 @@
 # The level's "Street" actor keeps its places for the parked cars (whatever model stood there before: its rear stays);
 # the "Traffic" actor gets the new kinds. Nothing else is touched (import_street.py would rebuild everything).
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_vehicles.py
-import math
+import json
 import os
-import zlib
 
 import unreal
 
@@ -24,18 +23,15 @@ CULL = float(os.environ.get("CAR_CULL", "60000"))  # cm: no car drawn further aw
 
 
 def mesh(n):
-    kind = "Van" if n in ("01", "09") else "Bus" if n == "10" else "Truck" if n == "04" else "Car"
-    folder = {"Van": "Van", "Bus": "Bus", "Truck": "Truck", "Car": "Car"}[kind]
-    return unreal.load_asset(f"{CSV}/vehicle{n}_{folder}/Mesh/SM_veh{kind}_vehicle{n}_LOD")
+    kind = body(n)
+    return unreal.load_asset(f"{CSV}/vehicle{n}_{kind}/Mesh/SM_veh{kind}_vehicle{n}_LOD")
 
 
-# linear BaseColor (the pack's own grey is 0.2-0.3)
-COLOURS = {"white": (.78, .78, .76), "silver": (.42, .43, .44), "grey": (.11, .11, .115), "black": (.012, .012, .013),
-           "blue": (.02, .05, .17), "red": (.32, .02, .02), "beige": (.38, .31, .22), "taxi": (.75, .5, .0), "bus": (.7, .7, .68)}
-SHARE = {"white": 42, "silver": 14, "grey": 16, "black": 14, "blue": 5, "red": 5, "beige": 4}
-ACCENT = ("blue", "red", "beige")
-# model: (share of the private cars, a body: car / van / bus)
-CARS = {"02": 22, "03": 14, "05": 22, "06": 10, "12": 10, "13": 10}  # (vehicle07 has no whole-car mesh)
+import sys  # noqa: E402
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from vehicle_kinds import ACCENT, CARS, COLOURS, PARKED, SHARE, TRAFFIC, body  # noqa: E402,F401
+
 mel = unreal.MaterialEditingLibrary
 at = unreal.AssetToolsHelpers.get_asset_tools()
 
@@ -84,6 +80,101 @@ for slot, (name, tint) in GLASS.items():
     OPAQUE[name] = OPAQUE[slot]
 OVERRIDES = {unreal.Name(k): v for k, v in OPAQUE.items() if k in GLASS}
 
+# U53.8: Turkish number plates (make_plates.py's atlas: 56 plates, the last row of 8 Istanbul's taxis) in place of the
+# pack's Californian ones, on the slot veh_licensePlate: M_PlateTR finds the plate face in the pack's UVs (each plate
+# in a UDIM tile of its own, its face the tile's top half) and puts a plate of the atlas there, one per car
+# (PerInstanceRandom); the instance MI_plate_taxi takes the taxis' row.
+PLATE_SLOT = "veh_licensePlate"
+IMPORT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Import", "street")
+
+
+def plate_textures():
+    out = {}
+    for f, normal in (("plates_tr", False), ("plates_tr_n", True)):
+        t = unreal.AssetImportTask()
+        t.filename, t.destination_path, t.automated, t.save, t.replace_existing = os.path.join(IMPORT, f + ".png"), GAME, True, True, True
+        at.import_asset_tasks([t])
+        tx = unreal.load_asset(f"{GAME}/{f}")
+        if normal:
+            tx.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+            tx.set_editor_property("srgb", False)
+        unreal.EditorAssetLibrary.save_loaded_asset(tx)
+        out[f] = tx
+    return out
+
+
+def plate_material():
+    tx = plate_textures()
+    path = f"{GAME}/M_PlateTR"
+    if unreal.EditorAssetLibrary.does_asset_exist(path):
+        unreal.EditorAssetLibrary.delete_asset(path)
+    m = at.create_asset("M_PlateTR", GAME, unreal.Material, unreal.MaterialFactoryNew())
+
+    def node(cls, x, y, **props):
+        e = mel.create_material_expression(m, getattr(unreal, "MaterialExpression" + cls), x, y)
+        for k, v in props.items():
+            e.set_editor_property(k, v)
+        return e
+
+    def custom(code, ins, x, y, out=unreal.CustomMaterialOutputType.CMOT_FLOAT3):
+        cu = node("Custom", x, y, code=code, output_type=out)
+        lst = []
+        for nm, _, _ in ins:
+            ci = unreal.CustomInput()
+            ci.set_editor_property("input_name", nm)
+            lst.append(ci)
+        cu.set_editor_property("inputs", lst)
+        for nm, src, pin in ins:
+            mel.connect_material_expressions(src, pin, cu, nm)
+        return cu
+
+    uv = node("TextureCoordinate", -1200, 0)
+    rnd = node("PerInstanceRandom", -1200, 150)
+    taxi = node("ScalarParameter", -1200, 250, parameter_name="Taxi", default_value=0.0)
+    cell = custom("""
+float2 L = frac(UV);
+float i = Taxi > 0.5 ? 56.0 + min(floor(R * 8.0), 7.0) : min(floor(R * 56.0), 55.0);
+float col = fmod(i, 8.0), row = floor(i / 8.0);
+return float3((col + L.x) / 8.0, (row + saturate(L.y * 2.0)) / 8.0, L.y < 0.5 ? 1.0 : 0.0);
+""", [("UV", uv, ""), ("R", rnd, ""), ("Taxi", taxi, "")], -950, 0)
+    auv = node("ComponentMask", -700, 0, r=True, g=True, b=False, a=False)
+    mel.connect_material_expressions(cell, "", auv, "")
+    face = node("ComponentMask", -700, 200, r=False, g=False, b=True, a=False)
+    mel.connect_material_expressions(cell, "", face, "")
+    c = node("TextureSample", -500, -100, texture=tx["plates_tr"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
+    mel.connect_material_expressions(auv, "", c, "UVs")
+    n = node("TextureSample", -500, 250, texture=tx["plates_tr_n"], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    mel.connect_material_expressions(auv, "", n, "UVs")
+    col = node("LinearInterpolate", -200, -100)  # the plate's back and edges (the tile's lower half): painted steel
+    mel.connect_material_expressions(node("Constant3Vector", -400, -250, constant=unreal.LinearColor(.18, .18, .18, 1)), "", col, "A")
+    mel.connect_material_expressions(c, "RGB", col, "B")
+    mel.connect_material_expressions(face, "", col, "Alpha")
+    mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    nr = node("LinearInterpolate", -200, 250)
+    mel.connect_material_expressions(node("Constant3Vector", -400, 400, constant=unreal.LinearColor(0, 0, 1, 1)), "", nr, "A")
+    mel.connect_material_expressions(n, "RGB", nr, "B")
+    mel.connect_material_expressions(face, "", nr, "Alpha")
+    mel.connect_material_property(nr, "", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(node("Constant", -200, 450, r=.38), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    m.set_editor_property("used_with_nanite", True)
+    m.set_editor_property("used_with_instanced_static_meshes", True)
+    mel.recompile_material(m)
+    unreal.EditorAssetLibrary.save_loaded_asset(m)
+    mis = {}
+    for name, tv in (("MI_plate_tr", 0.0), ("MI_plate_taxi", 1.0)):
+        mp = f"{GAME}/{name}"
+        mi = unreal.load_asset(mp) if unreal.EditorAssetLibrary.does_asset_exist(mp) else \
+            at.create_asset(name, GAME, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(mi, m)
+        mel.set_material_instance_scalar_parameter_value(mi, "Taxi", tv)
+        unreal.EditorAssetLibrary.save_loaded_asset(mi)
+        mis[name] = mi
+    return mis
+
+
+PLATES = plate_material()
+PLATE = {False: PLATES["MI_plate_tr"], True: PLATES["MI_plate_taxi"]}
+
 
 def nanite(sm):
     ns = sm.get_editor_property("nanite_settings")
@@ -96,21 +187,6 @@ def nanite(sm):
         say("Nanite did not take on " + sm.get_name())
 
 
-# the kinds: (model, colour, weight); each private model in white, silver or grey, black and one accent colour
-def kinds(taxi, vans, bus):
-    out = []
-    for i, (n, w) in enumerate(CARS.items()):
-        cols = ("white", "silver" if i % 2 else "grey", "black", ACCENT[i % 3])
-        tot = sum(SHARE[c] for c in cols)
-        out += [(n, c, w * SHARE[c] / tot) for c in cols]
-    out += [("03", "taxi", taxi), ("01", "white", vans * .65), ("09", "white", vans * .35), ("04", "white", vans * .25)]
-    if bus:
-        out.append(("10", "bus", bus))
-    return out
-
-
-TRAFFIC = kinds(taxi=22.0, vans=12.0, bus=4.0)  # Istanbul's streets: many taxis and vans (the private cars' shares add to 88)
-PARKED = kinds(taxi=7.0, vans=12.0, bus=0.0)
 MI = {(n, c): paint(n, c) for n, c, _ in TRAFFIC + PARKED}
 for n in {n for n, _, _ in TRAFFIC + PARKED}:
     nanite(mesh(n))
@@ -123,31 +199,20 @@ st, tr = actors.get("Street"), actors.get("Traffic")
 if not st or not tr:
     raise SystemExit("import_vehicles: no Street or Traffic actor (import_street.py)")
 
-# the parked cars' rears (the slot's start, along the kerb) from whatever stands there now
-rears, keep = [], []
-for s in st.get_editor_property("sets"):
-    m = s.get_editor_property("mesh")
-    if m and (m.get_name() in OLD or m.get_path_name().startswith(CSV)):
-        x0 = min(m.get_bounding_box().min.x, 0.0)
-        for t in s.get_editor_property("transforms"):
-            yaw = t.rotation.rotator().yaw
-            f = unreal.Vector(math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), 0)
-            rears.append((t.translation + f * x0, yaw))
-    else:
-        keep.append(s)
-rears.sort(key=lambda r: (round(r[0].x), round(r[0].y)))
-tot = sum(w for _, _, w in PARKED)
+# U53.8: the parked cars as park_cars.py lays them out (along the kerbs at their own lengths, about half the kerb, on the
+# slope); it needs the models' bounds, written here (run this, then park_cars.py, then this again on a first run)
+BOUNDS = os.path.join(IMPORT, "car_bounds.json")
+json.dump({n: [*(lambda b: (b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z))(mesh(n).get_bounding_box())]
+           for n in {n for n, _, _ in TRAFFIC + PARKED}}, open(BOUNDS, "w"), indent=1)
+LAYOUT = os.path.join(IMPORT, "parked_cars.json")
+if not os.path.exists(LAYOUT):
+    raise SystemExit("import_vehicles: no " + LAYOUT + " (Tools/park_cars.py)")
+keep = [s for s in st.get_editor_property("sets") if not (s.get_editor_property("mesh") and (
+    s.get_editor_property("mesh").get_name() in OLD or s.get_editor_property("mesh").get_path_name().startswith(CSV)))]
+parked = json.load(open(LAYOUT))
 by = {}
-for i, (p, yaw) in enumerate(rears):
-    pick = (zlib.crc32(f"park:{i}".encode()) & 0xffffff) / 0xffffff * tot
-    for n, c, w in PARKED:
-        pick -= w
-        if pick <= 0:
-            break
-    sm = mesh(n)
-    f = unreal.Vector(math.cos(math.radians(yaw)), math.sin(math.radians(yaw)), 0)
-    loc = p - f * min(sm.get_bounding_box().min.x, 0.0)
-    by.setdefault((n, c), []).append(unreal.Transform(loc, unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)))
+for n, c, x, y, z, yaw, pitch in parked:
+    by.setdefault((n, c), []).append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, pitch, yaw), unreal.Vector(1, 1, 1)))
 for (n, c), ts in by.items():
     s = unreal.ElectroInstanceSet()
     s.set_editor_property("mesh", mesh(n))
@@ -155,7 +220,7 @@ for (n, c), ts in by.items():
     if MI.get((n, c)):
         s.set_editor_property("paint", MI[(n, c)])
         s.set_editor_property("paint_slot", "veh_carPaint")
-    s.set_editor_property("overrides", OVERRIDES)
+    s.set_editor_property("overrides", {**OVERRIDES, unreal.Name(PLATE_SLOT): PLATE[c == "taxi"]})
     s.set_editor_property("cull_distance", CULL)
     keep.append(s)
 st.set_editor_property("sets", keep)
@@ -164,6 +229,8 @@ tr.set_editor_property("kinds", [mesh(n) for n, _, _ in TRAFFIC])
 tr.set_editor_property("paints", [MI.get((n, c)) for n, c, _ in TRAFFIC])
 tr.set_editor_property("weights", [float(w) for _, _, w in TRAFFIC])
 tr.set_editor_property("overrides", OVERRIDES)
+tr.set_editor_property("plates", [PLATE[c == "taxi"] for _, c, _ in TRAFFIC])
+tr.set_editor_property("plate_slot", PLATE_SLOT)
 tr.set_editor_property("cull_distance", CULL)
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
-say("level saved: %d parked in %d kinds, traffic %d kinds" % (len(rears), len(by), len(TRAFFIC)))
+say("level saved: %d parked in %d kinds, traffic %d kinds" % (len(parked), len(by), len(TRAFFIC)))

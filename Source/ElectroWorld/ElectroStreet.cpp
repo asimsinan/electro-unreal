@@ -163,6 +163,7 @@ void AElectroTraffic::Spawn()
 		{
 			KindLen.Add(K ? K->GetBoundingBox().Max.X - FMath::Min(K->GetBoundingBox().Min.X, 0.f) : 450.f);
 			KindRear.Add(K ? FMath::Min(K->GetBoundingBox().Min.X, 0.f) : 0.f);
+			KindLift.Add(K ? FMath::Max(-K->GetBoundingBox().Min.Z, 0.f) : 0.f);
 		}
 		int32 Points = 0, Off = 0;
 		float Worst = 0.f;
@@ -255,6 +256,11 @@ void AElectroTraffic::Spawn()
 		{
 			Comp->SetMaterialByName(PaintSlot, Paints[k]);
 		}
+		if (Plates.IsValidIndex(k) && Plates[k])
+		{
+			Comp->SetMaterialByName(PlateSlot, Plates[k]);
+		}
+		Comp->InstancingRandomSeed = 5381 + k;  // PerInstanceRandom (a plate per car), fixed from run to run
 		Comp->SetupAttachment(RootComponent);
 		Comp->SetMobility(EComponentMobility::Movable);
 		Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -398,7 +404,8 @@ void AElectroTraffic::Place(FCar& C, FTransform& Out, const FVector& Cam) const
 	const FRotator Rot(FMath::RadiansToDegrees(FMath::Atan2(Body.Z, FMath::Max(Body.Size2D(), 1.f))), FMath::RadiansToDegrees(FMath::Atan2(Body.Y, Body.X)), 0.f);
 	C.Fwd = Rot.Vector();
 	C.Mid = Rear + C.Fwd * Half;
-	Out = FTransform(Rot, Rear - C.Fwd * (KindRear.IsValidIndex(C.Kind) ? KindRear[C.Kind] : 0.f));
+	Out = FTransform(Rot, Rear - C.Fwd * (KindRear.IsValidIndex(C.Kind) ? KindRear[C.Kind] : 0.f)
+		+ Rot.RotateVector(FVector(0, 0, KindLift.IsValidIndex(C.Kind) ? KindLift[C.Kind] : 0.f)));
 }
 
 void AElectroTraffic::Tick(float DeltaSeconds)

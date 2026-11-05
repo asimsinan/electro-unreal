@@ -45,6 +45,7 @@ void AElectroInstances::Build(bool bTraceGround)
 		{
 			C->SetMaterialByName(S.PaintSlot, S.Paint);
 			C->bAffectDistanceFieldLighting = false;
+			C->InstancingRandomSeed = 7919 + int32(GetTypeHash(S.Mesh->GetFName()) % 1000) + S.Transforms.Num();  // PerInstanceRandom: each car its own plate (U53.8), fixed
 		}
 		C->SetupAttachment(RootComponent);
 		C->SetCullDistances(0, S.CullDistance > 0.f ? FMath::Min(S.CullDistance, CullDistance) : CullDistance);

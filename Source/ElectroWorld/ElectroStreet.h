@@ -52,6 +52,10 @@ public:
 	// U53.7: each kind's paint (none: the model's own), on the material slot PaintSlot: one model in several colours
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UMaterialInterface>> Paints;
 	UPROPERTY(EditAnywhere, Category = "Electro") FName PaintSlot = TEXT("veh_carPaint");
+	// U53.8: each kind's number plate (Turkish; the taxis' their own series), on the slot PlateSlot; the plate's material
+	// picks one of its atlas' plates per car (PerInstanceRandom)
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UMaterialInterface>> Plates;
+	UPROPERTY(EditAnywhere, Category = "Electro") FName PlateSlot = TEXT("veh_licensePlate");
 	// and on every kind, by slot: City Sample's glass made opaque (Nanite, thousands of cars)
 	UPROPERTY(EditAnywhere, Category = "Electro") TMap<FName, TObjectPtr<UMaterialInterface>> Overrides;
 	UPROPERTY(EditAnywhere, Category = "Electro") float Spacing = 6000.f;  // cm of lane per car, on average
@@ -65,6 +69,7 @@ private:
 	void Place(FCar& C, FTransform& Out, const FVector& Cam) const;
 	TArray<float> KindLen;  // each kind's length (cm)
 	TArray<float> KindRear;  // where its rear is along its x (cm; 0: the origin at the rear, City Sample's cars: at the middle)
+	TArray<float> KindLift;  // its wheels' bottom under its origin (cm; City Sample's: 5-20 cm): lifted by it (U53.8)
 	FCollisionQueryParams GroundQ;  // the city's ground only: not the props, the vans, the people, the cars
 	int32 NextLane(int32 Lane);
 	void Spawn();  // the cars, on the first tick: the fleet's routes are known by then
