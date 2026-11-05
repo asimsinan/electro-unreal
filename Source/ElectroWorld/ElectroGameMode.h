@@ -37,6 +37,13 @@ public:
 	virtual void LookUpAtRate(float Rate) override { if (DriveVi < 0) Super::LookUpAtRate(Rate); }
 	virtual void AddControllerYawInput(float Val) override { Super::AddControllerYawInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
 	virtual void AddControllerPitchInput(float Val) override { Super::AddControllerPitchInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
+	// the map's "Buraya git" (AElectroHUD): the street nearest a place within 500 m, its surface under the eyes (as F
+	// walks down to); and the arrival there: on foot on that street (else flying 200 m over the place), turning from north to along the street,
+	// the camera starting straight down from Height cm over the player (the 2D map's scale where it hands over) and
+	// coming down in 3.2 s to behind the shoulders, the body standing there
+	bool StreetNear(const FVector2D& At, FVector& Out, float* OutYaw = nullptr) const;  // OutYaw: along the street, the way nearer north
+	void ArriveAt(const FVector& Target, float Height, bool bOnFoot, float Yaw = -90.f);
+	bool IsArriving() const { return ArriveT0 >= 0.f; }
 
 private:
 	void Faster();
@@ -116,6 +123,9 @@ private:
 	bool bShown = false;
 	void Show(bool bOn);
 	float Look = .35f;  // the mouse's turn rate against the engine's
+	float ArriveT0 = -1.f;  // the arrival from the map: when it began (real seconds), -1 none
+	float ArriveFrom = 0.f, ArriveTo = 0.f;  // its camera's distance from the player at the start and at the end (cm)
+	float ArriveYaw = -90.f;  // the heading it ends on (it starts north up, as the map)
 };
 
 // The world's game mode: the fly / walk camera, the map HUD. The player always starts at the level's PlayerStart

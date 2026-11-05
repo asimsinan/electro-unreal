@@ -751,49 +751,97 @@ bool AElectroFlyPawn::Ground(const FVector& At, float& Z) const
 	return false;  // nothing, or the sea's plane (no street is under 1.5 m)
 }
 
+bool AElectroFlyPawn::StreetNear(const FVector2D& At, FVector& Out, float* OutYaw) const
+{
+	// the nearest sidewalk or lane (the city builder's walks and lanes, a point every 10 m) within 500 m, its surface
+	// traced from 3 m above (a roof or a courtyard never)
+	static TArray<FVector> Streets;
+	static TArray<float> Yaws;  // each point's way along its path
+	if (Streets.Num() == 0)
+	{
+		for (const TCHAR* Key : {TEXT("walks"), TEXT("lanes")})
+		{
+			TArray<FElectroPath> Paths;
+			ElectroLoadPaths(Key, Paths);
+			for (const FElectroPath& Path : Paths)
+			{
+				for (float D = 0.f; D < Path.Length(); D += 1000.f)
+				{
+					FVector P, Dir;
+					Path.At(D, P, Dir);
+					Streets.Add(P);
+					Yaws.Add(Dir.Rotation().Yaw);
+				}
+			}
+		}
+	}
+	int32 BestI = INDEX_NONE;
+	float BestD = 50000.f * 50000.f;
+	FVector Best = FVector::ZeroVector;
+	for (int32 i = 0; i < Streets.Num(); ++i)
+	{
+		const float D = FVector2D::DistSquared(FVector2D(Streets[i].X, Streets[i].Y), At);
+		if (D < BestD)
+		{
+			BestD = D;
+			Best = Streets[i];
+			BestI = i;
+		}
+	}
+	float Z;
+	if (Best.IsZero() || !Ground(Best, Z))
+	{
+		return false;
+	}
+	Out = FVector(Best.X, Best.Y, Z + 165.f);  // the eyes over the street
+	if (OutYaw)
+	{
+		const float Y = Yaws[BestI];
+		*OutYaw = FMath::Abs(FMath::FindDeltaAngleDegrees(Y, -90.f)) <= 90.f ? Y : Y + 180.f;
+	}
+	return true;
+}
+
+void AElectroFlyPawn::ArriveAt(const FVector& Target, float Height, bool bOnFoot, float Yaw)
+{
+	if (DriveVi >= 0)  // out of the van first
+	{
+		ToggleDrive();
+	}
+	FollowVi = -1;
+	bAbove = false;
+	SetActorLocation(Target);
+	if (UPawnMovementComponent* M = GetMovementComponent())
+	{
+		M->StopMovementImmediately();
+	}
+	LastGood = Target;
+	bWalk = bOnFoot;
+	FaceYaw = ArriveYaw = Yaw;
+	UpdateView();
+	ArriveTo = Arm->TargetArmLength;
+	ArriveFrom = FMath::Max(Height, ArriveTo + 100.f);
+	Arm->TargetArmLength = ArriveFrom;
+	Arm->bDoCollisionTest = false;  // (a balcony or a tree between would cut the long arm short)
+	ArriveT0 = GetWorld()->GetRealTimeSeconds();
+	if (APlayerController* PC = Cast<APlayerController>(GetController()))
+	{
+		PC->SetControlRotation(FRotator(-89.f, -90.f, 0.f));  // straight down, north up: the map's view
+		PC->SetIgnoreMoveInput(true);
+		PC->SetIgnoreLookInput(true);
+	}
+}
+
 void AElectroFlyPawn::ToggleWalk()
 {
 	if (!bWalk)
 	{
-		// down to the street: the nearest sidewalk or lane (the city builder's walks and lanes, a point every 10 m)
-		// within 500 m, its surface traced from 3 m above (a roof or a courtyard never)
-		static TArray<FVector> Streets;
-		if (Streets.Num() == 0)
-		{
-			for (const TCHAR* Key : {TEXT("walks"), TEXT("lanes")})
-			{
-				TArray<FElectroPath> Paths;
-				ElectroLoadPaths(Key, Paths);
-				for (const FElectroPath& Path : Paths)
-				{
-					for (float D = 0.f; D < Path.Length(); D += 1000.f)
-					{
-						FVector P, Dir;
-						Path.At(D, P, Dir);
-						Streets.Add(P);
-					}
-				}
-			}
-		}
-		const FVector From = GetActorLocation();
-		float BestD = 50000.f * 50000.f;
-		FVector Best = FVector::ZeroVector;
-		for (const FVector& P : Streets)
-		{
-			const float D = FVector::DistSquared2D(P, From);
-			if (D < BestD)
-			{
-				BestD = D;
-				Best = P;
-			}
-		}
-		float Z;
-		if (Best.IsZero() || !Ground(Best, Z))
+		FVector Best;
+		if (!StreetNear(FVector2D(GetActorLocation().X, GetActorLocation().Y), Best))
 		{
 			Say(3, TEXT("Burada sokak yok: yürüme ayrıntılı şehirde (haritada açık renkli yerler)"));
 			return;
 		}
-		Best.Z = Z + 165.f;
 		SetActorLocation(Best);
 		LastGood = Best;
 		bWalk = true;
@@ -1167,6 +1215,26 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 	{
 		DriveTick(FMath::Min(DeltaSeconds, .1f));
 		return;
+	}
+	if (ArriveT0 >= 0.f && Controller)  // coming down from the map: the camera's distance on a log scale, the tilt late
+	{
+		const float T = FMath::Clamp((GetWorld()->GetRealTimeSeconds() - ArriveT0) / 3.2f, 0.f, 1.f);
+		const float E = FMath::InterpEaseInOut(0.f, 1.f, T, 2.2f);
+		Arm->TargetArmLength = FMath::Exp(FMath::Lerp(FMath::Loge(ArriveFrom), FMath::Loge(FMath::Max(ArriveTo, 60.f)), E));
+		const float Tilt = FMath::SmoothStep(.45f, 1.f, T);
+		Controller->SetControlRotation(FRotator(FMath::Lerp(-89.f, bWalk ? -12.f : -30.f, Tilt), -90.f + FMath::FindDeltaAngleDegrees(-90.f, ArriveYaw) * Tilt, 0.f));
+		if (T >= 1.f)
+		{
+			ArriveT0 = -1.f;
+			Arm->bDoCollisionTest = true;
+			UpdateView();
+			if (APlayerController* PC = Cast<APlayerController>(Controller))
+			{
+				PC->SetIgnoreMoveInput(false);
+				PC->SetIgnoreLookInput(false);
+			}
+			Say(3, bWalk ? TEXT("Vardın: W A S D yürü, Shift koş  ·  M: harita") : TEXT("Ayrıntılı şehrin dışı: havadan (M: harita)"));
+		}
 	}
 	// -LookTruck=N: the camera 9 m off vehicle N's front right, 2 m up, looking at it (the unattended shots; -LookYaw=
 	// degrees round from its nose, -LookDist= cm)

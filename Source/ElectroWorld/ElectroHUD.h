@@ -6,7 +6,7 @@
 
 // The 2D map, GTA-like, from the OSM drawing of make_map.py (/Game/Map/T_Map, its corners in Content/Data/map.json):
 // a minimap in the lower-left corner (north up, wider the higher the camera), and with M the full-screen map: the
-// mouse wheel zooms, dragging pans, a click flies the camera there (200 m up). Also short notes in the middle above
+// mouse wheel zooms, dragging pans, a click pins a place and "Buraya git" takes the player there (the map zooms in and hands over to the 3D camera coming down onto the player on that street). Also short notes in the middle above
 // (Toast: speed, modes), H the keys and the credits (OpenStreetMap, the Sketchfab authors, the terrain, Quaternius,
 // ambientCG), and OpenStreetMap's attribution always in the lower right (ODbL). At the start a loading screen (Beyoğlu
 // at night, /Game/UI/T_Loading) until the world is ready: textures streamed, shaders, distance fields and Lumen's cards
@@ -39,11 +39,26 @@ public:
 	bool bCharging = false;  // the driven van at a charger, charging
 
 private:
+	// "Buraya git": a click on the map pins the place and opens a card beside it (where it is, how far, on foot or
+	// from the air) with "Buraya git" and "İptal"; going, the map zooms in on the place (1.1 s), then hands over to
+	// the 3D camera at the same scale (AElectroFlyPawn::ArriveAt) and fades out over it (0.8 s)
+	bool bPin = false;
+	FVector2D PinW = FVector2D::ZeroVector;  // the place clicked (cm)
+	FVector PinStreet = FVector::ZeroVector;  // the street the player will stand on, when bPinWalk
+	bool bPinWalk = false;
+	float PinYaw = -90.f;  // the street's heading there (the player faces along it)
+	FBox2D GoButton = FBox2D(ForceInit), CancelButton = FBox2D(ForceInit);  // where the card's buttons were drawn
+	float GoAt = -1.f, FadeAt = -1.f;  // the zoom's and the fade's start (real seconds), -1 none
+	FVector2D GoCentre0 = FVector2D::ZeroVector;
+	float GoZoom0 = 1.f;
+	void DrawPin(float Alpha);
+	void DrawPinCard();
+	void Arrive();
 	FVector2D ToScreen(const FVector2D& World) const;  // full map
 	FVector2D ToWorld(const FVector2D& Screen) const;
 	void DrawArrow(const FVector2D& At, float Yaw, float Size);
 	void DrawMinimap();
-	void DrawFullMap();
+	void DrawFullMap(float Alpha = 1.f);  // Alpha < 1: fading out over the 3D world, the map alone
 	void DrawHelp();
 	// the ELECTRO fleet (AElectroFleet): its panel, its pins and labels in the city, its routes on a map
 	class AElectroFleet* Fleet() const;

@@ -2,6 +2,7 @@
 #include "GlobalRenderResources.h"
 #include "CanvasItem.h"
 #include "ElectroFleet.h"
+#include "ElectroGameMode.h"
 #include "ContentStreaming.h"
 #include "DistanceFieldAtlas.h"
 #include "MeshCardBuild.h"
@@ -106,13 +107,26 @@ FVector2D AElectroHUD::ToWorld(const FVector2D& S) const
 	return Centre + (S - FVector2D(Canvas->ClipX, Canvas->ClipY) * .5f) / Scale;
 }
 
-void AElectroHUD::DrawFullMap()
+void AElectroHUD::DrawFullMap(float Alpha)
 {
 	if (!Map)
 	{
 		return;
 	}
 	const APlayerController* PC = GetOwningPlayerController();
+	if (GoAt >= 0.f)  // going: the map zooms in on the place, then hands over
+	{
+		const float T = FMath::Clamp((GetWorld()->GetRealTimeSeconds() - GoAt) / 1.1f, 0.f, 1.f);
+		const float E = FMath::InterpEaseInOut(0.f, 1.f, T, 2.f);
+		const FVector2D To = bPinWalk ? FVector2D(PinStreet.X, PinStreet.Y) : PinW;
+		Centre = FMath::Lerp(GoCentre0, To, E);
+		MapZoom = FMath::Exp(FMath::Lerp(FMath::Loge(GoZoom0), FMath::Loge(40.f), E));
+		if (T >= 1.f)
+		{
+			Arrive();
+			return;
+		}
+	}
 	float MX = 0.f, MY = 0.f;
 	if (PC && PC->GetMousePosition(MX, MY) && bDrag)  // panning: the map follows the mouse
 	{
@@ -121,14 +135,20 @@ void AElectroHUD::DrawFullMap()
 		bMoved |= Delta.Size() > 4.f;
 		Centre = DragCentre - Delta / Scale;
 	}
-	DrawRect(FLinearColor(.18f, .2f, .22f, 1.f), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
+	DrawRect(FLinearColor(.18f, .2f, .22f, Alpha), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
 	const FVector2D A = ToScreen(FVector2D(X0, Y0)), B = ToScreen(FVector2D(X0 + Span, Y0 + Span));
 	// only the part on screen, so the texture's edge is not stretched
 	const float SX0 = FMath::Max(A.X, 0.f), SY0 = FMath::Max(A.Y, 0.f), SX1 = FMath::Min(B.X, Canvas->ClipX), SY1 = FMath::Min(B.Y, Canvas->ClipY);
 	if (SX1 > SX0 && SY1 > SY0)
 	{
 		const float Inv = 1.f / (B.X - A.X);
-		DrawTexture(Map, SX0, SY0, SX1 - SX0, SY1 - SY0, (SX0 - A.X) * Inv, (SY0 - A.Y) * Inv, (SX1 - SX0) * Inv, (SY1 - SY0) * Inv, FLinearColor::White, BLEND_Opaque);
+		DrawTexture(Map, SX0, SY0, SX1 - SX0, SY1 - SY0, (SX0 - A.X) * Inv, (SY0 - A.Y) * Inv, (SX1 - SX0) * Inv, (SY1 - SY0) * Inv,
+			FLinearColor(1.f, 1.f, 1.f, Alpha), Alpha < 1.f ? BLEND_Translucent : BLEND_Opaque);
+	}
+	if (Alpha < 1.f)  // fading over the 3D world: the map and the pin alone
+	{
+		DrawPin(Alpha);
+		return;
 	}
 	if (const APawn* P = GetOwningPawn())
 	{
@@ -136,8 +156,126 @@ void AElectroHUD::DrawFullMap()
 		const FVector L = P->GetActorLocation();
 		DrawArrow(ToScreen(FVector2D(L.X, L.Y)), PC ? PC->GetControlRotation().Yaw : 0.f, 14.f);
 	}
+	DrawPin(1.f);
+	if (GoAt < 0.f)
+	{
+		DrawPinCard();
+	}
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .6f), 0.f, 0.f, Canvas->ClipX, 34.f);
-	DrawText(TEXT("İSTANBUL   ·   M: kapat   ·   tekerlek: yakınlaş   ·   sürükle: kaydır   ·   tıkla: oraya uç"), FLinearColor::White, 20.f, 8.f, nullptr, 1.2f);
+	DrawText(TEXT("İSTANBUL   ·   M: kapat   ·   tekerlek: yakınlaş   ·   sürükle: kaydır   ·   tıkla: yer seç, sonra Buraya git"), FLinearColor::White, 20.f, 8.f, nullptr, 1.2f);
+}
+
+void AElectroHUD::DrawPin(float Alpha)
+{
+	if (!bPin)
+	{
+		return;
+	}
+	const FVector2D At = ToScreen(PinW);
+	if (bPinWalk && FVector2D::Distance(PinW, FVector2D(PinStreet.X, PinStreet.Y)) > 1500.f)  // the street it lands on, and a dotted line to it
+	{
+		const FVector2D S = ToScreen(FVector2D(PinStreet.X, PinStreet.Y));
+		const int32 N = FMath::Max(2, FMath::FloorToInt(FVector2D::Distance(At, S) / 9.f));
+		for (int32 i = 0; i <= N; i += 2)
+		{
+			Disc(FMath::Lerp(At, S, float(i) / N), 1.8f, FLinearColor(1.f, 1.f, 1.f, .8f * Alpha));
+		}
+		Disc(S, 6.f, FLinearColor(1.f, 1.f, 1.f, Alpha));
+		Disc(S, 4.f, FLinearColor(.2f, .55f, 1.f, Alpha));
+	}
+	// a map pin: its head over the place, its point on it
+	const FVector2D Head = At - FVector2D(0.f, 20.f);
+	FCanvasTriangleItem Tip(At, Head + FVector2D(-8.f, 4.f), Head + FVector2D(8.f, 4.f), GWhiteTexture);
+	Tip.SetColor(FLinearColor(.86f, .16f, .14f, Alpha));
+	Canvas->DrawItem(Tip);
+	Disc(Head, 11.f, FLinearColor(1.f, 1.f, 1.f, Alpha));
+	Disc(Head, 9.f, FLinearColor(.86f, .16f, .14f, Alpha));
+	Disc(Head, 3.5f, FLinearColor(1.f, 1.f, 1.f, Alpha));
+}
+
+void AElectroHUD::DrawPinCard()
+{
+	GoButton = CancelButton = FBox2D(ForceInit);
+	if (!bPin)
+	{
+		return;
+	}
+	// where it is (degrees, as make_map.py's projection: x east, y south of 28.95 E, 41.05 N), how far, how one gets there
+	const double KY = 6371000.0 * PI / 180.0, KX = KY * FMath::Cos(FMath::DegreesToRadians(41.05));
+	const double Lon = 28.95 + PinW.X / 100.0 / KX, Lat = 41.05 - PinW.Y / 100.0 / KY;
+	auto Comma = [](const FString& S) { return S.Replace(TEXT("."), TEXT(",")); };
+	const FString Where = Comma(FString::Printf(TEXT("%.4f° K   %.4f° D"), Lat, Lon));
+	FString Far;
+	if (const APawn* P = GetOwningPawn())
+	{
+		const float M = FVector2D::Distance(FVector2D(P->GetActorLocation().X, P->GetActorLocation().Y), PinW) / 100.f;
+		Far = M < 1000.f ? FString::Printf(TEXT("Buradan %.0f m"), M) : Comma(FString::Printf(TEXT("Buradan %.1f km"), M / 1000.f));
+	}
+	const float StreetM = FVector2D::Distance(PinW, FVector2D(PinStreet.X, PinStreet.Y)) / 100.f;
+	const FString How = !bPinWalk ? FString(TEXT("Ayrıntılı şehrin dışı: havadan"))
+		: StreetM > 15.f ? FString::Printf(TEXT("Yürüyerek  ·  en yakın sokak %.0f m"), StreetM) : FString(TEXT("Yürüyerek, sokakta"));
+	const float W = 300.f, H = 150.f;
+	const FVector2D At = ToScreen(PinW);
+	float X = At.X + 24.f, Y = At.Y - H * .5f - 10.f;
+	if (X + W > Canvas->ClipX - 12.f)  // no room on the right: on the left of the pin
+	{
+		X = At.X - 24.f - W;
+	}
+	Y = FMath::Clamp(Y, 46.f, Canvas->ClipY - H - 12.f);
+	DrawRect(FLinearColor(0.f, 0.f, 0.f, .35f), X + 4.f, Y + 5.f, W, H);  // its shadow
+	DrawRect(FLinearColor(.07f, .08f, .1f, .94f), X, Y, W, H);
+	DrawRect(FLinearColor(.86f, .16f, .14f, 1.f), X, Y, 4.f, H);  // the pin's red down the edge
+	DrawText(TEXT("Seçilen yer"), FLinearColor(1.f, .85f, .3f), X + 18.f, Y + 12.f, nullptr, 1.3f);
+	DrawText(Where, FLinearColor(.7f, .74f, .8f), X + 18.f, Y + 38.f, nullptr, 1.f);
+	DrawText(Far, FLinearColor::White, X + 18.f, Y + 58.f, nullptr, 1.05f);
+	DrawText(How, bPinWalk ? FLinearColor(.6f, .85f, 1.f) : FLinearColor(1.f, .7f, .5f), X + 18.f, Y + 78.f, nullptr, 1.f);
+	float MX = -1.f, MY = -1.f;
+	if (const APlayerController* PC = GetOwningPlayerController())
+	{
+		PC->GetMousePosition(MX, MY);
+	}
+	auto Button = [&](const FString& Label, float BX, float BW, bool bMain, FBox2D& Box)
+	{
+		const float BY = Y + H - 44.f, BH = 32.f;
+		Box = FBox2D(FVector2D(BX, BY), FVector2D(BX + BW, BY + BH));
+		const bool bOver = Box.IsInside(FVector2D(MX, MY));
+		if (bMain)
+		{
+			DrawRect(bOver ? FLinearColor(1.f, .9f, .4f) : FLinearColor(1.f, .8f, .2f), BX, BY, BW, BH);
+		}
+		else
+		{
+			DrawRect(FLinearColor(1.f, 1.f, 1.f, bOver ? .22f : .1f), BX, BY, BW, BH);
+		}
+		float TW, TH;
+		GetTextSize(Label, TW, TH, nullptr, 1.15f);
+		DrawText(Label, bMain ? FLinearColor(.08f, .08f, .08f) : FLinearColor::White, BX + (BW - TW) * .5f, BY + (BH - TH) * .5f, nullptr, 1.15f);
+	};
+	Button(TEXT("Buraya git"), X + 18.f, 160.f, true, GoButton);
+	Button(TEXT("İptal"), X + 188.f, 94.f, false, CancelButton);
+}
+
+void AElectroHUD::Arrive()
+{
+	// the 3D camera straight down over the place at the height that shows what the map showed: the map's visible
+	// height (Span / MapZoom) in the camera's vertical field of view
+	GoAt = -1.f;
+	const APlayerController* PC = GetOwningPlayerController();
+	const float Fov = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 90.f;
+	const float HalfV = FMath::Atan(FMath::Tan(FMath::DegreesToRadians(Fov * .5f)) * Canvas->ClipY / Canvas->ClipX);
+	const float Height = Span / MapZoom * .5f / FMath::Tan(HalfV);
+	const FVector2D Keep = Centre;
+	const float KeepZoom = MapZoom;
+	const bool bWasPin = bPin;
+	ToggleMap();  // closed: the controls back, the pin cleared
+	Centre = Keep;  // (the fade draws the map as it was handed over)
+	MapZoom = KeepZoom;
+	bPin = bWasPin;
+	FadeAt = GetWorld()->GetRealTimeSeconds();
+	if (AElectroFlyPawn* P = Cast<AElectroFlyPawn>(GetOwningPawn()))
+	{
+		P->ArriveAt(bPinWalk ? PinStreet : FVector(PinW.X, PinW.Y, 20000.f), Height, bPinWalk, bPinWalk ? PinYaw : -90.f);
+	}
 }
 
 int32 AElectroHUD::Pending(FString& What) const
@@ -218,7 +356,7 @@ bool AElectroHUD::DrawLoading()
 	DrawText(What, FLinearColor(1.f, 1.f, 1.f, .75f * Alpha), Lx, BarY + 14.f, nullptr, 1.05f);
 	static const TCHAR* Tips[] = {
 		TEXT("F: yürü ya da uç  ·  C: arkadan ya da gözden bak"),
-		TEXT("M: harita; haritada bir yere tıkla, oraya uç"),
+		TEXT("M: harita; bir yere tıkla, Buraya git: oraya inersin"),
 		TEXT("V: kuşbakışı  ·  tekerlek: hız"),
 		TEXT("N: gece ya da gündüz  ·  P: zaman aksın"),
 		TEXT("H: bütün tuşlar ve kaynaklar"),
@@ -250,6 +388,38 @@ void AElectroHUD::DrawHUD()
 		bAsked = false;
 		ToggleMap();
 	}
+	// -AutoShotGo="lon,lat,t": at t s the map opens with a pin there and its card, 2 s later "Buraya git" (for checking
+	// the hand-over in the unattended shots)
+	static FString GoArg = [] { FString S; FParse::Value(FCommandLine::Get(), TEXT("-AutoShotGo="), S, false); return S; }();
+	static int32 GoStage = 0;
+	if (!GoArg.IsEmpty() && GoStage < 2)
+	{
+		TArray<FString> V;
+		GoArg.ParseIntoArray(V, TEXT(","));
+		const float Now = GetWorld()->GetTimeSeconds();
+		if (V.Num() == 3 && GoStage == 0 && Now >= FCString::Atof(*V[2]))
+		{
+			const double KY = 6371000.0 * PI / 180.0, KX = KY * FMath::Cos(FMath::DegreesToRadians(41.05));
+			if (!bMap)
+			{
+				ToggleMap();
+			}
+			PinW = FVector2D((FCString::Atod(*V[0]) - 28.95) * KX * 100.0, (41.05 - FCString::Atod(*V[1])) * KY * 100.0);
+			Centre = FMath::Lerp(Centre, PinW, .6f);
+			MapZoom = 6.f;
+			bPin = true;
+			const AElectroFlyPawn* P = Cast<AElectroFlyPawn>(GetOwningPawn());
+			bPinWalk = P && P->StreetNear(PinW, PinStreet, &PinYaw);
+			GoStage = 1;
+		}
+		else if (GoStage == 1 && Now >= FCString::Atof(*V[2]) + 2.f)
+		{
+			GoAt = GetWorld()->GetRealTimeSeconds();
+			GoCentre0 = Centre;
+			GoZoom0 = MapZoom;
+			GoStage = 2;
+		}
+	}
 	if (!bMap)
 	{
 		DrawFleetWorld();
@@ -270,6 +440,19 @@ void AElectroHUD::DrawHUD()
 	if (bMap)
 	{
 		DrawFullMap();
+	}
+	else if (FadeAt >= 0.f)  // the map fading out over the 3D world that took over from it
+	{
+		const float T = (GetWorld()->GetRealTimeSeconds() - FadeAt) / .8f;
+		if (T < 1.f)
+		{
+			DrawFullMap(1.f - T * T * (3.f - 2.f * T));
+		}
+		else
+		{
+			FadeAt = -1.f;
+			bPin = false;
+		}
 	}
 	else
 	{
@@ -376,7 +559,7 @@ void AElectroHUD::DrawHelp()
 		TEXT(""),
 		TEXT("Fare: bak   ·   W A S D: ilerle   ·   E / Q: yüksel, alçal"),
 		TEXT("Tekerlek veya + / -: hız   ·   Shift: hızlı (yürürken koş)"),
-		TEXT("F: yürü / uç   ·   C: arkadan / gözden   ·   B: önden bak   ·   V: kuşbakışı   ·   M: harita (tıkla: oraya uç)"),
+		TEXT("F: yürü / uç   ·   C: arkadan / gözden   ·   B: önden bak   ·   V: kuşbakışı   ·   M: harita (tıkla, sonra Buraya git)"),
 		TEXT("N: gece / gündüz   ·   T / G: saat ileri / geri   ·   P: zaman aksın   ·   [ ]: fare hassasiyeti   ·   Esc iki kez: çık"),
 		TEXT("ELECTRO filosu: Boşluk oynat / durdur   ·   , . hız   ·   Tab: kamyonu izle   ·   K: kamyonu sür   ·   R: gün baştan"),
 		TEXT(""),
@@ -407,6 +590,8 @@ void AElectroHUD::DrawHelp()
 void AElectroHUD::ToggleMap()
 {
 	bMap = !bMap;
+	bPin = false;
+	GoAt = FadeAt = -1.f;
 	APlayerController* PC = GetOwningPlayerController();
 	if (bMap)
 	{
@@ -437,6 +622,10 @@ void AElectroHUD::ToggleMap()
 
 void AElectroHUD::Zoom(float Steps)
 {
+	if (GoAt >= 0.f)  // going: the zoom is the animation's
+	{
+		return;
+	}
 	MapZoom = FMath::Clamp(MapZoom * FMath::Pow(1.25f, Steps), .8f, 40.f);
 }
 
@@ -444,7 +633,7 @@ void AElectroHUD::Press()
 {
 	APlayerController* PC = GetOwningPlayerController();
 	float MX, MY;
-	if (bMap && PC && PC->GetMousePosition(MX, MY))
+	if (bMap && GoAt < 0.f && PC && PC->GetMousePosition(MX, MY))
 	{
 		bDrag = true;
 		bMoved = false;
@@ -456,16 +645,25 @@ void AElectroHUD::Press()
 void AElectroHUD::Release()
 {
 	APlayerController* PC = GetOwningPlayerController();
-	if (bMap && bDrag && !bMoved && PC && Canvas)  // a click: fly there, 200 m up, looking ahead and down
+	if (bMap && bDrag && !bMoved && PC && Canvas)  // a click: the card's buttons, else a new pin
 	{
-		const FVector2D W = ToWorld(DragMouse);
-		if (APawn* P = PC->GetPawn())
-		{
-			P->SetActorLocation(FVector(W.X, W.Y, 20000.f));
-			PC->SetControlRotation(FRotator(-30.f, PC->GetControlRotation().Yaw, 0.f));
-		}
 		bDrag = false;
-		ToggleMap();
+		if (bPin && GoButton.bIsValid && GoButton.IsInside(DragMouse))  // Buraya git: zoom in on it
+		{
+			GoAt = GetWorld()->GetRealTimeSeconds();
+			GoCentre0 = Centre;
+			GoZoom0 = MapZoom;
+			return;
+		}
+		if (bPin && CancelButton.bIsValid && CancelButton.IsInside(DragMouse))
+		{
+			bPin = false;
+			return;
+		}
+		PinW = ToWorld(DragMouse);
+		bPin = true;
+		const AElectroFlyPawn* P = Cast<AElectroFlyPawn>(PC->GetPawn());
+		bPinWalk = P && P->StreetNear(PinW, PinStreet, &PinYaw);
 		return;
 	}
 	bDrag = false;
