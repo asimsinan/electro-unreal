@@ -1090,6 +1090,9 @@
 "shop": false,
 "type": "wood"
 },
+"1219724940": {
+"shop": true
+},
 "1323145713": {
 "type": "apt",
 "shop": true,
@@ -3653,9 +3656,20 @@
 "shop": true,
 "colour": "#dcc48a"
 },
+"512590470": {
+"shop": true
+},
+"512590471": {
+"shop": true
+},
 "512590474": {
 "shop": true,
 "colour": "#e8e6e0"
+},
+"512590480": {
+"type": "modern",
+"shop": true,
+"colour": "#e8e6e1"
 },
 "512590482": {
 "shop": true,
@@ -3669,6 +3683,14 @@
 "shop": false,
 "colour": "#e6e0d4"
 },
+"512590492": {
+"type": "lev",
+"shop": true,
+"colour": "#e4ddd0"
+},
+"512590493": {
+"shop": true
+},
 "512590494": {
 "shop": true
 },
@@ -3676,6 +3698,16 @@
 "type": "modern",
 "shop": true,
 "colour": "#d8d8d4"
+},
+"512590520": {
+"type": "modern",
+"shop": true,
+"colour": "#ddd7cc"
+},
+"512590527": {
+"type": "modern",
+"shop": true,
+"colour": "#8f9488"
 },
 "512590531": {
 "shop": true
@@ -4644,6 +4676,11 @@
 "shop": true,
 "colour": "#b09078"
 },
+"520646089": {
+"type": "lev",
+"shop": true,
+"colour": "#d9c8a6"
+},
 "520646140": {
 "type": "modern",
 "shop": false,
@@ -4714,6 +4751,11 @@
 "type": "apt",
 "shop": true,
 "colour": "#e0ddd5"
+},
+"520646384": {
+"type": "modern",
+"shop": true,
+"colour": "#d8d1c4"
 },
 "520646386": {
 "type": "lev",
@@ -4790,6 +4832,9 @@
 "shop": true,
 "colour": "#d9a88c"
 },
+"520646573": {
+"shop": true
+},
 "520646579": {
 "type": "apt",
 "shop": true,
@@ -4838,6 +4883,12 @@
 "type": "modern",
 "shop": true,
 "colour": "#e8e8ea"
+},
+"520646719": {
+"n": 4,
+"type": "apt",
+"shop": true,
+"colour": "#e9dfc8"
 },
 "520754974": {
 "n": 6,
@@ -5478,6 +5529,16 @@
 "522416370": {
 "shop": true
 },
+"522416374": {
+"type": "modern",
+"shop": true,
+"colour": "#b4b6b3"
+},
+"522416376": {
+"type": "modern",
+"shop": true,
+"colour": "#8d9095"
+},
 "522416389": {
 "shop": false,
 "colour": "#bdb8ae"
@@ -5486,6 +5547,9 @@
 "shop": true
 },
 "522416407": {
+"shop": true
+},
+"522416412": {
 "shop": true
 },
 "522428605": {
@@ -5571,10 +5635,25 @@
 "522515027": {
 "shop": true
 },
+"522515028": {
+"type": "modern",
+"shop": true,
+"colour": "#e6e3dc"
+},
+"522515029": {
+"type": "modern",
+"shop": true,
+"colour": "#e7e5e0"
+},
 "522515031": {
 "type": "lev",
 "shop": true,
 "colour": "#d9b08f"
+},
+"522515034": {
+"type": "modern",
+"shop": true,
+"colour": "#cdc7bb"
 },
 "522515047": {
 "type": "lev",
@@ -5586,6 +5665,11 @@
 "shop": true,
 "colour": "#e4e0d8"
 },
+"522515052": {
+"type": "modern",
+"shop": true,
+"colour": "#bfb9ae"
+},
 "522518669": {
 "type": "modern",
 "shop": true,
@@ -5596,6 +5680,11 @@
 },
 "522531650": {
 "shop": true
+},
+"522531651": {
+"type": "apt",
+"shop": true,
+"colour": "#e6dfd4"
 },
 "522607795": {
 "n": 4,
@@ -6025,6 +6114,11 @@
 "523788553": {
 "type": "apt",
 "colour": "#b87670"
+},
+"523788554": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d09a"
 },
 "523788555": {
 "type": "apt",
@@ -6794,6 +6888,14 @@
 "shop": true,
 "colour": "#d7cfc0"
 },
+"524118855": {
+"type": "apt",
+"colour": "#e9e7e2"
+},
+"524118857": {
+"type": "apt",
+"colour": "#d9ccb4"
+},
 "524118863": {
 "type": "modern",
 "shop": true,
@@ -7542,6 +7644,12 @@
 "type": "apt",
 "shop": false,
 "colour": "#4a6a58"
+},
+"525399176": {
+"shop": true
+},
+"525399179": {
+"shop": true
 },
 "525474784": {
 "type": "apt",
@@ -8562,6 +8670,11 @@
 "type": "apt",
 "colour": "#c8a868"
 },
+"526213886": {
+"type": "apt",
+"shop": true,
+"colour": "#e2ddd3"
+},
 "526218921": {
 "type": "apt",
 "shop": true,
@@ -8824,6 +8937,9 @@
 "526729102": {
 "shop": true
 },
+"526729103": {
+"shop": true
+},
 "526729104": {
 "type": "lev",
 "shop": false,
@@ -8964,6 +9080,63 @@
 "type": "apt",
 "colour": "#4a8ab8"
 },
+"527165805": {
+"shop": true
+},
+"527165806": {
+"shop": true
+},
+"527165807": {
+"shop": true
+},
+"527165813": {
+"shop": true
+},
+"527172425": {
+"shop": true
+},
+"527172429": {
+"type": "apt",
+"shop": true,
+"colour": "#cfc8b7"
+},
+"527172431": {
+"type": "wood",
+"colour": "#e6ded2"
+},
+"527172433": {
+"type": "lev",
+"shop": false,
+"colour": "#c9bfae"
+},
+"527172436": {
+"shop": true
+},
+"527172437": {
+"shop": true
+},
+"527172438": {
+"shop": true
+},
+"527172439": {
+"shop": true
+},
+"527172440": {
+"shop": true
+},
+"527172443": {
+"type": "apt",
+"shop": true,
+"colour": "#b9b3a5"
+},
+"527579385": {
+"shop": true
+},
+"527579387": {
+"type": "lev",
+"shop": true,
+"colour": "#9c8566"
+},
 "527579388": {
 "shop": true
 },
@@ -8975,10 +9148,25 @@
 "shop": false,
 "colour": "#a9a59e"
 },
+"527604597": {
+"n": 3,
+"type": "lev",
+"colour": "#c9a96b"
+},
 "527606553": {
 "type": "apt",
 "shop": true,
 "colour": "#c8c4bc"
+},
+"527606555": {
+"type": "apt",
+"shop": false,
+"colour": "#e9eaea"
+},
+"527606558": {
+"n": 1,
+"shop": false,
+"colour": "#d5d3b8"
 },
 "527608285": {
 "shop": true
@@ -9004,6 +9192,10 @@
 "shop": false,
 "colour": "#cbbf9c"
 },
+"527617202": {
+"type": "modern",
+"colour": "#8c9c9a"
+},
 "527617203": {
 "shop": true
 },
@@ -9011,6 +9203,9 @@
 "shop": true
 },
 "527617205": {
+"shop": true
+},
+"527617206": {
 "shop": true
 },
 "527617207": {

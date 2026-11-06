@@ -8,6 +8,7 @@
 # Run inside electro-v2:
 #   set -a; . ~/.config/electro/keys.env; set +a
 #   uv run --with osmium --with shapely --with pillow python ../electro-unreal/Tools/mapillary_refs.py data/istanbul/raw/Istanbul.osm.pbf
+import glob
 import io
 import json
 import math
@@ -25,7 +26,10 @@ from shapely.geometry import Point, Polygon
 # (U54.7: Taksim, the upper İstiklal, Talimhane and Cihangir's top) into Import/mapillary/taksim
 AREAS = {"besiktas": (28.998, 41.040, 29.012, 41.048), "taksim": (28.976, 41.031, 28.990, 41.040),
          "tarihi": (28.958, 41.000, 28.986, 41.023),  # U55.1: the historic peninsula's core (build_offline_city.py U55_BOXES)
-         "laleli": (28.940, 41.000, 28.958, 41.020)}  # U55.2: Laleli, Aksaray and Kumkapı's west (Kumkapı itself is in U55.1's box)
+         "laleli": (28.940, 41.000, 28.958, 41.020),  # U55.2: Laleli, Aksaray and Kumkapı's west (Kumkapı itself is in U55.1's box)
+         "kumkapi": (28.955, 41.000, 28.974, 41.011)}  # U55.2: Kumkapı again, in 8 x 8 tiles (MLY_TILES=8): 5,909 daylight
+# photos, yet only 75 buildings with a photo not read before; the rest are not seen from a street. MLY_SKIP_FIXED=1: the
+# buildings an earlier area already corrected, or whose photo it already read, are left out
 AREA_NAME = os.environ.get("MLY_AREA", "besiktas")
 BOX = AREAS[AREA_NAME]
 OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "Import", "mapillary", *(() if AREA_NAME == "besiktas" else (AREA_NAME,)))
@@ -65,6 +69,9 @@ def api(params):
 def main():
     h = Buildings()
     h.apply_file(sys.argv[1], locations=True)
+    if os.environ.get("MLY_SKIP_FIXED"):
+        fixed = json.load(open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "kit_fixes.json")))
+        h.b = [b for b in h.b if str(b["id"]) not in fixed]
     print("buildings in the box:", len(h.b))
     # in tiles (the API fails on a busy area's whole box: Taksim)
     fields = "id,captured_at,compass_angle,computed_compass_angle,computed_geometry,is_pano,exif_orientation,thumb_1024_url,thumb_2048_url"
@@ -111,6 +118,10 @@ def main():
                 best = (score, im, bearing, off)
         if best:
             picks.append((b, best[1], best[2], best[3]))
+    if os.environ.get("MLY_SKIP_FIXED"):  # and a building's photo another area's readers already had (read then, nothing in it)
+        had = {(r["osm"], r["photo"]) for f in glob.glob(os.path.join(os.path.dirname(OUT), "*", "index.json")) if os.path.dirname(f) != OUT
+               for r in json.load(open(f))}
+        picks = [p for p in picks if (p[0]["id"], p[1]["id"]) not in had]
     print("buildings with a photo:", len(picks))
     os.makedirs(os.path.join(OUT, "photos"), exist_ok=True)
     os.makedirs(os.path.join(OUT, "sheets"), exist_ok=True)

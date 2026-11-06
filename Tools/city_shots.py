@@ -39,6 +39,8 @@ VIEWS = {
     "sultanahmet": (28.9752, 41.0058, 1.7, 8, 18, "Sultanahmet Meydanı, Sultanahmet Camii'ne doğru (U55.1)"),
     "divanyolu": (28.9730, 41.00834, 1.7, -2, 185, "Divanyolu, kuzey kaldırımı, batıya (U55.1)"),
     "eminonu": (28.9733, 41.0178, 1.7, 3, 146, "Eminönü, Yeni Cami'ye doğru (U55.1)"),
+    "kumkapi": (28.972859, 41.006374, 1.7, 3, -167.6, "Kadırga, Kumkapı'nın kuzeyi (Mapillary 834711500728499'un yerinden; U55.2)"),
+    "kumkapi2": (28.955107, 41.006276, 1.7, 3, -14.2, "Laleli–Kumkapı arası (Mapillary 2828006057455516'nın yerinden; U55.2)"),
     "plaka": (29.0028077, 41.0424517, 1.1, -10, -147, "Akaretler, park eden bir arabanın arkası (plaka)"),
     "plaka2": (29.0027567, 41.0424364, 1.1, -10, -76, "Akaretler, park eden bir arabanın arkası (plaka, öbür yan)"),
 }
