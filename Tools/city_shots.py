@@ -31,6 +31,8 @@ VIEWS = {
     "istiklal": (28.976435, 41.032554, 1.7, -2, -69, "İstiklal Caddesi (yaya, tramvay)"),
     "cadde": (29.011422, 41.062175, 1.7, -2, 102, "Barbaros Bulvarı (cadde)"),
     "meydan": (28.98582, 41.03700, 6.0, -3, 180, "Taksim Meydanı"),
+    "dolma": (28.99930, 41.04040, 2.5, -4, -10, "Dolmabahçe Caddesi, sarayın kuzeyi (U60)"),
+    "dolma_top": (29.00060, 41.04075, 90.0, -89, -90, "Dolmabahçe Caddesi tepeden (U60)"),
     "kiyi": (29.00850, 41.04050, None, -3, 160, "Beşiktaş açığı, 3 m"),
     "bogaz": (29.02400, 41.04650, None, -3, 30, "Ortaköy açığı, 15 m"),
     "kus": (29.00000, 41.05200, 300.0, -25, 120, "Beşiktaş üstü, 300 m"),

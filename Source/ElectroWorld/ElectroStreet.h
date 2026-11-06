@@ -87,6 +87,12 @@ private:
 	TArray<FElectroPath> Lanes;
 	TArray<TArray<int32>> Next;
 	TArray<FCar> Cars;
+	// U60: the city's sound by the cars round the camera: the level's CitySound (the far hum) as loud as the cars within
+	// 200 m, and city_busy (cars going by, horns) as loud as those within 60 m (none there: silent)
+	void UpdateSound(const FVector& Cam, float Dt);
+	UPROPERTY() TObjectPtr<class UAudioComponent> HumComp;
+	UPROPERTY() TObjectPtr<class UAudioComponent> BusyComp;
+	float HumVol = .2f, BusyVol = 0.f, SoundAt = -1.f, HumWant = .2f, BusyWant = 0.f;
 	TArray<TObjectPtr<UInstancedStaticMeshComponent>> Comps;
 	TArray<TArray<FTransform>> Xf;
 	FRandomStream Rng{1453};

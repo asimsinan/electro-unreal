@@ -101,6 +101,8 @@ private:
 	FVector2D Centre = FVector2D::ZeroVector;  // world cm at the screen's middle
 	bool bDrag = false;
 	bool bMoved = false;
+	bool bClick = false;  // a click on the map not yet taken (taken while drawing, the Canvas there)
+	void TakeClick();
 	FVector2D DragMouse = FVector2D::ZeroVector;
 	FVector2D DragCentre = FVector2D::ZeroVector;
 };

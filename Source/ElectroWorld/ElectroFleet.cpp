@@ -882,6 +882,17 @@ void AElectroFleet::MakeMarkers()
 		FMarker M;
 		M.Node = N.Key;
 		M.Kind = N.Value.Kind;
+		for (int32 v = 0; v < Fleet.Num() && M.Kind == 'c' && M.Van < 0; ++v)
+		{
+			for (const FStop& St : Fleet[v].Stops)
+			{
+				if (St.Node == N.Key)
+				{
+					M.Van = v;
+					break;
+				}
+			}
+		}
 		M.At = (N.Value.Kerb.Z != 0.f ? N.Value.Kerb : N.Value.Pos) + FVector(0, 0, 300.f);
 		M.Phase = (k++ % 17) * .37f;
 		M.Comp = NewObject<UStaticMeshComponent>(this);
@@ -932,20 +943,24 @@ void AElectroFleet::UpdateMarkers(float DeltaSeconds)
 		}
 	}
 	static const FLinearColor Tints[5] = {FLinearColor(.02f, .04f, .16f), FLinearColor(.03f, .55f, .2f), FLinearColor(.05f, .25f, .85f), FLinearColor(.95f, .35f, .03f), FLinearColor(.06f, .5f, .16f)};
+	// driving (U60): the driven van's customers as ever, its next stop bigger; the other vans' faint and small (a
+	// driver stopped at another van's blue pin and waited: nothing to hand over there)
+	const FNode* Goal = DriverGoal();
 	for (FMarker& M : Markers)
 	{
 		const TCHAR State = M.Kind == 'c' ? CustomerState(M.Node, Min) : M.Kind;
 		const int32 Look = M.Kind == 'd' ? 0 : M.Kind == 's' ? 1 : State == 'd' ? 4 : State == 's' ? 3 : 2;
-		if (M.Shown != TCHAR('0' + Look))
+		const bool bOther = Fleet.IsValidIndex(Driven) && M.Kind == 'c' && M.Van != Driven;
+		if (M.Shown != TCHAR('0' + Look + (bOther ? 10 : 0)))
 		{
-			M.Shown = TCHAR('0' + Look);
+			M.Shown = TCHAR('0' + Look + (bOther ? 10 : 0));
 			if (M.Face && Faces[Look])
 			{
 				M.Face->SetTextureParameterValue(TEXT("Face"), Faces[Look]);
 			}
 			if (M.Body)
 			{
-				M.Body->SetVectorParameterValue(TEXT("Color"), Tints[Look]);
+				M.Body->SetVectorParameterValue(TEXT("Color"), bOther ? FLinearColor(.16f, .17f, .2f) : Tints[Look]);
 			}
 		}
 		const float D = FVector::Dist(M.At, Cam);
@@ -957,7 +972,8 @@ void AElectroFleet::UpdateMarkers(float DeltaSeconds)
 		}
 		// twice its model near by (a 2.2 m head, 5 m high), growing from 60 m off so it stays in sight; the delivered
 		// ones smaller, the depot bigger
-		const float Scale = FMath::Clamp(D / 3000.f, 2.f, 40.f) * (Look == 4 ? .7f : Look == 0 ? 1.4f : 1.f);
+		const bool bGoal = Goal && Goal->Id == M.Node;
+		const float Scale = FMath::Clamp(D / 3000.f, 2.f, 40.f) * (Look == 4 ? .7f : Look == 0 ? 1.4f : 1.f) * (bOther ? .5f : bGoal ? 1.35f : 1.f);
 		const float Bob = FMath::Sin(T * 2.f + M.Phase) * 25.f * Scale;
 		M.Comp->SetWorldLocationAndRotation(M.At + FVector(0, 0, Bob + (Scale - 2.f) * 120.f), FRotator(0.f, FMath::Fmod(T * 70.f + M.Phase * 57.f, 360.f), 0.f));
 		M.Comp->SetWorldScale3D(FVector(Scale));
@@ -1505,10 +1521,23 @@ void AElectroFleet::UpdateDriver(float Dt)
 		return;
 	}
 	FVehicle& V = Fleet[Driven];
-	const FStop& St = V.Stops[DriverStop];
 	const FVector Van = V.Comp->GetComponentLocation();
 	auto Kerb = [](const FNode* Nd) { return Nd->Kerb.Z != 0.f ? Nd->Kerb : Nd->Pos; };
-	const bool bHere = FVector::Dist2D(Van, Kerb(N)) < 1500.f, bStill = FMath::Abs(V.Speed) < 15.f;  // (still: under 0.5 km/h)
+	const bool bStill = FMath::Abs(V.Speed) < 15.f;  // (still: under 0.5 km/h)
+	bool bHere = FVector::Dist2D(Van, Kerb(N)) < 1500.f;
+	int32 At = DriverStop;
+	// stood at another of this van's customers, one further on its list (U60): handed over there, out of turn
+	for (int32 k = DriverStop + 1; !bHere && bStill && k < V.Stops.Num(); ++k)
+	{
+		const FNode* O = NodeById.Find(V.Stops[k].Node);
+		if (O && O->Kind == 'c' && !DriverDone.Contains(O->Id) && FVector::Dist2D(Van, Kerb(O)) < 1500.f)
+		{
+			N = O;
+			At = k;
+			bHere = true;
+		}
+	}
+	const FStop& St = V.Stops[At];
 	AElectroHUD* Hud = nullptr;
 	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController())
 	{
@@ -1541,7 +1570,14 @@ void AElectroFleet::UpdateDriver(float Dt)
 				Hud->Delivered(FString::Printf(TEXT("TESLİM EDİLDİ  ·  Müşteri %s"), *St.Node),
 					FString::Printf(TEXT("Senin teslimatın: %d   ·   gün toplamı %d / %d"), DriverDone.Num(), Served(Min), Customers));
 			}
-			Next();
+			if (At == DriverStop)
+			{
+				Next();
+			}
+			else
+			{
+				HandOverT = -1.f;
+			}
 		}
 		return;
 	}

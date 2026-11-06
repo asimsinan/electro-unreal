@@ -1,5 +1,7 @@
 # U50.2b: the world's sounds, synthesised (no recordings to license), 44.1 kHz mono WAV in Import/sound/:
-#   city   a 40 s loop: engine hum and rumble, short car passes (tyres and engine, pitch falling), horns, scooters
+#   city   a 40 s loop: the far traffic's low hum and rumble (U60: alone; its loudness the cars within 200 m)
+#   city_busy  a 40 s loop: short car passes (tyres and engine, pitch falling), horns, scooters: heard only with
+#          cars near by (the game sets its loudness by the cars within 60 m of the camera; none there, silent)
 #   sea    a 40 s loop: waves on the shore (noise in slow swells) and gulls (falling, rough calls)
 #   horn   a ferry's horn: one 3.5 s blast at 110 Hz with its harmonics
 # Run: uv run --with numpy python Tools/make_sounds.py
@@ -57,6 +59,7 @@ brown -= lowpass(brown, 8)  # no drift
 city = lowpass(brown, 180) * .015
 hum = sum(np.sin(2 * np.pi * f * t + rng.uniform(0, 6)) * w for f, w in ((47, 1), (94, .5), (141, .25)))
 city += hum * (.6 + .4 * np.sin(2 * np.pi * .07 * t)) * .02
+busy = np.zeros(n)
 for _ in range(34):
     c, d = rng.uniform(0, T), rng.uniform(1.0, 2.5)
     env = np.exp(-((t - c) / (d / 4)) ** 2)
@@ -66,17 +69,18 @@ for _ in range(34):
     eng = np.zeros(n)
     f = rng.uniform(70, 130) * (1 + .06 * np.tanh(-(t[m] - c) * 3))  # the engine's note drops as it passes
     eng[m] = np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)) * .3
-    city += (tyre * .5 + lowpass(eng, 600)) * env * rng.uniform(.3, .7)
+    busy += (tyre * .5 + lowpass(eng, 600)) * env * rng.uniform(.3, .7)
 for _ in range(9):
     c, d, f = rng.uniform(1, T - 1), rng.uniform(.12, .6), rng.uniform(380, 520)
     env = lowpass(((t > c) & (t < c + d)) * 1.0, 30)
-    city += (np.sign(np.sin(2 * np.pi * f * t)) * .5 + np.sin(2 * np.pi * f * 1.26 * t) * .5) * env * .06
+    busy += (np.sign(np.sin(2 * np.pi * f * t)) * .5 + np.sin(2 * np.pi * f * 1.26 * t) * .5) * env * .06
 for _ in range(3):  # a scooter: a buzzing two-stroke going by
     c = rng.uniform(2, T - 4)
     env = np.exp(-((t - c) / .9) ** 2)
     f = 160 * (1 + .1 * np.tanh(-(t - c) * 2))
-    city += lowpass(np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)), 1500) * env * .08
+    busy += lowpass(np.sign(np.sin(2 * np.pi * np.cumsum(f) / SR)), 1500) * env * .08
 write("city", loop(city), .5)
+write("city_busy", loop(busy), .5)
 
 # the sea: swells of filtered noise, gulls
 sea = np.zeros(n)

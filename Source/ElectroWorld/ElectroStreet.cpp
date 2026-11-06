@@ -4,6 +4,9 @@
 #include "ElectroWorld.h"
 #include "Animation/AnimationAsset.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Components/AudioComponent.h"
+#include "Sound/AmbientSound.h"
+#include "Sound/SoundBase.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -506,6 +509,59 @@ void AElectroTraffic::Place(FCar& C, FTransform& Out, const FVector& Cam) const
 		+ Rot.RotateVector(FVector(0, 0, KindLift.IsValidIndex(C.Kind) ? KindLift[C.Kind] : 0.f)));
 }
 
+void AElectroTraffic::UpdateSound(const FVector& Cam, float Dt)
+{
+	if (SoundAt < 0.f)  // the first time: the level's hum, and the cars' loop beside it
+	{
+		SoundAt = 0.f;
+		for (TActorIterator<AAmbientSound> It(GetWorld()); It; ++It)
+		{
+			UAudioComponent* A = It->GetAudioComponent();
+			if (A && A->Sound && A->Sound->GetName() == TEXT("city"))
+			{
+				HumComp = A;
+			}
+		}
+		if (USoundBase* Busy = LoadObject<USoundBase>(nullptr, TEXT("/Game/Sound/city_busy.city_busy")))
+		{
+			BusyComp = NewObject<UAudioComponent>(this);
+			BusyComp->SetSound(Busy);
+			BusyComp->bAllowSpatialization = false;
+			BusyComp->bAutoActivate = false;
+			BusyComp->SetupAttachment(RootComponent);
+			BusyComp->RegisterComponent();
+			BusyComp->SetVolumeMultiplier(.001f);
+			BusyComp->Play();
+		}
+		UE_LOG(LogElectro, Display, TEXT("Traffic sound: hum %s, cars going by %s"), HumComp ? TEXT("found") : TEXT("missing"), BusyComp ? TEXT("on") : TEXT("missing"));
+	}
+	SoundAt += Dt;
+	if (SoundAt > .25f)  // the cars counted 4 times a second
+	{
+		SoundAt = 0.f;
+		int32 N60 = 0, N200 = 0;
+		for (const FCar& C : Cars)
+		{
+			const float D = FVector::DistSquared(C.Mid, Cam);
+			N60 += D < 6000.f * 6000.f;
+			N200 += D < 20000.f * 20000.f;
+		}
+		HumWant = .06f + .29f * FMath::Clamp(N200 / 25.f, 0.f, 1.f);
+		BusyWant = .55f * FMath::Clamp(N60 / 5.f, 0.f, 1.f);
+	}
+	// eased (about 1.5 s), so a car turning off does not cut the sound
+	HumVol = FMath::FInterpTo(HumVol, HumWant, Dt, .7f);
+	BusyVol = FMath::FInterpTo(BusyVol, BusyWant, Dt, .7f);
+	if (HumComp)
+	{
+		HumComp->SetVolumeMultiplier(HumVol);
+	}
+	if (BusyComp)
+	{
+		BusyComp->SetVolumeMultiplier(FMath::Max(BusyVol, .001f));
+	}
+}
+
 void AElectroTraffic::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -708,6 +764,10 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 	for (FCar& C : Cars)
 	{
 		Place(C, Xf[C.Kind][C.Index], bCam ? Cam : FVector(1e9f));
+	}
+	if (bCam)
+	{
+		UpdateSound(Cam, Dt);
 	}
 	// every 5 s: the cars within 400 m of the camera whose bodies overlap another's (for checking; should be none)
 	static float CheckedAt = 0.f;

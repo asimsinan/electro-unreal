@@ -8,6 +8,7 @@
 #include "MeshCardBuild.h"
 #include "ShaderCompiler.h"
 #include "ElectroStreet.h"
+#include "ElectroWorld.h"
 #include "EngineUtils.h"
 #include "Dom/JsonObject.h"
 #include "Engine/Canvas.h"
@@ -132,7 +133,7 @@ void AElectroHUD::DrawFullMap(float Alpha)
 	{
 		const float Scale = Canvas->ClipY * MapZoom / Span;
 		const FVector2D Delta = FVector2D(MX, MY) - DragMouse;
-		bMoved |= Delta.Size() > 4.f;
+		bMoved |= Delta.Size() > 10.f;  // (a click on a trackpad moves a few pixels: not a drag)
 		Centre = DragCentre - Delta / Scale;
 	}
 	DrawRect(FLinearColor(.18f, .2f, .22f, Alpha), 0.f, 0.f, Canvas->ClipX, Canvas->ClipY);
@@ -149,6 +150,10 @@ void AElectroHUD::DrawFullMap(float Alpha)
 	{
 		DrawPin(Alpha);
 		return;
+	}
+	if (bClick && GoAt < 0.f)  // a click kept since the last frame: the card's buttons (as drawn then), else a new pin
+	{
+		TakeClick();
 	}
 	if (const APawn* P = GetOwningPawn())
 	{
@@ -420,6 +425,34 @@ void AElectroHUD::DrawHUD()
 			GoStage = 2;
 		}
 	}
+	// -AutoShotClick=t (U60): at t s the map opens and the screen's middle is clicked as the mouse would (press, release:
+	// the click kept, taken while drawing), 2 s later the card's "Buraya git" the same way
+	static float ClickT = [] { float T = -1.f; FParse::Value(FCommandLine::Get(), TEXT("-AutoShotClick="), T); return T; }();
+	static int32 ClickStage = 0;
+	if (ClickT >= 0.f && ClickStage < 2 && GetOwningPawn())
+	{
+		const float Now = GetWorld()->GetTimeSeconds();
+		if (ClickStage == 0 && Now >= ClickT)
+		{
+			if (!bMap)
+			{
+				ToggleMap();
+			}
+			bDrag = true;
+			bMoved = false;
+			DragMouse = FVector2D(Canvas->ClipX, Canvas->ClipY) * .5f;
+			Release();
+			ClickStage = 1;
+		}
+		else if (ClickStage == 1 && Now >= ClickT + 2.f && GoButton.bIsValid)
+		{
+			bDrag = true;
+			bMoved = false;
+			DragMouse = GoButton.GetCenter();
+			Release();
+			ClickStage = 2;
+		}
+	}
 	if (!bMap)
 	{
 		DrawFleetWorld();
@@ -590,7 +623,7 @@ void AElectroHUD::DrawHelp()
 void AElectroHUD::ToggleMap()
 {
 	bMap = !bMap;
-	bPin = false;
+	bPin = bClick = false;
 	GoAt = FadeAt = -1.f;
 	APlayerController* PC = GetOwningPlayerController();
 	if (bMap)
@@ -644,29 +677,37 @@ void AElectroHUD::Press()
 
 void AElectroHUD::Release()
 {
-	APlayerController* PC = GetOwningPlayerController();
-	if (bMap && bDrag && !bMoved && PC && Canvas)  // a click: the card's buttons, else a new pin
+	// (the HUD's Canvas is only there while it draws: the click is kept and taken in DrawFullMap; before U60 it was
+	// taken here, Canvas null, and no click ever set a pin)
+	if (bMap && bDrag && !bMoved)
 	{
-		bDrag = false;
-		if (bPin && GoButton.bIsValid && GoButton.IsInside(DragMouse))  // Buraya git: zoom in on it
-		{
-			GoAt = GetWorld()->GetRealTimeSeconds();
-			GoCentre0 = Centre;
-			GoZoom0 = MapZoom;
-			return;
-		}
-		if (bPin && CancelButton.bIsValid && CancelButton.IsInside(DragMouse))
-		{
-			bPin = false;
-			return;
-		}
-		PinW = ToWorld(DragMouse);
-		bPin = true;
-		const AElectroFlyPawn* P = Cast<AElectroFlyPawn>(PC->GetPawn());
-		bPinWalk = P && P->StreetNear(PinW, PinStreet, &PinYaw);
-		return;
+		bClick = true;
 	}
 	bDrag = false;
+}
+
+void AElectroHUD::TakeClick()
+{
+	bClick = false;
+	if (bPin && GoButton.bIsValid && GoButton.IsInside(DragMouse))  // Buraya git: zoom in on it
+	{
+		UE_LOG(LogElectro, Display, TEXT("Map: Buraya git"));
+		GoAt = GetWorld()->GetRealTimeSeconds();
+		GoCentre0 = Centre;
+		GoZoom0 = MapZoom;
+		return;
+	}
+	if (bPin && CancelButton.bIsValid && CancelButton.IsInside(DragMouse))
+	{
+		bPin = false;
+		return;
+	}
+	PinW = ToWorld(DragMouse);
+	bPin = true;
+	const APlayerController* PC = GetOwningPlayerController();
+	const AElectroFlyPawn* P = PC ? Cast<AElectroFlyPawn>(PC->GetPawn()) : nullptr;
+	bPinWalk = P && P->StreetNear(PinW, PinStreet, &PinYaw);
+	UE_LOG(LogElectro, Display, TEXT("Map: pin at X=%.0f Y=%.0f (%s)"), PinW.X, PinW.Y, bPinWalk ? TEXT("a street near: on foot") : TEXT("by air"));
 }
 
 AElectroFleet* AElectroHUD::Fleet() const

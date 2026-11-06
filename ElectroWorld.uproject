@@ -15,6 +15,6 @@
 		{ "Name": "ProceduralMeshComponent", "Enabled": true },
 		{ "Name": "ProceduralVegetationEditor", "Enabled": true },
 		{ "Name": "ChaosClothAsset", "Enabled": true },
-		{ "Name": "MetaHumanCrowdContent", "Enabled": true }
+		{ "Name": "MetaHumanCrowdContent", "Enabled": true, "Optional": true }
 	]
 }

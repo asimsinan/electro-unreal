@@ -179,6 +179,7 @@ private:
 		TObjectPtr<class UMaterialInstanceDynamic> Face, Body;
 		FString Node;
 		TCHAR Kind = 'c', Shown = 0;
+		int32 Van = -1;  // the van whose stop it is (U60: the driven van's own stand out, the others' faint)
 		FVector At = FVector::ZeroVector;
 		float Phase = 0.f;
 	};
