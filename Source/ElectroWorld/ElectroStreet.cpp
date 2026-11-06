@@ -838,22 +838,10 @@ AElectroCrowd::AElectroCrowd()
 void AElectroCrowd::BeginPlay()
 {
 	Super::BeginPlay();
+	MetaHumanIdle = LoadObject<UAnimationAsset>(nullptr, TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
 	if (!ElectroLoadPaths(TEXT("walks"), Walks) || Bodies.Num() == 0)
 	{
 		return;
-	}
-	for (int32 i = 0; i < Walks.Num(); ++i)
-	{
-		const FElectroPath& W = Walks[i];
-		for (float S = 0.f; S < W.Length(); S += 2000.f)
-		{
-			FVector P, D;
-			W.At(S, P, D);
-			for (int32 k = 0; k < FMath::RoundToInt(W.V); ++k)
-			{
-				Grid.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X / 10000.f), FMath::FloorToInt(P.Y / 10000.f))).Add(FVector2f(i, S));
-			}
-		}
 	}
 	TArray<FElectroPath> Lanes;  // where the cars go, for the wanderers to keep off
 	ElectroLoadPaths(TEXT("lanes"), Lanes);
@@ -876,6 +864,81 @@ void AElectroCrowd::BeginPlay()
 			for (const FIntPoint& Cl : Cells)
 			{
 				LaneSegs.FindOrAdd(Cl).Add(Seg);
+			}
+		}
+	}
+	// U62.9, U62.10: the walks cut where they pass within 2.6 m of a traffic lane (the builder tested its points every
+	// 10 m against the pavements: at a junction a walk ran on across the roadway between two of them; 2.0 % of the
+	// walks' length, on 1,450 of 10,131). People had stepped out there, turned at each end ("olta atar gibi git gel")
+	// and walked by the kerb; the scraps left under 15 m go
+	{
+		TArray<FElectroPath> Kept;
+		int32 Cuts = 0;
+		for (const FElectroPath& W : Walks)
+		{
+			TArray<FVector> Run;
+			auto Flush = [&]()
+			{
+				if (Run.Num() >= 2)
+				{
+					FElectroPath N;
+					N.V = W.V;
+					N.P = Run;
+					N.Cum.Add(0.f);
+					for (int32 k = 1; k < Run.Num(); ++k)
+					{
+						N.Cum.Add(N.Cum.Last() + FVector::Dist(Run[k - 1], Run[k]));
+					}
+					if (N.Length() >= 1500.f)
+					{
+						Kept.Add(MoveTemp(N));
+					}
+				}
+				Run.Reset();
+			};
+			int32 Next = 1;  // (the walk's own points kept between the samples)
+			for (float S = 0.f;; S += 200.f)
+			{
+				const float Sc = FMath::Min(S, W.Length());
+				while (Next < W.P.Num() - 1 && W.Cum[Next] < Sc)
+				{
+					if (Run.Num())
+					{
+						Run.Add(W.P[Next]);
+					}
+					++Next;
+				}
+				FVector P, D;
+				W.At(Sc, P, D);
+				if (OnRoad(P, 260.f))  // (2.6 m: the pavements' walks are 2.6-3.5 m from a lane or more; nearer, on the roadway's edge)
+				{
+					Cuts += Run.Num() > 0;
+					Flush();
+				}
+				else if (Run.Num() == 0 || FVector::DistSquared(Run.Last(), P) > 1.f)
+				{
+					Run.Add(P);
+				}
+				if (Sc >= W.Length())
+				{
+					break;
+				}
+			}
+			Flush();
+		}
+		UE_LOG(LogTemp, Display, TEXT("Crowd: %d walks, cut %d times where they crossed a roadway: %d walks"), Walks.Num(), Cuts, Kept.Num());
+		Walks = MoveTemp(Kept);
+	}
+	for (int32 i = 0; i < Walks.Num(); ++i)
+	{
+		const FElectroPath& W = Walks[i];
+		for (float S = 0.f; S < W.Length(); S += 2000.f)
+		{
+			FVector P, D;
+			W.At(S, P, D);
+			for (int32 k = 0; k < FMath::RoundToInt(W.V); ++k)
+			{
+				Grid.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X / 10000.f), FMath::FloorToInt(P.Y / 10000.f))).Add(FVector2f(i, S));
 			}
 		}
 	}
@@ -1434,11 +1497,11 @@ bool AElectroCrowd::Wander(FWalker& W, const FVector& Cam)
 		}
 		bool bGood = true;
 		float Z = A.Z;
-		for (float S = 300.f; S <= Len && bGood; S += 300.f)
+		for (float S = 150.f; S <= Len && bGood; S += 150.f)  // (U62.10: every 1.5 m, no kerb on the way: 8 cm at most)
 		{
 			const FVector P = A + Dir * S;
 			bGood = !ByRoad(P) && GetWorld()->LineTraceSingleByChannel(Hit, FVector(P.X, P.Y, Z + 60.f), FVector(P.X, P.Y, Z - 120.f), ECC_Visibility, GroundQ)
-				&& FMath::Abs(Hit.ImpactPoint.Z - Z) < 25.f && Hit.ImpactPoint.Z > 250.f;
+				&& FMath::Abs(Hit.ImpactPoint.Z - Z) < 8.f && Hit.ImpactPoint.Z > 250.f;
 			Z = Hit.ImpactPoint.Z;
 		}
 		if (!bGood)
@@ -1457,7 +1520,7 @@ bool AElectroCrowd::Wander(FWalker& W, const FVector& Cam)
 	return false;
 }
 
-bool AElectroCrowd::OnRoad(const FVector& P) const
+bool AElectroCrowd::OnRoad(const FVector& P, float Reach) const
 {
 	const FIntPoint C(FMath::FloorToInt(P.X / 1000.f), FMath::FloorToInt(P.Y / 1000.f));
 	const FVector2D Q(P);
@@ -1469,7 +1532,7 @@ bool AElectroCrowd::OnRoad(const FVector& P) const
 			{
 				for (const FVector4f& S : *L)
 				{
-					if (FVector2D::DistSquared(Q, FMath::ClosestPointOnSegment2D(Q, FVector2D(S.X, S.Y), FVector2D(S.Z, S.W))) < 230.f * 230.f)
+					if (FVector2D::DistSquared(Q, FMath::ClosestPointOnSegment2D(Q, FVector2D(S.X, S.Y), FVector2D(S.Z, S.W))) < Reach * Reach)
 					{
 						return true;
 					}
@@ -1515,11 +1578,14 @@ void AElectroCrowd::Place(FWalker& W)
 			Line = Hit.ImpactPoint.Z;
 		}
 		// (and never onto the roadway: a traffic lane within 2.3 m)
+		// (U62.10: each step's ground against the step before, 40 cm on: a kerb, 15 cm, is a step of its own. Against
+		// the walk's line alone, its allowance for a slope, 12 cm and 4 % of the way out, let them down off the pavement
+		// beyond 75 cm, through the kerb's stone, onto the roadway: "kaldırım içinden geçiyor")
 		auto Free = [&](const FVector& Out)
 		{
 			const FVector Knee(Pos.X, Pos.Y, Line + 60.f);
-			float Last = 0.f;
-			for (const float D : {60.f, 120.f, 200.f, 320.f, 500.f})
+			float Last = 0.f, LastZ = Line;
+			for (const float D : {40.f, 80.f, 120.f, 160.f, 200.f, 260.f, 320.f, 400.f, 500.f})
 			{
 				if (GetWorld()->LineTraceSingleByChannel(Hit, Knee + Out * Last, Knee + Out * D, ECC_Visibility, GroundQ))
 				{
@@ -1527,10 +1593,11 @@ void AElectroCrowd::Place(FWalker& W)
 				}
 				const FVector B = Knee + Out * D;
 				if (!GetWorld()->LineTraceSingleByChannel(Hit, B, B - FVector(0, 0, 180.f), ECC_Visibility, GroundQ)
-					|| FMath::Abs(Hit.ImpactPoint.Z - Line) > 12.f + .04f * D || OnRoad(B))
+					|| FMath::Abs(Hit.ImpactPoint.Z - LastZ) > 7.f || FMath::Abs(Hit.ImpactPoint.Z - Line) > 12.f + .04f * D || OnRoad(B))
 				{
-					return Last;
+					return FMath::Max(Last - 20.f, 0.f);  // (and a step back from the edge)
 				}
+				LastZ = Hit.ImpactPoint.Z;
 				Last = D;
 			}
 			return Last;
@@ -1588,6 +1655,11 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		bHidden = bHigh;
 	}
 	CamAt = Cam;
+	FVector CamFwd = FVector::ForwardVector;
+	if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->PlayerCameraManager)
+	{
+		CamFwd = PC->PlayerCameraManager->GetCameraRotation().Vector();
+	}
 	if (bHigh)
 	{
 		Dress(0.f);
@@ -1863,9 +1935,18 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			auto Barred = [&](const FVector& Q) { return (FleetRef.IsValid() && FleetRef->RouteCells().Contains(AElectroFleet::RouteCell(Q))) || OnRoad(Q); };
 			if (Barred(Ahead) && !Barred(Now))
 			{
-				if (W.TurnIn > 0.f)
+				// (U62.9: the other way barred too within 25 m, a scrap of walk between two of the route's streets or
+				// the roadway: it had turned at each end, to and fro. It stands instead, and starts elsewhere unseen)
+				bool bBoth = W.TurnIn > 0.f;
+				for (float Back = 150.f; Back <= 2500.f && !bBoth; Back += 150.f)
 				{
-					Pace[i] = 0.f;
+					FVector Q;
+					Path.At(W.S - W.Dir * Back, Q, D);
+					bBoth = Barred(Q);
+				}
+				if (bBoth)
+				{
+					W.bStuck = true;
 				}
 				else
 				{
@@ -1874,14 +1955,26 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				}
 			}
 		}
+		if (W.bStuck)
+		{
+			Pace[i] = 0.f;
+		}
 		W.S += W.Dir * Pace[i] * Dt;
+		W.PaceNow = FMath::FInterpTo(W.PaceNow, Pace[i], Dt, 6.f);
+		if (W.Comp->GetVisibleFlag() && FMath::Abs(W.PaceNow / AnimSpeed - W.Comp->GetPlayRate()) > .03f)  // (the feet at its pace: standing still, not walking on the spot)
+		{
+			W.Comp->SetPlayRate(W.PaceNow / AnimSpeed);
+		}
 		Path.At(W.S, Ground, D);
 		// someone on the route all the same (walking a square across it, just started beside someone): out of sight,
 		// they start again elsewhere
 		const bool bOnRoute = FleetRef.IsValid() && FleetRef->RouteCells().Contains(AElectroFleet::RouteCell(Ground));
+		const bool bUnseen = FVector::Dist2D(Ground, Cam) > 4000.f || FVector::DotProduct(Ground - Cam, CamFwd) < 0.f;
 		if (!W.Comp->GetVisibleFlag() || W.S < 0.f || W.S > Path.Length() || FVector::Dist2D(Ground, Cam) > Radius * 1.25f
-			|| ((bOnRoute || OnRoad(Ground)) && FVector::Dist2D(Ground, Cam) > 1500.f))
+			|| ((bOnRoute || OnRoad(Ground)) && FVector::Dist2D(Ground, Cam) > 1500.f) || (W.bStuck && bUnseen))
 		{
+			W.bStuck = false;
+			W.PaceNow = W.V;
 			if (!Respawn(W, Cam))
 			{
 				W.Comp->SetVisibility(false, true);
@@ -1993,9 +2086,25 @@ void AElectroCrowd::Dress(float Dt)
 		}
 		const FWalker& W = People[Nr.Who];
 		Nr.Actor->SetActorLocationAndRotation(W.Comp->GetComponentLocation(), W.Comp->GetComponentRotation());
-		if (Nr.Body)
+		if (Nr.Body)  // (U62.9: at its pace; standing, MetaHuman Creator's stand)
 		{
-			Nr.Body->SetPlayRate((W.Rush > 0.f ? W.Rush : W.V) / MetaHumanAnimSpeed);
+			const float P = W.Rush > 0.f ? W.Rush : W.PaceNow;
+			if (!Nr.bIdle && P < 15.f && MetaHumanIdle)
+			{
+				Nr.Body->PlayAnimation(MetaHumanIdle, true);
+				Nr.Body->SetPlayRate(1.f);
+				Nr.bIdle = true;
+			}
+			else if (Nr.bIdle && P > 30.f && MetaHumanWalk)
+			{
+				Nr.Body->PlayAnimation(MetaHumanWalk, true);
+				Nr.Body->SetPosition(Rng.FRand());
+				Nr.bIdle = false;
+			}
+			if (!Nr.bIdle)
+			{
+				Nr.Body->SetPlayRate(P / MetaHumanAnimSpeed);
+			}
 		}
 	}
 }

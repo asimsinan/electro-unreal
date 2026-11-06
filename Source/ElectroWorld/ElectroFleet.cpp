@@ -828,7 +828,11 @@ void AElectroFleet::BeginPlay()
 			V.Heads.Add(L);
 		}
 		// the tail lamps' own material instance: their brake light
-		const int32 TailSlot = V.Comp->GetMaterialIndex(TEXT("trk_tail"));
+		int32 TailSlot = V.Comp->GetMaterialIndex(TEXT("trk_tail"));
+		if (TailSlot == INDEX_NONE)  // (U62.7: the photo-textured van's lamps are in its body's material)
+		{
+			TailSlot = V.Comp->GetMaterialIndex(TEXT("trk_body"));
+		}
 		if (TailSlot != INDEX_NONE)
 		{
 			V.Tail = V.Comp->CreateDynamicMaterialInstance(TailSlot);

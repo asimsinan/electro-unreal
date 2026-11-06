@@ -103,12 +103,22 @@ private:
 	// target in the screen's material (import_cab.py: "Screen"), drawn again five times a second
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> ClusterRT;
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> NavRT;  // the navigation screen's picture (DrawNav)
+	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> MirrorCap[2];  // U62.15: the mirrors' views back, taken in turn
+	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> MirrorRT[2];
+	int32 MirrorTurn = 0;
 	void DrawNav();
 	float ClusterAt = 0.f;
 	void DrawCluster(float Soc, bool bCharging);
 	bool bFlatSaid = false;  // the battery empty: said once
 	float Lean = 0.f, Sway = 0.f;  // the body's pitch on the springs (accelerating, braking) and roll in a turn, degrees
 	float Throttle = 0.f, Steer = 0.f;  // W/S and D/A this frame
+	// U62.5: the electric van's sound while driving: the motor's whine (its pitch the speed, louder pulling or braking on
+	// the motor) and the road's roar (louder with the speed); two loops, not spatialised
+	UPROPERTY() TObjectPtr<class UAudioComponent> MotorComp;
+	UPROPERTY() TObjectPtr<class UAudioComponent> RoadComp;
+	float MotorVol = 0.f, MotorPitch = .45f, RoadVol = 0.f, SoundLogAt = 0.f;
+	void DriveSound(float Dt, float Acc);
+	void DriveSoundOff();
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
 	bool bThird = true;  // walking: from behind
 	float FaceYaw = 0.f;  // the body's heading

@@ -177,6 +177,10 @@ private:
 		// strip, the hurried pace across (cm/s, 0 not)
 		float Flee = 0.f, FleeAside = 0.f, Rush = 0.f;
 		float FleeSide = 1.f;  // which side of the van's line it gets to (+1 its right), chosen once
+		// U62.9: its pace now (eased): the walk animation's rate, a near MetaHuman's stand when ~0; stuck on a scrap of
+		// walk barred both ways (it had gone to and fro there, "olta atar gibi"): it stands, and starts elsewhere unseen
+		float PaceNow = 0.f;
+		bool bStuck = false;
 		TObjectPtr<USkeletalMeshComponent> Comp;
 		int32 Body = 0;  // which of Bodies (U57: which MetaHuman)
 		TArray<FLinearColor> Colours;  // U57: its clothes' two colours each, in PersonParts' order
@@ -188,7 +192,7 @@ private:
 	bool Wander(FWalker& W, const FVector& Cam);  // a walk of its own across an open paved place (a square, a forecourt)
 	TSet<FIntPoint> Roads;  // 5 m cells the traffic lanes cross: no wandering there
 	TMap<FIntPoint, TArray<FVector4f>> LaneSegs;  // 10 m cells: the traffic lanes' stretches crossing them (x0, y0, x1, y1)
-	bool OnRoad(const FVector& P) const;  // within 2.3 m of a traffic lane: the roadway, where nobody walks
+	bool OnRoad(const FVector& P, float Reach = 230.f) const;  // within 2.3 m of a traffic lane: the roadway, where nobody walks
 	int32 OpenFirst = 0;  // Walks from here on: the wanderers' own (OpenSlots of them, reused)
 	static constexpr int32 OpenSlots = 64;
 	void Place(FWalker& W);
@@ -196,7 +200,8 @@ private:
 	void Dress57(FWalker& W, int32 Body);  // U57: face, clothes, hair onto a MetaHuman body
 	void Dress(float Dt);  // the MetaHumans onto the nearest walkers
 
-	struct FNear { TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Body; int32 Who = -1; int32 Class = -1; TArray<TObjectPtr<UMaterialInstanceDynamic>> Cloth; };
+	struct FNear { TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Body; int32 Who = -1; int32 Class = -1; TArray<TObjectPtr<UMaterialInstanceDynamic>> Cloth; bool bIdle = false; };
+	UPROPERTY() TObjectPtr<UAnimationAsset> MetaHumanIdle;  // U62.9: MetaHuman Creator's standing loop, for those who stop
 	TArray<FNear> Near;
 	float DressIn = 0.f;
 	FVector CamAt = FVector::ZeroVector;

@@ -2,7 +2,11 @@
 #   city   a 40 s loop: the far traffic's low hum and rumble (U60: alone; its loudness the cars within 200 m)
 #   city_busy  a 40 s loop: short car passes (tyres and engine, pitch falling), horns, scooters: heard only with
 #          cars near by (the game sets its loudness by the cars within 60 m of the camera; none there, silent)
-#   sea    a 40 s loop: waves on the shore (noise in slow swells) and gulls (falling, rough calls)
+#   sea    a 40 s loop: the Bosphorus lapping at the quay (U62.4: low, soft: a slow wash under 300 Hz and small laps
+#          under 900 Hz; before, swells of 150-3000 Hz noise, "çok rahatsız edici"), a gull far off now and then
+#   ev_motor  a 6 s loop: an electric motor's whine (200 Hz and its harmonics, the inverter's faint 2.4 kHz); the game
+#          raises its pitch with the speed and its loudness as the motor pulls or brakes (U62.5)
+#   ev_road   a 10 s loop: the tyres' and the road's roar, low noise; the game raises it with the speed
 #   horn   a ferry's horn: one 3.5 s blast at 110 Hz with its harmonics
 # Run: uv run --with numpy python Tools/make_sounds.py
 import os
@@ -82,25 +86,30 @@ for _ in range(3):  # a scooter: a buzzing two-stroke going by
 write("city", loop(city), .5)
 write("city_busy", loop(busy), .5)
 
-# the sea: swells of filtered noise, gulls
-sea = np.zeros(n)
+# the sea: water lapping at the quay: a slow low wash, small laps, a gull far off
+wash = lowpass(brown, 300)
+sea = wash / np.sqrt((wash ** 2).mean()) * (.6 + .4 * np.sin(2 * np.pi * t / 7.0)) * .5  # (each part by its own loudness)
+laps = np.zeros(n)
 pos = 0.0
-while pos < T:
-    d = rng.uniform(5, 9)
-    env = np.clip((t - pos) / (d * .35), 0, 1) * np.exp(-np.clip(t - pos - d * .35, 0, None) / (d * .3))
-    sea += band(rng.standard_normal(n), 150, rng.uniform(1500, 3000)) * env * rng.uniform(.6, 1.0)
-    pos += d * rng.uniform(.6, .9)
-for _ in range(7):
+while pos < T - 1:
+    d = rng.uniform(.35, .7)
+    env = np.clip((t - pos) / .06, 0, 1) * np.exp(-np.clip(t - pos - .06, 0, None) / (d * .5))
+    m = (t >= pos) & (t < pos + 3 * d)
+    lap = np.zeros(n)
+    lap[m] = band(rng.standard_normal(m.sum()), 250, rng.uniform(600, 900))
+    laps += lap * env * rng.uniform(.6, 1.)
+    pos += rng.uniform(.8, 2.5)
+sea += laps / np.sqrt((laps ** 2).mean()) * .45
+for _ in range(2):
     c = rng.uniform(1, T - 2)
-    for k in range(rng.integers(2, 5)):  # a gull's call: a few falling cries
-        c0, d = c + k * .45, rng.uniform(.25, .4)
+    for k in range(rng.integers(2, 4)):  # a gull's call, soft and far: a few falling cries
+        c0, d = c + k * .5, rng.uniform(.25, .4)
         m = (t > c0) & (t < c0 + d)
         u = (t[m] - c0) / d
-        f = 2300 - 900 * u + 120 * np.sin(2 * np.pi * 28 * u)
+        f = 2000 - 700 * u
         ph = 2 * np.pi * np.cumsum(f) / SR
-        cry = (np.sin(ph) + .5 * np.sin(2 * ph) + .3 * np.sin(3 * ph)) * np.sin(np.pi * u) ** .6
-        sea[m] += cry * .12
-write("sea", loop(sea), .6)
+        sea[m] += (np.sin(ph) + .25 * np.sin(2 * ph)) * np.sin(np.pi * u) ** .8 * .08
+write("sea", loop(lowpass(sea, 2500)), .5)
 
 # the ferry's horn
 th = np.arange(int(4.2 * SR)) / SR
@@ -109,3 +118,19 @@ f0 = 110 * (1 + .004 * np.sin(2 * np.pi * 5 * th))
 ph = 2 * np.pi * np.cumsum(f0) / SR
 horn = sum(np.sin(k * ph) / k ** .9 for k in range(1, 12)) * env
 write("horn", lowpass(horn, 1800), .8)
+
+# U62.5: the electric van. The motor: a steady whine whose every partial has a whole number of cycles in the 6 s loop
+# (no seam); the game shifts its pitch (0.45 standing to 1.95 at 100 km/h) and loudness
+TM = 6.0
+tm = np.arange(int(TM * SR)) / SR
+motor = (np.sin(2 * np.pi * 200 * tm) + .35 * np.sin(2 * np.pi * 400 * tm + 1.) + .12 * np.sin(2 * np.pi * 600 * tm + 2.)
+         + .05 * np.sin(2 * np.pi * 2400 * tm)) * (1 + .05 * np.sin(2 * np.pi * 8 * tm))
+mn = np.random.default_rng(62).standard_normal(len(tm))
+motor += band(np.r_[mn[-SR:], mn], 200, 2000)[SR:] * .04
+write("ev_motor", motor, .6)
+# the road: low noise, a little of it higher (the tyres' hiss), cross-faded into a loop
+TR = 11.0
+br = np.cumsum(np.random.default_rng(63).standard_normal(int(TR * SR)))
+br -= lowpass(br, 8)
+road = lowpass(br, 500) * .02 + band(np.random.default_rng(64).standard_normal(int(TR * SR)), 300, 1500) * .25
+write("ev_road", loop(road, 1.0), .6)

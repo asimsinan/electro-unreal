@@ -4,7 +4,12 @@
 # van's frame, each its own baked texture so its pattern turns with it), its windows in the old van's glass, the cab's
 # navigation screen in M_CabNav; the Fleet's four vehicles all get it, with its own cab and the driver's eyes over its
 # left seat. The older vans' assets stay; import_van_v2.py puts the U52 van back.
+# U62: the body in its own material, M_VanLit (two-sided: the shell's inside a dark lining seen from the cab; its lamps'
+# glow map lit by day as running lights, brighter at night, the red ones bright when braking, "Brake" set per van by
+# AElectroFleet); the cab's slots in the cab's materials (U51's, and two more: the seats' light grey, the dash's
+# ice-blue light line); the tyres the old van's rubber; the steering wheel (U51's) at its hub, 108, -45, 104 cm.
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_van_v3.py
+import json
 import os
 
 import unreal
@@ -34,10 +39,138 @@ wheels = [meshes.get(f"wheel_{w}") for w in ("fl", "fr", "rl", "rr")]
 if not truck or not all(wheels):
     raise SystemExit("import_van_v3: the body or a wheel is missing")
 
+at = unreal.AssetToolsHelpers.get_asset_tools()
+mel = unreal.MaterialEditingLibrary
+MPC = unreal.load_asset("/Game/MPC_World")
+P = unreal.MaterialProperty
+
+
+class Mat:
+    def __init__(self, name, folder):
+        if eal.does_asset_exist(f"{folder}/{name}"):
+            eal.delete_asset(f"{folder}/{name}")
+        self.m = at.create_asset(name, folder, unreal.Material, unreal.MaterialFactoryNew())
+        self.y = 0
+
+    def node(self, cls, **props):
+        self.y += 120
+        e = mel.create_material_expression(self.m, getattr(unreal, "MaterialExpression" + cls), -700, self.y)
+        for k, v in props.items():
+            e.set_editor_property(k, v)
+        return e
+
+    def const(self, v):
+        return self.node("Constant", r=v)
+
+    def rgb(self, r, g, b):
+        return self.node("Constant3Vector", constant=unreal.LinearColor(r, g, b, 1))
+
+    def op(self, cls, a, b, pa="", pb=""):
+        e = self.node(cls)
+        mel.connect_material_expressions(a, pa, e, "A")
+        mel.connect_material_expressions(b, pb, e, "B")
+        return e
+
+    def night(self):
+        return self.node("CollectionParameter", collection=MPC, parameter_name="Night")
+
+    def lerp(self, a, b, alpha):
+        e = self.node("LinearInterpolate")
+        mel.connect_material_expressions(a, "", e, "A")
+        mel.connect_material_expressions(b, "", e, "B")
+        mel.connect_material_expressions(alpha, "", e, "Alpha")
+        return e
+
+    def out(self, e, prop, pin=""):
+        mel.connect_material_property(e, pin, prop)
+
+    def done(self):
+        self.m.set_editor_property("used_with_nanite", True)
+        mel.recompile_material(self.m)
+        eal.save_loaded_asset(self.m)
+        return self.m
+
+
+tex = {}
+for path in eal.list_assets(GAME, recursive=True):
+    a = eal.load_asset(path)
+    if isinstance(a, unreal.Texture2D):
+        tex[a.get_name()] = a
+say("textures: " + ", ".join(sorted(tex)))
+col_t = next(t for n, t in tex.items() if "van3_color" in n)
+emit_t = next(t for n, t in tex.items() if "van3_emit" in n)
+mt = Mat("M_VanLit", GAME)
+mt.m.set_editor_property("two_sided", True)
+c = mt.node("TextureSampleParameter2D", parameter_name="Color", texture=col_t)
+e = mt.node("TextureSampleParameter2D", parameter_name="Emit", texture=emit_t)
+front = mt.op("Add", mt.op("Multiply", mt.node("TwoSidedSign"), mt.const(.5)), mt.const(.5))  # 1 outside, 0 inside
+lining = mt.rgb(.04, .042, .046)  # (U62.12: the cab's grey, not black: seen where the cab's picture has windows and the van has not)
+base = mt.node("LinearInterpolate")
+mel.connect_material_expressions(lining, "", base, "A")
+mel.connect_material_expressions(c, "RGB", base, "B")
+mel.connect_material_expressions(front, "", base, "Alpha")
+mt.out(base, P.MP_BASE_COLOR)
+mt.out(mt.const(.38), P.MP_ROUGHNESS)
+glow = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=220.0),
+               mt.node("ScalarParameter", parameter_name="NightGlow", default_value=160.0), mt.night())
+lit = mt.op("Multiply", mt.op("Multiply", e, glow, "RGB"), front)
+red = mt.op("Max", mt.op("Subtract", e, mt.op("Max", e, e, "G", "B"), "R"), mt.const(0.0))  # the red lamps: red over green and blue
+brake = mt.op("Multiply", mt.op("Multiply", red, mt.node("ScalarParameter", parameter_name="Brake", default_value=0.0)),
+              mt.rgb(3000.0, 40.0, 20.0))
+mt.out(mt.op("Add", lit, brake), P.MP_EMISSIVE_COLOR)
+M_LIT = mt.done()
+mt = Mat("M_CabSeat", "/Game/Fleet/Cab")  # the sheet's light grey seats
+mt.out(mt.rgb(.2, .19, .18), P.MP_BASE_COLOR)
+mt.out(mt.const(.92), P.MP_ROUGHNESS)
+M_SEAT = mt.done()
+mt = Mat("M_CabGlow", "/Game/Fleet/Cab")  # the dash's light line: ice blue, softer at night
+mt.out(mt.rgb(.1, .4, .8), P.MP_BASE_COLOR)
+mt.out(mt.op("Multiply", mt.rgb(.25, .7, 1.0), mt.lerp(mt.const(60.0), mt.const(4.0), mt.night())), P.MP_EMISSIVE_COLOR)
+M_GLOW = mt.done()
+# U62.12: the cab from the cockpit picture (van_build.py: cab_room, the steering wheel): the picture's own colours, lit
+# as the screens are by day (its tones keep to theirs: 400), dimmer at night (0.4) and a little by the scene; its alpha cuts the
+# windows and the wheel's outline
+cab_t = next((t for n, t in tex.items() if "cab_room" in n), None)
+steer_t = next((t for n, t in tex.items() if "cab_steering" in n), None)
+M_ROOM = MI_STEER = None
+if cab_t:
+    mt = Mat("M_CabRoom", "/Game/Fleet/Cab")
+    mt.m.set_editor_property("two_sided", True)
+    mt.m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    c = mt.node("TextureSampleParameter2D", parameter_name="Tex", texture=cab_t)
+    mt.out(mt.op("Multiply", c, mt.const(.25), "RGB"), P.MP_BASE_COLOR)
+    mt.out(mt.const(.7), P.MP_ROUGHNESS)
+    mt.out(c, P.MP_OPACITY_MASK, "A")
+    glow_r = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=400.0),
+                     mt.node("ScalarParameter", parameter_name="NightGlow", default_value=0.4), mt.night())  # (3, as the screens: white at night)
+    mt.out(mt.op("Multiply", c, glow_r, "RGB"), P.MP_EMISSIVE_COLOR)
+    M_ROOM = mt.done()
+    if steer_t:
+        mi_path = "/Game/Fleet/Cab/MI_CabSteering"
+        if eal.does_asset_exist(mi_path):
+            eal.delete_asset(mi_path)
+        MI_STEER = at.create_asset("MI_CabSteering", "/Game/Fleet/Cab", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+        mel.set_material_instance_parent(MI_STEER, M_ROOM)
+        mel.set_material_instance_texture_parameter_value(MI_STEER, "Tex", steer_t)
+        eal.save_loaded_asset(MI_STEER)
+
 by_slot = {"trk_glass": "/Game/Fleet/M_TruckGlass2", "trk_tail": "/Game/Fleet/M_TruckTail2",
-           "trk_tyre": "/Game/Fleet/M_TruckRubber2", "cab_nav": "/Game/Fleet/Cab/M_CabNav"}
-for sm in [truck] + wheels:
+           "trk_tyre": "/Game/Fleet/M_TruckRubber2", "cab_nav": "/Game/Fleet/Cab/M_CabNav",
+           "cab_cluster": "/Game/Fleet/Cab/M_CabCluster", "cab_dash": "/Game/Fleet/Cab/M_CabDash",
+           "cab_panel": "/Game/Fleet/Cab/M_CabTrim", "cab_trim": "/Game/Fleet/Cab/M_CabMetal",
+           "cab_floor": "/Game/Fleet/Cab/M_CabFloor", "cab_vent": "/Game/Fleet/Cab/M_CabVent",
+           "cab_headliner": "/Game/Fleet/Cab/M_CabHeadliner", "cab_seat": M_SEAT.get_path_name(),
+           "cab_glow": M_GLOW.get_path_name(), "trk_body": M_LIT.get_path_name()}
+if M_ROOM:
+    by_slot["cab_room"] = M_ROOM.get_path_name()
+if MI_STEER:
+    by_slot["cab_steering"] = MI_STEER.get_path_name()
+by_slot.update({"cab_leather": "/Game/Fleet/Cab/M_CabLeather",  # (U62.14: the wheel's sides and back)
+                "cab_mirror_l": "/Game/Fleet/Cab/M_CabNav", "cab_mirror_r": "/Game/Fleet/Cab/M_CabNav"})  # (U62.15: live)
+steer = meshes.get("electro_steering")
+for sm in [truck] + wheels + ([steer] if steer else []):
     for i, slot in enumerate(sm.get_editor_property("static_materials")):
+        say(f"{sm.get_name()} slot {i}: {slot.get_editor_property('material_slot_name')}")
         path = by_slot.get(str(slot.get_editor_property("material_slot_name")))
         if path:
             m = unreal.load_asset(path)
@@ -58,6 +191,20 @@ n = max(4, len(fleet.get_editor_property("truck_meshes")))
 fleet.set_editor_property("truck_meshes", [truck] * n)
 fleet.set_editor_property("wheel_meshes", wheels * n)
 fleet.set_editor_property("own_cab", True)
-fleet.set_editor_property("driver_eye", unreal.Vector(66.0, -45.0, 142.0))
+cabj = os.path.join(HERE, "Import", "van_v3", "cab.json")
+if steer and os.path.exists(cabj):  # (U62.12: the cab from the cockpit picture: its camera, its wheel, its screens' shapes)
+    cj = json.load(open(cabj))
+    fleet.set_editor_property("driver_eye", unreal.Vector(*cj["eye_cm"]))
+    fleet.set_editor_property("cockpit_pitch", float(cj["pitch"]))
+    fleet.set_editor_property("steering_mesh", steer)
+    fleet.set_editor_property("steering_at", unreal.Vector(*cj["hub_cm"]))
+    fleet.set_editor_property("steering_tilt", float(cj["tilt"]))
+    fleet.set_editor_property("cluster_size", unreal.IntPoint(1200, 310))
+    fleet.set_editor_property("nav_size", unreal.IntPoint(1500, 500))
+    fleet.set_editor_property("mirror_cams", [unreal.Vector(*v) for v in cj.get("mirror_cams_cm", [])])
+    say(f"cab: eye {cj['eye_cm']}, wheel at {cj['hub_cm']} tilted {cj['tilt']}")
+else:
+    fleet.set_editor_property("driver_eye", unreal.Vector(66.0, -45.0, 142.0))
+    fleet.set_editor_property("steering_at", unreal.Vector(108.0, -45.0, 104.0))
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 say(f"level saved: {n} vans on the new model")

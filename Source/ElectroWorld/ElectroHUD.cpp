@@ -460,7 +460,10 @@ void AElectroHUD::DrawHUD()
 	DrawFleetPanel();
 	if (Kmh >= 0.f && !bMap)  // driving: the gauge, lower right; the round's next stop over it
 	{
-		DrawGauge();
+		if (!bCockpit)  // (U62: from the seat the cab's own instrument screen shows the speed)
+		{
+			DrawGauge();
+		}
 		DrawDriving();
 	}
 	if (TActorIterator<AElectroDayNight> It(GetWorld()); It)  // the clock, upper right
@@ -962,9 +965,12 @@ void AElectroHUD::DrawDriving()
 	const FString L1 = Goal ? FString::Printf(TEXT("Sıradaki: %s  ·  %.0f m"), *What, Dist) : What;
 	const FString L2 = FString::Printf(TEXT("Senin teslimatın: %d"), F->HandedOver());
 	const float BX = Canvas->ClipX - 352.f, BY = Canvas->ClipY - 318.f;
-	DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), BX, BY, 330.f, 58.f);
-	DrawText(L1, FLinearColor::White, BX + 12.f, BY + 7.f, nullptr, 1.15f);
-	DrawText(L2, FLinearColor(.55f, .95f, .6f), BX + 12.f, BY + 32.f, nullptr, 1.f);
+	if (!bCockpit)  // (from the seat: on the instrument screen, AElectroFlyPawn::DrawCluster)
+	{
+		DrawRect(FLinearColor(0.f, 0.f, 0.f, .55f), BX, BY, 330.f, 58.f);
+		DrawText(L1, FLinearColor::White, BX + 12.f, BY + 7.f, nullptr, 1.15f);
+		DrawText(L2, FLinearColor(.55f, .95f, .6f), BX + 12.f, BY + 32.f, nullptr, 1.f);
+	}
 	// at a customer: the hand-over's bar (it starts again if the van moves), or what to do to start it
 	const float CX = Canvas->ClipX * .5f, BarW = 440.f, BarY = Canvas->ClipY * .74f;
 	if (F->HandOver() >= 0.f)

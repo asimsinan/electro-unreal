@@ -34,6 +34,17 @@ public:
 	// is fitted; the driver's eyes in the model's frame (cm; the old van's: over its left seat)
 	UPROPERTY(EditAnywhere, Category = "Electro") bool bOwnCab = false;
 	UPROPERTY(EditAnywhere, Category = "Electro") FVector DriverEye = FVector(178.f, -45.f, 195.f);
+	UPROPERTY(EditAnywhere, Category = "Electro") FVector SteeringAt = FVector(222.f, -45.f, 158.f);  // the steering wheel's hub
+	// U62.12: the van's own steering wheel (its hub the origin, its axis local z), tilted back by SteeringTilt (pitch);
+	// none: make_cab.py's; the cockpit camera's pitch when it settles (the cab's picture was taken at it)
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UStaticMesh> SteeringMesh;
+	UPROPERTY(EditAnywhere, Category = "Electro") float SteeringTilt = 60.f;
+	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitPitch = -12.f;
+	UPROPERTY(EditAnywhere, Category = "Electro") FIntPoint ClusterSize = FIntPoint(1200, 400);  // the cab's screens' pictures, px
+	UPROPERTY(EditAnywhere, Category = "Electro") FIntPoint NavSize = FIntPoint(1000, 620);
+	// U62.15: the side mirrors' cameras (the van's pods, cm, left then right), looking back: the cab's mirror glass
+	// (slots cab_mirror_l, cab_mirror_r) shows them
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<FVector> MirrorCams;
 	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UMaterialInterface> RouteMaterial;  // the route paint, "Color"
 	// the chargers at the plan's stations (make_charger.py, import_charger.py): a unit for each of a place's stations on its
 	// pavement facing the road, a green bay before each on the road

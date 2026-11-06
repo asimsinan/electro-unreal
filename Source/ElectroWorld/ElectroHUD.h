@@ -29,6 +29,7 @@ public:
 	void ToggleHelp() { bHelp = !bHelp; }
 	// the player handed something over (AElectroFleet::UpdateDriver): a banner across the upper screen and a chime
 	void Delivered(const FString& Title, const FString& Sub);
+	bool bCockpit = false;  // driving from the seat: the next stop is on the cab's instrument screen, not over the gauge (U62)
 	bool IsLoading() const { return bLoading; }
 	UTexture2D* MapTexture(float& OutX0, float& OutY0, float& OutSpan) const { OutX0 = X0; OutY0 = Y0; OutSpan = Span; return Map; }  // the city map and its place (cm)  // the loading screen still covers the world
 	// driving: the van's speed (km/h, -1: not driving), its gear ('D', 'R', 'P') and battery (0-1): the gauge, lower right

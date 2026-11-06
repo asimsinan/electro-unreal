@@ -476,7 +476,7 @@ ac = city.get_component_by_class(unreal.AudioComponent)
 ac.set_editor_property("sound", snd["city"])
 ac.set_editor_property("allow_spatialization", False)
 ac.set_editor_property("volume_multiplier", .35)
-sea_att = attenuation("ATT_Sea", 4000.0, 12000.0)  # the waves heard on the shore only: full within 40 m, gone at 160 m
+sea_att = attenuation("ATT_Sea", 2000.0, 6000.0)  # the water heard on the shore only: full within 20 m, gone at 80 m (U62.4)
 for i, p in enumerate(json.load(open(os.path.join(ST, "coast.json")))):  # make_coast.py: one place every 120 m of shore
     a = eas.spawn_actor_from_class(unreal.AmbientSound, unreal.Vector(*p))
     a.set_actor_label(f"SeaSound{i}")
@@ -484,7 +484,7 @@ for i, p in enumerate(json.load(open(os.path.join(ST, "coast.json")))):  # make_
     c = a.get_component_by_class(unreal.AudioComponent)
     c.set_editor_property("sound", snd["sea"])
     c.set_editor_property("attenuation_settings", sea_att)
-    c.set_editor_property("volume_multiplier", .7)
+    c.set_editor_property("volume_multiplier", .35)
 
 # ---- the time of day
 dn = eas.spawn_actor_from_class(unreal.ElectroDayNight, unreal.Vector(0, 0, 0))
