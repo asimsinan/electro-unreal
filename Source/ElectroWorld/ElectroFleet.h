@@ -40,6 +40,12 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UStaticMesh> SteeringMesh;
 	UPROPERTY(EditAnywhere, Category = "Electro") float SteeringTilt = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitPitch = -12.f;
+	// U62.17: how far the driver's look turns from the seat (deg): to the left till the view's edge is at the left
+	// window's back (104 deg), to the right at the passenger's seat and window's (81 deg), up 10 (the cab's pictures end
+	// there; "arkayı göremesin")
+	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitYawLeft = 59.f;
+	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitYawRight = 36.f;
+	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitPitchUp = 10.f;
 	UPROPERTY(EditAnywhere, Category = "Electro") FIntPoint ClusterSize = FIntPoint(1200, 400);  // the cab's screens' pictures, px
 	UPROPERTY(EditAnywhere, Category = "Electro") FIntPoint NavSize = FIntPoint(1000, 620);
 	// U62.15: the side mirrors' cameras (the van's pods, cm, left then right), looking back: the cab's mirror glass
@@ -208,6 +214,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> ArrowLooks;
 	int32 GuideAt = -1, GuideStop = -1, TurnDir = 0;
 	float TurnCm = -1.f, GoalCm = 0.f;
+	bool bGuideOnRoute = true;  // the driven van within 40 m of its route (U62.19)
 	bool bGuideShown = false;
 	void UpdateGuide();
 public:
@@ -219,6 +226,7 @@ public:
 	float TurnM() const { return TurnCm / 100.f; }
 	int32 TurnSide() const { return TurnDir; }
 	float GoalM() const { return GoalCm / 100.f; }
+	bool GuideOnRoute() const { return bGuideOnRoute; }  // (off it, GoalM is as the crow flies)
 	// the driving guide's k-th arrow, where it is (false: not shown)
 	bool GuidePoint(int32 K, FVector& Out) const
 	{

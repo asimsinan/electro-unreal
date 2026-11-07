@@ -1054,9 +1054,11 @@ void AElectroFleet::UpdateGuide()
 	// the player's next stop: where the route reaches its kerb, ahead (none: on along the route); the van's place on
 	// the route sought no further than it (the route passing near again later had taken the guide past the stop)
 	int32 Stop = S.Num() - 1;
+	FVector GoalAt = FVector::ZeroVector;
 	if (const FNode* Goal = DriverGoal())
 	{
 		const FVector G = Goal->Kerb.Z != 0.f ? Goal->Kerb : Goal->Pos;
+		GoalAt = G;
 		for (int32 k = GuideAt + 1; k < S.Num(); ++k)
 		{
 			if (FVector::Dist2D(S[k].P, G) < 100.f)
@@ -1081,6 +1083,7 @@ void AElectroFleet::UpdateGuide()
 	}
 	GuideAt = Best;
 	GuideStop = Stop;
+	bGuideOnRoute = Near < 4000.f;
 	// how far to the stop along the route, and the first turn on the way: where the road's heading 15 m on differs from
 	// its heading coming in by more than 35 degrees (UE's yaw: more is to the right)
 	{
@@ -1107,6 +1110,12 @@ void AElectroFleet::UpdateGuide()
 			Run += FVector::Dist2D(S[k].P, S[k + 1].P);
 		}
 		GoalCm = Run;
+		if (!bGuideOnRoute && GoalAt != FVector::ZeroVector)  // (U62.19: off the route, over 40 m: as the crow flies; along the
+		{                                             // route the distance from its last place on it had stood still)
+			GoalCm = FVector::Dist2D(Van, GoalAt);
+			TurnCm = -1.f;
+			TurnDir = 0;
+		}
 	}
 	// a point so far along the route from the van's own place on it (the stop's at most); false past the stop
 	auto Along = [&](float D, FVector& Out, bool& bUnder)

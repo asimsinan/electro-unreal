@@ -24,7 +24,7 @@ def say(m):
 
 
 for path in eal.list_assets(GAME, recursive=True):  # (the cab's pictures afresh: a stale cab_room was kept beside the new cab_room1)
-    if any(k in path for k in ("cab_room", "cab_steering")) and isinstance(eal.load_asset(path), unreal.Texture2D):
+    if any(k in path for k in ("cab_room", "cab_steering", "cab_side_", "cab_roof", "cab_fabric", "cab_look_")) and isinstance(eal.load_asset(path), unreal.Texture2D):
         eal.delete_asset(path)
 t = unreal.AssetImportTask()
 t.filename = os.path.join(HERE, "Import", "van_v3", "electro_van_v3.glb")
@@ -143,7 +143,17 @@ if cab_t:
     c = mt.node("TextureSampleParameter2D", parameter_name="Tex", texture=cab_t)
     mt.out(mt.op("Multiply", c, mt.const(.25), "RGB"), P.MP_BASE_COLOR)
     mt.out(mt.const(.7), P.MP_ROUGHNESS)
-    mt.out(c, P.MP_OPACITY_MASK, "A")
+    # (U62.17: soft edges where the cab's pictures meet: the engine's DitherTemporalAA function, smoothed by the
+    # anti-aliasing; without it, the alpha as it is)
+    dfn = unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA")
+    if dfn:
+        dz = mt.node("MaterialFunctionCall")
+        dz.set_editor_property("material_function", dfn)
+        ok_ = mel.connect_material_expressions(c, "A", dz, "Alpha Threshold")
+        mt.out(dz, P.MP_OPACITY_MASK)
+        say(f"cab: dithered alpha ({'connected' if ok_ else 'not connected'})")
+    else:
+        mt.out(c, P.MP_OPACITY_MASK, "A")
     glow_r = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=1500.0),  # (U62: at 400 the cab was half the picture's brightness)
                      mt.node("ScalarParameter", parameter_name="NightGlow", default_value=3.2), mt.night())  # (U62: the night's exposure EV 4.5-6)
     mt.out(mt.op("Multiply", c, glow_r, "RGB"), P.MP_EMISSIVE_COLOR)
@@ -159,8 +169,7 @@ if cab_t:
 
 by_slot = {"trk_glass": "/Game/Fleet/M_TruckGlass2", "trk_tail": "/Game/Fleet/M_TruckTail2",
            "trk_tyre": "/Game/Fleet/M_TruckRubber2", "cab_nav": "/Game/Fleet/Cab/M_CabNav",
-           "cab_cluster": "/Game/Fleet/Cab/M_CabCluster", "cab_dash": "/Game/Fleet/Cab/M_CabDash",
-           "cab_panel": "/Game/Fleet/Cab/M_CabTrim", "cab_trim": "/Game/Fleet/Cab/M_CabMetal",
+           "cab_cluster": "/Game/Fleet/Cab/M_CabCluster", "cab_dash": "/Game/Fleet/Cab/M_CabDash", "cab_trim": "/Game/Fleet/Cab/M_CabMetal",
            "cab_floor": "/Game/Fleet/Cab/M_CabFloor", "cab_vent": "/Game/Fleet/Cab/M_CabVent",
            "cab_headliner": "/Game/Fleet/Cab/M_CabHeadliner", "cab_seat": M_SEAT.get_path_name(),
            "cab_glow": M_GLOW.get_path_name(), "trk_body": M_LIT.get_path_name()}
@@ -168,6 +177,20 @@ if M_ROOM:
     by_slot["cab_room"] = M_ROOM.get_path_name()
 if MI_STEER:
     by_slot["cab_steering"] = MI_STEER.get_path_name()
+# U62.17: the sides, the roof's lining and the seats' fabric, from the picture (cab_room.py), as the cab is lit
+for k in ("cab_side_l", "cab_side_r", "cab_roof", "cab_fabric", "cab_look_l", "cab_look_r"):
+    t_ = next((t for n, t in tex.items() if n.startswith(k)), None)
+    if not (t_ and M_ROOM):
+        say("no texture " + k)
+        continue
+    mi_path = f"/Game/Fleet/Cab/MI_{k}"
+    if eal.does_asset_exist(mi_path):
+        eal.delete_asset(mi_path)
+    mi = at.create_asset(f"MI_{k}", "/Game/Fleet/Cab", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, M_ROOM)
+    mel.set_material_instance_texture_parameter_value(mi, "Tex", t_)
+    eal.save_loaded_asset(mi)
+    by_slot[k] = mi.get_path_name()
 # the cab's live screens and mirrors: their picture ("Screen", drawn by the pawn) lit 400 by day, 24 at night (the night's
 # exposure EV 4.5-6; U51's M_CabNav, 3, was for EV 1-3)
 mt = Mat("M_CabScreen", "/Game/Fleet/Cab")
@@ -176,6 +199,38 @@ mt.out(mt.op("Multiply", sc_, mt.const(.15), "RGB"), P.MP_BASE_COLOR)
 mt.out(mt.const(.15), P.MP_ROUGHNESS)
 mt.out(mt.op("Multiply", sc_, mt.lerp(mt.const(400.0), mt.const(24.0), mt.night()), "RGB"), P.MP_EMISSIVE_COLOR)
 M_SCREEN = mt.done()
+# U62.17: the cab's plain surfaces (what the picture does not show, seen looking round): its tones, lit as the picture is
+mt = Mat("M_CabPlain", "/Game/Fleet/Cab")
+mt.m.set_editor_property("two_sided", True)
+tint = mt.node("VectorParameter", parameter_name="Tint", default_value=unreal.LinearColor(.05, .05, .05, 1))
+mt.out(mt.op("Multiply", tint, mt.const(.25)), P.MP_BASE_COLOR)
+mt.out(mt.const(.8), P.MP_ROUGHNESS)
+mt.out(mt.op("Multiply", tint, mt.lerp(mt.const(1500.0), mt.const(3.2), mt.night())), P.MP_EMISSIVE_COLOR)
+M_PLAIN = mt.done()
+
+
+def lin(r, g, b):
+    f = lambda v: (v / 255) / 12.92 if v / 255 <= .04045 else ((v / 255 + .055) / 1.055) ** 2.4  # noqa: E731
+    return unreal.LinearColor(f(r), f(g), f(b), 1)
+
+
+for k, c in (("door", (66, 63, 66)), ("wall", (93, 100, 112)), ("roof", (104, 106, 112)), ("seat", (61, 64, 74)),
+             ("floor", (16, 20, 25)), ("panel", (52, 51, 54)), ("trim", (40, 40, 44)), ("light", (190, 150, 110))):
+    mi_path = f"/Game/Fleet/Cab/MI_CabPlain_{k}"
+    if eal.does_asset_exist(mi_path):
+        eal.delete_asset(mi_path)
+    mi = at.create_asset(f"MI_CabPlain_{k}", "/Game/Fleet/Cab", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
+    mel.set_material_instance_parent(mi, M_PLAIN)
+    mel.set_material_instance_vector_parameter_value(mi, "Tint", lin(*c))
+    eal.save_loaded_asset(mi)
+    by_slot["cab_panel" if k == "panel" else f"cab_plain_{k}"] = mi.get_path_name()
+# U62: the exterior mirror pods (slot trk_mirror) in the old glass look; M_Hidden for them from the driver's seat (the
+# cab's pictures show their own mirrors: through the glass the pods had been a second, black one)
+by_slot["trk_mirror"] = "/Game/Fleet/M_TruckGlass2"
+mt = Mat("M_Hidden", "/Game/Fleet")
+mt.m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+mt.out(mt.const(0.0), P.MP_OPACITY_MASK)
+mt.done()
 by_slot.update({"cab_leather": "/Game/Fleet/Cab/M_CabLeather",  # (U62.14: the wheel's sides and back)
                 "cab_mirror_l": M_SCREEN.get_path_name(), "cab_mirror_r": M_SCREEN.get_path_name(),  # (U62.15: live)
                 "cab_nav": M_SCREEN.get_path_name(), "cab_cluster": M_SCREEN.get_path_name()})

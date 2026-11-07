@@ -216,12 +216,13 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 				MirrorCap[k]->FOVAngle = 34.f;
 				MirrorCap[k]->bCaptureEveryFrame = false;
 				MirrorCap[k]->bCaptureOnMovement = false;
-				// (cheap: a mirror's small picture needs no global illumination, shadows, fog or bloom; nothing past 200 m;
+				// (cheap: a mirror's small picture needs no reflections, fog or bloom; nothing past 80 m;
 				// lower levels of detail: with all of it the two cost 14 ms a frame)
 				MirrorCap[k]->LODDistanceFactor = 3.f;
 				MirrorCap[k]->MaxViewDistanceOverride = 8000.f;
 				MirrorCap[k]->bAlwaysPersistRenderingState = true;  // (its own exposure carried from one picture to the next)
-				for (const TCHAR* Off : {TEXT("LumenGlobalIllumination"), TEXT("LumenReflections"), TEXT("DynamicShadows"), TEXT("VolumetricFog"),
+				// (global illumination kept: without it a street in shadow was black in the mirror, "ayna problemli")
+				for (const TCHAR* Off : {TEXT("LumenReflections"), TEXT("VolumetricFog"),
 				                         TEXT("Fog"), TEXT("Bloom"), TEXT("AmbientOcclusion"), TEXT("DistanceFieldAO"), TEXT("ScreenSpaceReflections"),
 				                         TEXT("MotionBlur"), TEXT("Particles"), TEXT("Decals")})
 				{
@@ -291,6 +292,26 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 	if (AElectroHUD* H = Hud())
 	{
 		H->bCockpit = bOn && T;
+	}
+	// U62: the exterior mirror pods hidden from the seat (the cab's pictures show the mirrors: through the side glass the
+	// pods had been a second one beside them, "ayna problemli")
+	if (T)
+	{
+		const int32 MS = T->GetMaterialIndex(TEXT("trk_mirror"));
+		static UMaterialInterface* Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_Hidden.M_Hidden"));
+		if (MS != INDEX_NONE && Hidden)
+		{
+			if (bOn && !PodMat)
+			{
+				PodMat = T->GetMaterial(MS);
+				T->SetMaterial(MS, Hidden);
+			}
+			else if (!bOn && PodMat)
+			{
+				T->SetMaterial(MS, PodMat);
+				PodMat = nullptr;
+			}
+		}
 	}
 }
 
@@ -445,7 +466,7 @@ void AElectroFlyPawn::DrawNav()
 	{
 		Text(FString::Printf(TEXT("Sıradaki: %s"), *What), FVector2D(CardX + 24.f * K, C2Y + 18.f * K), 2.3f, Label);
 		Text(Metres(F->GoalM()), FVector2D(CardX + 24.f * K, C2Y + 58.f * K), 5.2f, Big);
-		Text(F->GoalM() < 15.f && Goal->Kind == 'c' ? TEXT("dur: 5 sn bekle") : TEXT("yol boyunca"), FVector2D(CardX + 24.f * K, C2Y + 160.f * K), 2.0f, Label);
+		Text(F->GoalM() < 15.f && Goal->Kind == 'c' ? TEXT("dur: 5 sn bekle") : F->GuideOnRoute() ? TEXT("yol boyunca") : TEXT("kuş uçuşu  ·  rotaya dön"), FVector2D(CardX + 24.f * K, C2Y + 160.f * K), 2.0f, Label);
 	}
 	else
 	{
@@ -1129,13 +1150,18 @@ void AElectroFlyPawn::DriveSound(float Dt, float Acc)
 		RoadComp = Make(TEXT("/Game/Sound/ev_road.ev_road"));
 		UE_LOG(LogTemp, Display, TEXT("Drive sound: motor %s, road %s"), MotorComp ? TEXT("on") : TEXT("missing"), RoadComp ? TEXT("on") : TEXT("missing"));
 	}
+	// U62.18: as an electric van sounds inside: silent standing; the whine faint, its pitch rising to 40 km/h and then
+	// held, a little louder pulling or braking on the motor (eased over a second: no wavering at a steady speed); the
+	// road's roar rising to 60 km/h and then held ("belli bir hıza geldikten sonra sabit olmalı")
 	const float V = FMath::Clamp(FMath::Abs(DriveSpeed) / 2780.f, 0.f, 1.f);  // 0 standing, 1 at 100 km/h
 	const float Pull = Throttle > 0.f ? FMath::Clamp(Acc / 270.f, 0.f, 1.f) : 0.f;  // the motor pulling
 	const float Regen = V > .005f ? FMath::Clamp(-Acc / 600.f, 0.f, 1.f) : 0.f;  // braking on the motor (lifting off: 0.5)
+	Load = FMath::FInterpTo(Load, FMath::Max(Pull, Regen * .7f), Dt, 1.5f);
 	const float In = bCockpit ? 1.f : .7f;  // (from behind the van a little quieter)
-	MotorVol = FMath::FInterpTo(MotorVol, V > .003f || Pull > 0.f ? In * (.06f + .3f * V + .3f * Pull * (.5f + V) + .25f * Regen * (.3f + V)) : 0.f, Dt, 6.f);
-	MotorPitch = FMath::FInterpTo(MotorPitch, .45f + 1.5f * V, Dt, 6.f);
-	RoadVol = FMath::FInterpTo(RoadVol, In * .8f * FMath::Pow(V, 1.2f), Dt, 3.f);
+	const float Low = FMath::Clamp(V / .4f, 0.f, 1.f), Mid = FMath::SmoothStep(0.f, .6f, V);
+	MotorVol = FMath::FInterpTo(MotorVol, V > .003f || Pull > 0.f ? In * (.02f + .04f * Low) * (1.f + .8f * Load) : 0.f, Dt, 3.f);
+	MotorPitch = FMath::FInterpTo(MotorPitch, .5f + .8f * Low, Dt, 3.f);
+	RoadVol = FMath::FInterpTo(RoadVol, In * .26f * Mid, Dt, 2.f);
 	for (UAudioComponent* A : {MotorComp.Get(), RoadComp.Get()})
 	{
 		if (A && !A->IsPlaying())
@@ -1151,7 +1177,7 @@ void AElectroFlyPawn::DriveSound(float Dt, float Acc)
 	if (RoadComp)
 	{
 		RoadComp->SetVolumeMultiplier(FMath::Max(RoadVol, .001f));
-		RoadComp->SetPitchMultiplier(.8f + .5f * V);
+		RoadComp->SetPitchMultiplier(.85f + .25f * Mid);
 	}
 	SoundLogAt += Dt;
 	if (SoundLogAt > 2.f)  // (for checking: the log every 2 s)
@@ -1273,6 +1299,12 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	AElectroCrowd* Crowd = The<AElectroCrowd>(GetWorld());
 	AElectroTraffic* Traffic = The<AElectroTraffic>(GetWorld());
 	const FVector Nose = DrivePos + Fwd * (Dir * 250.f);
+	static int32 CrowdAhead = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("-CrowdAhead="), N); return N; }();
+	if (Crowd && CrowdAhead > 0 && GetWorld()->GetTimeSeconds() > 34.f)  // (the unattended shots: people put in its way)
+	{
+		Crowd->PutAhead(DrivePos, Fwd * Dir, CrowdAhead);
+		CrowdAhead = 0;
+	}
 	if (Crowd)
 	{
 		// whoever is in its way, from 1.5 m behind its rear to where it is in 2.5 seconds (at least 6 m past the nose),
@@ -1343,9 +1375,16 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		FRotator R = Controller->GetControlRotation();
 		if (GetWorld()->GetTimeSeconds() - LookedAt > 1.5f)
 		{
-			R = FMath::RInterpTo(R, FRotator(bCockpit ? F->CockpitPitch : -10.f, DriveYaw, 0.f), Dt, 2.5f);
+			// (-CockpitYaw=, -CockpitPitchAdd=: the unattended shots' look round from the seat)
+			static const float LookYawAdd = [] { float A = 0.f; FParse::Value(FCommandLine::Get(), TEXT("-CockpitYaw="), A); return A; }();
+			static const float LookPitchAdd = [] { float A = 0.f; FParse::Value(FCommandLine::Get(), TEXT("-CockpitPitchAdd="), A); return A; }();
+			R = FMath::RInterpTo(R, FRotator(bCockpit ? F->CockpitPitch + LookPitchAdd : -10.f, DriveYaw + (bCockpit ? LookYawAdd : 0.f), 0.f), Dt, 2.5f);
 		}
-		R.Pitch = FMath::ClampAngle(R.Pitch, -40.f, bCockpit ? 30.f : 8.f);
+		R.Pitch = FMath::ClampAngle(R.Pitch, -40.f, bCockpit ? F->CockpitPitchUp : 8.f);
+		if (bCockpit)  // (U62.17: from the seat, only as far as the cab's pictures go; Unreal's yaw: more is to the right)
+		{
+			R.Yaw = DriveYaw + FMath::Clamp(FMath::FindDeltaAngleDegrees(DriveYaw, R.Yaw), -F->CockpitYawLeft, F->CockpitYawRight);
+		}
 		R.Roll = 0.f;
 		Controller->SetControlRotation(R);
 		if (bCockpit)  // the driver's eyes over the left seat
@@ -1357,11 +1396,11 @@ void AElectroFlyPawn::DriveTick(float Dt)
 				DrawCluster(F->SocOf(DriveVi, F->Minute()), F->ChargingNow(DriveVi, F->Minute()));
 				DrawNav();
 			}
-			if (MirrorTurn < 2 && MirrorCap[MirrorTurn])  // (the mirrors: one view back every third frame, in turn)
+			if (MirrorCap[MirrorTurn])  // (the mirrors: one view back a frame, in turn; every third frame looked jerky)
 			{
 				MirrorCap[MirrorTurn]->CaptureScene();
 			}
-			MirrorTurn = (MirrorTurn + 1) % 3;
+			MirrorTurn = (MirrorTurn + 1) % 2;
 			if (SteeringWheel)  // the wheel turned twelve times the road wheels' angle, tilted towards the driver
 			{
 				SteeringWheel->SetRelativeRotation(FQuat(FRotator(F->SteeringTilt, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(Wheel * 12.f)));

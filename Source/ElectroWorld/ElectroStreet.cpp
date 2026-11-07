@@ -839,6 +839,7 @@ void AElectroCrowd::BeginPlay()
 {
 	Super::BeginPlay();
 	MetaHumanIdle = LoadObject<UAnimationAsset>(nullptr, TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Stand_Idle_Loop.AS_MH_Neutral_Stand_Idle_Loop"));
+	MetaHumanRun = LoadObject<UAnimationAsset>(nullptr, TEXT("/MetaHumanCharacter/Optional/Animation/UEFNAnimPreset/Locomotion/AS_MH_Neutral_Run_Loop_F.AS_MH_Neutral_Run_Loop_F"));
 	if (!ElectroLoadPaths(TEXT("walks"), Walks) || Bodies.Num() == 0)
 	{
 		return;
@@ -1608,11 +1609,14 @@ void AElectroCrowd::Place(FWalker& W)
 	// its own place across the width (eased as the width changes), pushed aside by whoever comes near; never past a wall
 	// or the edge
 	const float Keep = W.Frac >= 0.f ? W.Frac * W.RoomR : W.Frac * W.RoomL;
-	W.Side = W.bSnap ? Keep : FMath::FInterpTo(W.Side, Keep, StepDt, 1.5f);
+	if (W.EscT <= 0.f && W.Flee <= 0.f)  // (getting out of the van's way, or waiting: where it went)
+	{
+		W.Side = W.bSnap ? Keep : FMath::FInterpTo(W.Side, Keep, StepDt, 1.5f);
+	}
 	// (moving there at up to 2.5 m/s: the room is traced anew every half second and changes at once, a lamp post or a
 	// kerb's corner passed; clamped at once it had jumped up to 2 m in a frame)
 	const float Off = FMath::Clamp(W.Side + W.Aside, -W.RoomL, W.RoomR);
-	W.OffNow = W.bSnap ? Off : FMath::FInterpConstantTo(W.OffNow, Off, StepDt, 250.f);
+	W.OffNow = W.bSnap || W.EscT > 0.f ? Off : FMath::FInterpConstantTo(W.OffNow, Off, StepDt, 250.f);
 	const FVector At = Pos + Right * W.OffNow;
 	// the walk's line runs straight between its points, the ground does not (a hump, the kerb's slope): the feet on the
 	// city's triangles, traced from 60 cm over the feet (a kerb or a step up, not an awning or a balcony over the head;
@@ -1632,7 +1636,11 @@ void AElectroCrowd::Place(FWalker& W)
 	}
 	W.Lift = W.bSnap ? W.Want : FMath::FInterpTo(W.Lift, W.Want, StepDt, 8.f);
 	W.bSnap = false;
-	W.Comp->SetWorldLocationAndRotation(At + FVector(0, 0, W.Lift), FRotator(0.f, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)) + MeshYaw, 0.f));
+	// facing where it goes (its walk, or the way out of the van's), turned there at most 600 deg/s (U62.20)
+	const float Want = W.EscT > 0.f ? FMath::RadiansToDegrees(FMath::Atan2(W.EscDir.Y, W.EscDir.X)) : FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
+	W.Yaw = W.bYaw ? FMath::FixedTurn(W.Yaw, Want, 600.f * StepDt) : Want;
+	W.bYaw = true;
+	W.Comp->SetWorldLocationAndRotation(At + FVector(0, 0, W.Lift), FRotator(0.f, W.Yaw + MeshYaw, 0.f));
 }
 
 void AElectroCrowd::Tick(float DeltaSeconds)
@@ -1840,71 +1848,76 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				}
 			}
 		}
-		// the driven van coming (Clear): out of its strip. Its line across the walk (a van on the street beside the
-		// pavement, or the pavement's own way): it stands and steps aside off it, to the side of it it is already on, or
-		// the other with a wall there (Place keeps it off the walls); its line along the walk (crossing its street): on
-		// across, or back if that side is nearer, at a run. The side chosen once; how far to step worked out anew each
-		// frame (its walk may run slantwise to the van's line: a step worked out once it had walked back into the strip)
-		// and only ever outwards. Out of its way it keeps where it went while the van is still near, beside it or just
-		// past (3 m behind its rear, 2.5 m further out): no stepping back into its strip and out again
+		// the driven van (Clear): whoever is in its strip (its body and where it is in 2.5 s, 2.1 m each side of its line)
+		// gets out of it, running, facing the way it runs: away from the van's line on the side it is on (the other, with
+		// a wall there and room on the other); never across the line (they had run through the van). Out, it waits while
+		// the van is near, facing its walk again; its walk leading back into the van's way, it turns back (U62.20, U62.21:
+		// before, it stood and slid sideways, "kayarak", and with no room on a narrow pavement did not move at all)
 		W.Flee = FMath::Max(W.Flee - Dt, 0.f);
 		W.FlipIn = FMath::Max(W.FlipIn - Dt, 0.f);
-		bool bInStrip = false;
+		FVector WP, WD;
+		Walks[W.Walk].At(W.S, WP, WD);
+		const FVector2D WF = FVector2D(WD.X, WD.Y).GetSafeNormal() * W.Dir, WR(-WF.Y, WF.X);  // the walk's way and its right
+		bool bNear = false;
 		if (ClearFor > 0.f)
 		{
 			const FVector G = L - ClearFrom;
-			const FVector Perp(-ClearDir.Y, ClearDir.X, 0.f);
-			const float Along = FVector::DotProduct(G, ClearDir), Across = FVector::DotProduct(G, Perp);
-			const float Cos = FVector::DotProduct(Perp, Right);  // the van's across, on the walk's right
-			bInStrip = Along > 0.f && Along < ClearLen && FMath::Abs(Across) < ClearHalf + 60.f && FMath::Abs(G.Z) < 250.f;
-			const bool bNear = Along > -300.f && Along < ClearLen && FMath::Abs(Across) < ClearHalf + 250.f && FMath::Abs(G.Z) < 250.f;
-			auto Step = [&](float To) { return W.Aside + (To * (ClearHalf + 80.f) - Across) / Cos; };
-			if (W.Flee <= 0.f && bInStrip)
+			const FVector2D Perp(-ClearDir.Y, ClearDir.X);
+			const float Along = FVector::DotProduct(G, ClearDir), Across = G.X * Perp.X + G.Y * Perp.Y;
+			const bool bInStrip = Along > 0.f && Along < ClearLen && FMath::Abs(Across) < ClearHalf + 60.f && FMath::Abs(G.Z) < 250.f;
+			bNear = Along > -300.f && Along < ClearLen + 200.f && FMath::Abs(Across) < ClearHalf + 250.f && FMath::Abs(G.Z) < 250.f;
+			if (bInStrip && W.EscT <= 0.f)
 			{
-				W.FleeSide = Across >= 0.f ? 1.f : -1.f;
-				if (FMath::Abs(Cos) > .5f)
+				// the room each way across the walk (Place's traces: to a wall or the kerb), what each side needs
+				float S = FMath::Abs(Across) < 30.f ? (W.RoomR >= W.RoomL ? 1.f : -1.f) * (FVector2D::DotProduct(Perp, WR) >= 0.f ? 1.f : -1.f)
+				                                   : (Across >= 0.f ? 1.f : -1.f);
+				auto Room = [&](float Sg)
 				{
-					const float Aside = Step(W.FleeSide);
-					if (W.Side + Aside > W.RoomR + 30.f || -(W.Side + Aside) > W.RoomL + 30.f)
-					{
-						W.FleeSide = -W.FleeSide;
-					}
-					W.Rush = 0.f;
-					W.FleeAside = W.Aside;
-				}
-				else
+					const float Lat = FVector2D::DotProduct(Perp * Sg, WR);  // how much of the way out is across the walk
+					const float Off = W.Side + W.Aside;
+					const float Have = Lat >= 0.f ? W.RoomR - Off : W.RoomL + Off;
+					const float Need = (ClearHalf + 110.f - Sg * Across) * FMath::Abs(Lat);
+					return Have - Need;
+				};
+				if (Room(S) < 0.f && Room(-S) > Room(S) && FMath::Abs(Across) < ClearHalf)
 				{
-					if (FVector::DotProduct(Perp * W.FleeSide, Fwd) < 0.f)
-					{
-						TurnBack(W);
-					}
-					W.Rush = 380.f;
-					W.Comp->SetPlayRate(W.Rush / AnimSpeed);
+					S = -S;
 				}
+				const float Need = ClearHalf + 110.f - S * Across;
+				W.EscDir = FVector2f(Perp * S);
+				W.Rush = Along < 450.f + ClearLen * .3f ? 420.f : 260.f;  // (in front of it or beside it: a run; further: a brisk walk)
+				W.EscT = FMath::Clamp(Need / W.Rush, .3f, 3.f);
+				W.Comp->SetPlayRate(W.Rush / AnimSpeed);
 			}
-			if (bInStrip || (W.Flee > 0.f && bNear))
+		}
+		if (W.EscT > 0.f)
+		{
+			W.EscT -= Dt;
+			const FVector2D E(W.EscDir);
+			Pace[i] = FVector2D::DotProduct(E, WF) * W.Rush;  // (along the walk: its pace, back or on)
+			const float Lat = FVector2D::DotProduct(E, WR) * W.Rush * Dt;  // (across it: its place)
+			W.Side += Lat;
+			W.Flee = 1.5f;
+			if (W.EscT <= 0.f)
 			{
-				W.Flee = 1.f;
-				if (W.Rush == 0.f && FMath::Abs(Cos) > .3f && W.FleeSide * Across < ClearHalf + 80.f)
+				W.Rush = 0.f;
+				W.Aside = 0.f;
+				if (FVector2D::DotProduct(WF, -E) > .3f)  // (its walk leads back into the van's way: the other way)
 				{
-					const float Aside = FMath::Clamp(Step(W.FleeSide), -500.f, 500.f);
-					W.FleeAside = W.FleeSide * Cos * (Aside - W.FleeAside) > 0.f ? Aside : W.FleeAside;  // (outwards only)
+					TurnBack(W);
 				}
+				W.Frac = W.Side >= 0.f ? W.Side / FMath::Max(W.RoomR, 1.f) : W.Side / FMath::Max(W.RoomL, 1.f);  // (it keeps where it went)
 			}
+			continue;
 		}
 		if (W.Flee > 0.f)
 		{
-			Pace[i] = W.Rush > 0.f ? W.Rush : (bInStrip ? 0.f : FMath::Min(Pace[i], W.V * .4f));
-			if (W.Rush == 0.f)
+			Pace[i] = 0.f;  // (out of the way: it waits while the van is near)
+			if (bNear)
 			{
-				W.Aside = FMath::FInterpTo(W.Aside, W.FleeAside, Dt, 5.f);
-				continue;
+				W.Flee = FMath::Max(W.Flee, .5f);
 			}
-		}
-		else if (W.Rush > 0.f)
-		{
-			W.Rush = 0.f;
-			W.Comp->SetPlayRate(W.V / AnimSpeed);
+			continue;
 		}
 		const float Out = W.Side + FMath::Clamp(Push * 1.5f, -170.f, 170.f);  // a wall on the side it steps to: the other way, if there is room
 		if (W.FlipIn <= 0.f && ((Push > 0.f && Out > W.RoomR && W.RoomL > 60.f) || (Push < 0.f && -Out > W.RoomL && W.RoomR > 60.f)))
@@ -1917,6 +1930,19 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		{
 			W.Aside = 0.f;
 		}
+	}
+	static float EscLogAt = 0.f;  // (for checking: how many are getting out of the van's way, how many wait, every 5 s)
+	EscLogAt += Dt;
+	if (EscLogAt > 5.f && ClearFor > 0.f)
+	{
+		EscLogAt = 0.f;
+		int32 Esc = 0, Wait = 0;
+		for (const FWalker& W : People)
+		{
+			Esc += W.EscT > 0.f;
+			Wait += W.EscT <= 0.f && W.Flee > 0.f;
+		}
+		UE_LOG(LogTemp, Display, TEXT("Crowd by the van: %d getting out of its way, %d waiting"), Esc, Wait);
 	}
 	for (int32 i = 0; i < People.Num(); ++i)
 	{
@@ -1961,9 +1987,10 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		}
 		W.S += W.Dir * Pace[i] * Dt;
 		W.PaceNow = FMath::FInterpTo(W.PaceNow, Pace[i], Dt, 6.f);
-		if (W.Comp->GetVisibleFlag() && FMath::Abs(W.PaceNow / AnimSpeed - W.Comp->GetPlayRate()) > .03f)  // (the feet at its pace: standing still, not walking on the spot)
+		const float Moving = W.EscT > 0.f ? W.Rush : FMath::Abs(W.PaceNow);
+		if (W.Comp->GetVisibleFlag() && FMath::Abs(Moving / AnimSpeed - W.Comp->GetPlayRate()) > .03f)  // (the feet at its pace: standing still, not walking on the spot)
 		{
-			W.Comp->SetPlayRate(W.PaceNow / AnimSpeed);
+			W.Comp->SetPlayRate(Moving / AnimSpeed);
 		}
 		Path.At(W.S, Ground, D);
 		// someone on the route all the same (walking a square across it, just started beside someone): out of sight,
@@ -1982,7 +2009,8 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			}
 			W.Comp->SetVisibility(true, true);
 			W.bSnap = true;
-			W.Flee = W.Rush = 0.f;
+			W.Flee = W.Rush = W.EscT = 0.f;
+			W.bYaw = false;
 			W.Comp->SetPlayRate(W.V / AnimSpeed);
 		}
 		Place(W);
@@ -2088,23 +2116,19 @@ void AElectroCrowd::Dress(float Dt)
 		Nr.Actor->SetActorLocationAndRotation(W.Comp->GetComponentLocation(), W.Comp->GetComponentRotation());
 		if (Nr.Body)  // (U62.9: at its pace; standing, MetaHuman Creator's stand)
 		{
-			const float P = W.Rush > 0.f ? W.Rush : W.PaceNow;
-			if (!Nr.bIdle && P < 15.f && MetaHumanIdle)
+			const float P = W.EscT > 0.f ? W.Rush : FMath::Abs(W.PaceNow);
+			const int32 Want = P < 15.f ? 0 : (P > 300.f && MetaHumanRun ? 2 : 1);  // (stand, walk, run: U62.20)
+			if (Want != Nr.Anim && (Want != 0 || P < 15.f) && (Nr.Anim != 0 || P > 30.f))
 			{
-				Nr.Body->PlayAnimation(MetaHumanIdle, true);
-				Nr.Body->SetPlayRate(1.f);
-				Nr.bIdle = true;
+				UAnimationAsset* A = Want == 0 ? MetaHumanIdle.Get() : Want == 2 ? MetaHumanRun.Get() : MetaHumanWalk.Get();
+				if (A)
+				{
+					Nr.Body->PlayAnimation(A, true);
+					Nr.Body->SetPosition(Want == 0 ? 0.f : Rng.FRand());
+					Nr.Anim = Want;
+				}
 			}
-			else if (Nr.bIdle && P > 30.f && MetaHumanWalk)
-			{
-				Nr.Body->PlayAnimation(MetaHumanWalk, true);
-				Nr.Body->SetPosition(Rng.FRand());
-				Nr.bIdle = false;
-			}
-			if (!Nr.bIdle)
-			{
-				Nr.Body->SetPlayRate(P / MetaHumanAnimSpeed);
-			}
+			Nr.Body->SetPlayRate(Nr.Anim == 0 ? 1.f : Nr.Anim == 2 ? P / 380.f : P / MetaHumanAnimSpeed);  // (the run loop's pace about 3.8 m/s)
 		}
 	}
 }
@@ -2386,6 +2410,43 @@ void AElectroCrowd::Clear(const FVector& From, const FVector& Dir, float Len, fl
 	ClearLen = Len;
 	ClearHalf = HalfWidth;
 	ClearFor = .2f;
+}
+
+void AElectroCrowd::PutAhead(const FVector& At, const FVector& Dir, int32 N)
+{
+	const FVector D = FVector(Dir.X, Dir.Y, 0.f).GetSafeNormal(), Side(-D.Y, D.X, 0.f);
+	FHitResult Hit;
+	int32 Done = 0;
+	for (FWalker& W : People)
+	{
+		const int32 Slot = OpenFirst + Done;
+		if (Done >= N || Slot >= Walks.Num())
+		{
+			break;
+		}
+		const FVector C = At + D * (600.f + 100.f * Done);
+		FElectroPath& P = Walks[Slot];
+		P.P = {C - Side * 600.f, C + Side * 600.f};
+		for (FVector& Q : P.P)
+		{
+			if (GetWorld()->LineTraceSingleByChannel(Hit, Q + FVector(0, 0, 300.f), Q - FVector(0, 0, 600.f), ECC_Visibility, GroundQ))
+			{
+				Q.Z = Hit.ImpactPoint.Z;
+			}
+		}
+		P.Cum = {0.f, FVector::Dist(P.P[0], P.P[1])};
+		P.V = 1.f;
+		W.Walk = Slot;
+		W.S = P.Length() * .5f + (Done % 2 ? 60.f : -60.f);
+		W.Dir = Done % 2 ? 1.f : -1.f;
+		W.Side = W.Aside = W.EscT = W.Flee = W.Rush = 0.f;
+		W.bStuck = false;
+		W.bSnap = true;
+		W.TurnIn = 0.f;
+		W.Comp->SetVisibility(true, true);
+		++Done;
+	}
+	UE_LOG(LogTemp, Display, TEXT("Crowd: %d people put across the van's way ahead"), Done);
 }
 
 FVector AElectroCrowd::PushOut(const FVector& P, float R) const

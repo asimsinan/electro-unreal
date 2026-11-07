@@ -114,6 +114,8 @@ public:
 	bool Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const;
 	// how far to move a body at P (radius R, cm) to be clear of the people walking
 	FVector PushOut(const FVector& P, float R) const;
+	// for checking (-CrowdAhead=N): N people on a walk across a van's way, 6 m ahead and on, 1 m apart
+	void PutAhead(const FVector& At, const FVector& Dir, int32 N);
 	// the van the player drives comes this way (From its rear, Dir the way it goes, Len and HalfWidth in cm): whoever is
 	// in that strip gets out of it, stepping aside off its line, or, crossing it, hurrying on (or back) across. Called
 	// every frame of the drive; it lapses a moment after the calls stop
@@ -181,6 +183,13 @@ private:
 		// walk barred both ways (it had gone to and fro there, "olta atar gibi"): it stands, and starts elsewhere unseen
 		float PaceNow = 0.f;
 		bool bStuck = false;
+		// U62.20, U62.21: getting out of the driven van's way: running (EscT s more, at Rush cm/s) along EscDir, facing it,
+		// away from the van's line on its own side (never across it: they had run through the van); Yaw: where it faces,
+		// turned towards where it goes at most 600 deg/s (no sideways slide, no snap round)
+		float EscT = 0.f;
+		FVector2f EscDir = FVector2f::ZeroVector;
+		float Yaw = 0.f;
+		bool bYaw = false;
 		TObjectPtr<USkeletalMeshComponent> Comp;
 		int32 Body = 0;  // which of Bodies (U57: which MetaHuman)
 		TArray<FLinearColor> Colours;  // U57: its clothes' two colours each, in PersonParts' order
@@ -200,8 +209,9 @@ private:
 	void Dress57(FWalker& W, int32 Body);  // U57: face, clothes, hair onto a MetaHuman body
 	void Dress(float Dt);  // the MetaHumans onto the nearest walkers
 
-	struct FNear { TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Body; int32 Who = -1; int32 Class = -1; TArray<TObjectPtr<UMaterialInstanceDynamic>> Cloth; bool bIdle = false; };
+	struct FNear { TObjectPtr<AActor> Actor; TObjectPtr<USkeletalMeshComponent> Body; int32 Who = -1; int32 Class = -1; TArray<TObjectPtr<UMaterialInstanceDynamic>> Cloth; int32 Anim = 1; };
 	UPROPERTY() TObjectPtr<UAnimationAsset> MetaHumanIdle;  // U62.9: MetaHuman Creator's standing loop, for those who stop
+	UPROPERTY() TObjectPtr<UAnimationAsset> MetaHumanRun;  // U62.20: and its run, for those getting out of the van's way
 	TArray<FNear> Near;
 	float DressIn = 0.f;
 	FVector CamAt = FVector::ZeroVector;

@@ -119,18 +119,19 @@ ph = 2 * np.pi * np.cumsum(f0) / SR
 horn = sum(np.sin(k * ph) / k ** .9 for k in range(1, 12)) * env
 write("horn", lowpass(horn, 1800), .8)
 
-# U62.5: the electric van. The motor: a steady whine whose every partial has a whole number of cycles in the 6 s loop
-# (no seam); the game shifts its pitch (0.45 standing to 1.95 at 100 km/h) and loudness
+# U62.5, U62.18: the electric van, as one sounds inside: nearly silent; a soft high whine from the motor and its
+# inverter (800 Hz and two faint overtones, every partial a whole number of cycles in the 6 s loop: no seam), the game
+# raising its pitch to 40 km/h and then holding it; the tyres on the road a low, smooth roar (no hiss), the game raising
+# it to 60 km/h and then holding it. (U62.5's 200 Hz motor with strong harmonics was "çok yüksek ve rahatsız edici")
 TM = 6.0
 tm = np.arange(int(TM * SR)) / SR
-motor = (np.sin(2 * np.pi * 200 * tm) + .35 * np.sin(2 * np.pi * 400 * tm + 1.) + .12 * np.sin(2 * np.pi * 600 * tm + 2.)
-         + .05 * np.sin(2 * np.pi * 2400 * tm)) * (1 + .05 * np.sin(2 * np.pi * 8 * tm))
-mn = np.random.default_rng(62).standard_normal(len(tm))
-motor += band(np.r_[mn[-SR:], mn], 200, 2000)[SR:] * .04
-write("ev_motor", motor, .6)
-# the road: low noise, a little of it higher (the tyres' hiss), cross-faded into a loop
+motor = np.sin(2 * np.pi * 800 * tm) + .2 * np.sin(2 * np.pi * 1600 * tm + 1.) + .06 * np.sin(2 * np.pi * 2400 * tm + 2.)
+write("ev_motor", motor, .5)
 TR = 11.0
 br = np.cumsum(np.random.default_rng(63).standard_normal(int(TR * SR)))
 br -= lowpass(br, 8)
-road = lowpass(br, 500) * .02 + band(np.random.default_rng(64).standard_normal(int(TR * SR)), 300, 1500) * .25
-write("ev_road", loop(road, 1.0), .6)
+road = lowpass(br, 350)
+road = road / np.sqrt((road ** 2).mean())
+mid = band(np.random.default_rng(64).standard_normal(int(TR * SR)), 350, 900)
+road += mid / np.sqrt((mid ** 2).mean()) * .12
+write("ev_road", loop(lowpass(road, 1200), 1.0), .5)

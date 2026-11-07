@@ -106,6 +106,7 @@ private:
 	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> MirrorCap[2];  // U62.15: the mirrors' views back, taken in turn
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> MirrorRT[2];
 	int32 MirrorTurn = 0;
+	UPROPERTY() TObjectPtr<class UMaterialInterface> PodMat;  // U62: the driven van's exterior mirror pods' own, hidden from the seat
 	void DrawNav();
 	float ClusterAt = 0.f;
 	void DrawCluster(float Soc, bool bCharging);
@@ -116,7 +117,7 @@ private:
 	// the motor) and the road's roar (louder with the speed); two loops, not spatialised
 	UPROPERTY() TObjectPtr<class UAudioComponent> MotorComp;
 	UPROPERTY() TObjectPtr<class UAudioComponent> RoadComp;
-	float MotorVol = 0.f, MotorPitch = .45f, RoadVol = 0.f, SoundLogAt = 0.f;
+	float MotorVol = 0.f, MotorPitch = .5f, RoadVol = 0.f, SoundLogAt = 0.f, Load = 0.f;
 	void DriveSound(float Dt, float Acc);
 	void DriveSoundOff();
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
