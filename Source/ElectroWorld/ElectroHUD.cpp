@@ -457,7 +457,10 @@ void AElectroHUD::DrawHUD()
 	{
 		DrawFleetWorld();
 	}
-	DrawFleetPanel();
+	if (!bCockpit)  // (U62.24: not from the seat, "araç içindeyken sol üst ev durumları da görüş açısını kapatıyor")
+	{
+		DrawFleetPanel();
+	}
 	if (Kmh >= 0.f && !bMap)  // driving: the gauge, lower right; the round's next stop over it
 	{
 		if (!bCockpit)  // (U62: from the seat the cab's own instrument screen shows the speed)

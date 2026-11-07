@@ -1184,15 +1184,18 @@ void AElectroFlyPawn::DriveSound(float Dt, float Acc)
 	Load = FMath::FInterpTo(Load, FMath::Max(Pull, Regen * .7f), Dt, 1.5f);
 	const float In = bCockpit ? 1.f : .7f;  // (from behind the van a little quieter)
 	const float Low = FMath::Clamp(V / .4f, 0.f, 1.f), Mid = FMath::SmoothStep(0.f, .6f, V);
-	MotorVol = FMath::FInterpTo(MotorVol, V > .003f || Pull > 0.f ? In * (.02f + .04f * Low) * (1.f + .8f * Load) : 0.f, Dt, 3.f);
+	// U62.25: no motor whine at all, as in a real electric van's cab ("sivrisinek vızıltısı gibi çok sinir bozucu ...
+	// gerçek araçlarda nasılsa öyle yapalım"): only the tyres on the road
+	MotorVol = 0.f;
 	MotorPitch = FMath::FInterpTo(MotorPitch, .5f + .8f * Low, Dt, 3.f);
 	RoadVol = FMath::FInterpTo(RoadVol, In * .26f * Mid, Dt, 2.f);
-	for (UAudioComponent* A : {MotorComp.Get(), RoadComp.Get()})
+	if (RoadComp && !RoadComp->IsPlaying())
 	{
-		if (A && !A->IsPlaying())
-		{
-			A->Play();
-		}
+		RoadComp->Play();
+	}
+	if (MotorComp && MotorComp->IsPlaying())
+	{
+		MotorComp->Stop();
 	}
 	if (MotorComp)
 	{
