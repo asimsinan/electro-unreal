@@ -217,7 +217,7 @@ def lin(r, g, b):
 
 for k, c in (("door", (66, 63, 66)), ("wall", (93, 100, 112)), ("roof", (104, 106, 112)), ("seat", (61, 64, 74)),
              ("floor", (16, 20, 25)), ("panel", (52, 51, 54)), ("trim", (40, 40, 44)), ("light", (190, 150, 110)),
-             ("head", (71, 68, 69)), ("rail", (62, 60, 62))):
+             ("head", (71, 68, 69)), ("rail", (62, 60, 62)), ("seal", (26, 26, 29))):
     mi_path = f"/Game/Fleet/Cab/MI_CabPlain_{k}"
     if eal.does_asset_exist(mi_path):
         eal.delete_asset(mi_path)
