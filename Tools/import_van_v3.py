@@ -143,9 +143,8 @@ if cab_t:
     c = mt.node("TextureSampleParameter2D", parameter_name="Tex", texture=cab_t)
     mt.out(mt.op("Multiply", c, mt.const(.25), "RGB"), P.MP_BASE_COLOR)
     mt.out(mt.const(.7), P.MP_ROUGHNESS)
-    # (U62.17: soft edges where the cab's pictures meet: the engine's DitherTemporalAA function, smoothed by the
-    # anti-aliasing; without it, the alpha as it is)
-    dfn = unreal.load_asset("/Engine/Functions/Engine_MaterialFunctions02/Utility/DitherTemporalAA")
+    # (U62.17: the alpha as it is, a sharp edge: dithered, it let the light through in sparkles along the windows)
+    dfn = None
     if dfn:
         dz = mt.node("MaterialFunctionCall")
         dz.set_editor_property("material_function", dfn)
@@ -215,7 +214,8 @@ def lin(r, g, b):
 
 
 for k, c in (("door", (66, 63, 66)), ("wall", (93, 100, 112)), ("roof", (104, 106, 112)), ("seat", (61, 64, 74)),
-             ("floor", (16, 20, 25)), ("panel", (52, 51, 54)), ("trim", (40, 40, 44)), ("light", (190, 150, 110))):
+             ("floor", (16, 20, 25)), ("panel", (52, 51, 54)), ("trim", (40, 40, 44)), ("light", (190, 150, 110)),
+             ("head", (71, 68, 69)), ("rail", (62, 60, 62))):
     mi_path = f"/Game/Fleet/Cab/MI_CabPlain_{k}"
     if eal.does_asset_exist(mi_path):
         eal.delete_asset(mi_path)

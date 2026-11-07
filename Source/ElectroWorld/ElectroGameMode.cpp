@@ -237,7 +237,7 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 			MirrorCap[k]->AttachToComponent(T, FAttachmentTransformRules::KeepRelativeTransform);
 			// (behind the pod and a little out from it: inside it, it saw the pod's own inside)
 			const float Out = k == 0 ? -1.f : 1.f;  // (Unreal's y: the left pod at -y)
-			MirrorCap[k]->SetRelativeLocationAndRotation(F->MirrorCams[k] + FVector(-12.f, Out * 3.f, 0.f), FRotator(-4.f, 180.f - Out * 16.f, 0.f));
+			MirrorCap[k]->SetRelativeLocationAndRotation(F->MirrorCams[k] + FVector(-12.f, Out * 3.f, 0.f), FRotator(-4.f, 180.f - Out * 24.f, 0.f));  // (24 deg out: at 16 the van's own shaded flank took a third of the glass)
 		}
 		for (const auto& [Slot, RT] : {TPair<FName, UTextureRenderTarget2D*>(TEXT("cab_nav"), NavRT.Get()),
 		                               TPair<FName, UTextureRenderTarget2D*>(TEXT("cab_cluster"), ClusterRT.Get()),
