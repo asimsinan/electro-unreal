@@ -362,7 +362,9 @@ void AElectroFlyPawn::DrawNav()
 		return;
 	}
 	UFont* Font = GEngine->GetLargeFont();
-	const float K = Size.Y / 500.f;  // (the layout's unit: 500 px high)
+	// (the layout's unit: 500 px high on a 1500 px wide screen; on a narrower one (U62.26: the new cab's, 1.7 : 1) the
+	// width decides, the map taller)
+	const float K = FMath::Min(Size.Y / 500.f, Size.X / 1500.f);
 	auto Text = [&](const FString& S, const FVector2D& At, float Scale, const FLinearColor& Col)
 	{
 		FCanvasTextItem It(At, FText::FromString(S), Font, Col);
@@ -520,7 +522,7 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 		return;
 	}
 	UFont* Font = GEngine->GetLargeFont();
-	const float K = Size.Y / 310.f;
+	const float K = FMath::Min(Size.Y / 310.f, Size.X / 1000.f);  // (U62.26: the new cab's screen, 2.4 : 1)
 	auto Text = [&](const FString& S, const FVector2D& At, float Scale, const FLinearColor& Col)
 	{
 		FCanvasTextItem It(At, FText::FromString(S), Font, Col);

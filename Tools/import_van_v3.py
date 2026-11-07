@@ -179,8 +179,8 @@ if M_ROOM:
 if MI_STEER:
     by_slot["cab_steering"] = MI_STEER.get_path_name()
 # U62.17: the sides, the roof's lining and the seats' fabric, from the picture (cab_room.py), as the cab is lit
-for k in ("cab_side_l", "cab_side_r", "cab_roof", "cab_fabric", "cab_look_l", "cab_look_r"):
-    t_ = next((t for n, t in tex.items() if n.startswith(k)), None)
+for k in ("cab_side_l", "cab_side_r", "cab_roof", "cab_fabric", "cab_look_l", "cab_look_r", "cab_look_u", "cab_look_ul", "cab_look_ur", "cab_ceiling"):
+    t_ = tex.get(k) or next((t for n, t in tex.items() if n.startswith(k + ".") or n.startswith(k + "_")), None)
     if not (t_ and M_ROOM):
         say("no texture " + k)
         continue
@@ -271,8 +271,11 @@ if steer and os.path.exists(cabj):  # (U62.12: the cab from the cockpit picture:
     fleet.set_editor_property("cab_mesh", cab)
     fleet.set_editor_property("steering_at", unreal.Vector(*cj["hub_cm"]))
     fleet.set_editor_property("steering_tilt", float(cj["tilt"]))
-    fleet.set_editor_property("cluster_size", unreal.IntPoint(1272, 300))  # (the bezel's inner edge: 335 x 79 px in the picture)
-    fleet.set_editor_property("nav_size", unreal.IntPoint(1500, 500))
+    # (U62.26: the screens' pictures at their glass's proportions; how far the driver may turn the head, the pictures' reach)
+    fleet.set_editor_property("cluster_size", unreal.IntPoint(*cj.get("cluster_px", [1272, 300])))
+    fleet.set_editor_property("nav_size", unreal.IntPoint(*cj.get("nav_px", [1500, 500])))
+    fleet.set_editor_property("cockpit_yaw_left", float(cj.get("yaw_left", 59)))
+    fleet.set_editor_property("cockpit_yaw_right", float(cj.get("yaw_right", 36)))
     fleet.set_editor_property("mirror_cams", [unreal.Vector(*v) for v in cj.get("mirror_cams_cm", [])])
     fleet.set_editor_property("cockpit_pitch_min", [unreal.Vector2D(float(y), float(p)) for y, p in cj.get("pitch_min", [])])
     say(f"cab: eye {cj['eye_cm']}, wheel at {cj['hub_cm']} tilted {cj['tilt']}")
