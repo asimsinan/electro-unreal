@@ -106,7 +106,8 @@ private:
 	UPROPERTY() TObjectPtr<class USceneCaptureComponent2D> MirrorCap[2];  // U62.15: the mirrors' views back, taken in turn
 	UPROPERTY() TObjectPtr<class UTextureRenderTarget2D> MirrorRT[2];
 	int32 MirrorTurn = 0;
-	UPROPERTY() TObjectPtr<class UMaterialInterface> PodMat;  // U62: the driven van's exterior mirror pods' own, hidden from the seat
+	UPROPERTY() TObjectPtr<class UMaterialInterface> PodMat;
+	UPROPERTY() TObjectPtr<class UStaticMeshComponent> CabComp;  // U62.17: the van's own cab (Fleet's CabMesh), from the seat  // U62: the driven van's exterior mirror pods' own, hidden from the seat
 	void DrawNav();
 	float ClusterAt = 0.f;
 	void DrawCluster(float Soc, bool bCharging);

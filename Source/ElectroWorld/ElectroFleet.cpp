@@ -785,6 +785,7 @@ void AElectroFleet::BeginPlay()
 		V.Comp->SetMobility(EComponentMobility::Movable);
 		V.Comp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		V.Comp->RegisterComponent();
+		ShowCab(V.Comp, false);
 		// the wheels, each on a hub at its centre (the model's wheels pivot at the van's origin)
 		for (int32 w = 0; w < 4; ++w)
 		{
@@ -1813,4 +1814,21 @@ void AElectroFleet::PlaceChargers()
 		}
 	}
 	UE_LOG(LogElectro, Display, TEXT("Fleet: %d chargers at %d places"), Placed, Places.Num());
+}
+
+void AElectroFleet::ShowCab(UStaticMeshComponent* C, bool bShow) const
+{
+	static UMaterialInterface* Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_Hidden.M_Hidden"));
+	if (!C || !Hidden || !bOwnCab)
+	{
+		return;
+	}
+	const TArray<FName> Slots = C->GetMaterialSlotNames();
+	for (int32 i = 0; i < Slots.Num(); ++i)
+	{
+		if (Slots[i].ToString().StartsWith(TEXT("cab_")))
+		{
+			C->SetMaterial(i, bShow ? nullptr : Hidden);  // (none: the mesh's own)
+		}
+	}
 }

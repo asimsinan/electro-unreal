@@ -25,6 +25,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Components/AudioComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
+#include "Engine/GameViewportClient.h"
 #include "Sound/SoundBase.h"
 
 // the one actor of a kind in the world (the crowd, the traffic), looked up once
@@ -202,6 +203,30 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 		ClusterRT = UKismetRenderingLibrary::CreateRenderTarget2D(this, F->ClusterSize.X, F->ClusterSize.Y, RTF_RGBA8_SRGB, FLinearColor::Black);
 		NavRT = UKismetRenderingLibrary::CreateRenderTarget2D(this, F->NavSize.X, F->NavSize.Y, RTF_RGBA8_SRGB, FLinearColor::Black);
 	}
+	if (T && F)  // (U62.17: the cab's set only from the seat)
+	{
+		F->ShowCab(T, bOn);
+	}
+	if (bOn && T && F && F->CabMesh)  // (U62.17: the cab its own component, out of the lighting's distance fields and shadows)
+	{
+		if (!CabComp)
+		{
+			CabComp = NewObject<UStaticMeshComponent>(this);
+			CabComp->SetStaticMesh(F->CabMesh);
+			CabComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			CabComp->SetCastShadow(false);
+			CabComp->bAffectDistanceFieldLighting = false;
+			CabComp->bAffectDynamicIndirectLighting = false;
+			CabComp->RegisterComponent();
+		}
+		CabComp->AttachToComponent(T, FAttachmentTransformRules::KeepRelativeTransform);
+		CabComp->SetRelativeTransform(FTransform::Identity);
+	}
+	if (CabComp)
+	{
+		CabComp->SetVisibility(bOn && T);
+	}
+	UStaticMeshComponent* CabC = CabComp && F && F->CabMesh ? CabComp.Get() : T;  // (the screens' and mirrors' slots: the cab's)
 	if (bOn && T && F->bOwnCab)  // the model's own cab: its two screens get the live pictures (U62.1: the instrument one too)
 	{
 		// the mirrors: a camera on each pod looking back (and 10 deg out), its picture on the cab's mirror glass
@@ -244,10 +269,10 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 		                               TPair<FName, UTextureRenderTarget2D*>(TEXT("cab_mirror_l"), MirrorRT[0].Get()),
 		                               TPair<FName, UTextureRenderTarget2D*>(TEXT("cab_mirror_r"), MirrorRT[1].Get())})
 		{
-			const int32 I = RT ? T->GetMaterialIndex(Slot) : INDEX_NONE;
+			const int32 I = RT ? CabC->GetMaterialIndex(Slot) : INDEX_NONE;
 			if (I != INDEX_NONE)
 			{
-				if (UMaterialInstanceDynamic* M = T->CreateDynamicMaterialInstance(I))
+				if (UMaterialInstanceDynamic* M = CabC->CreateDynamicMaterialInstance(I))
 				{
 					M->SetTextureParameterValue(TEXT("Screen"), RT);
 				}
@@ -1383,7 +1408,29 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		R.Pitch = FMath::ClampAngle(R.Pitch, -40.f, bCockpit ? F->CockpitPitchUp : 8.f);
 		if (bCockpit)  // (U62.17: from the seat, only as far as the cab's pictures go; Unreal's yaw: more is to the right)
 		{
-			R.Yaw = DriveYaw + FMath::Clamp(FMath::FindDeltaAngleDegrees(DriveYaw, R.Yaw), -F->CockpitYawLeft, F->CockpitYawRight);
+			const float Turn = FMath::Clamp(FMath::FindDeltaAngleDegrees(DriveYaw, R.Yaw), -F->CockpitYawLeft, F->CockpitYawRight);
+			R.Yaw = DriveYaw + Turn;
+			const TArray<FVector2D>& PM = F->CockpitPitchMin;
+			if (PM.Num() > 1)  // (the look down: as far as the pictures go at this turn; a taller view sees more below)
+			{
+				float Lowest = PM.Last().Y;
+				for (int32 k = 0; k + 1 < PM.Num(); ++k)
+				{
+					if (Turn <= PM[k + 1].X)
+					{
+						Lowest = FMath::Lerp(PM[k].Y, PM[k + 1].Y, FMath::Clamp((Turn - PM[k].X) / FMath::Max(PM[k + 1].X - PM[k].X, 1e-3), 0.f, 1.f));
+						break;
+					}
+				}
+				FVector2D VS(16.f, 9.f);
+				if (GEngine && GEngine->GameViewport)
+				{
+					GEngine->GameViewport->GetViewportSize(VS);
+				}
+				const float Half = FMath::RadiansToDegrees(FMath::Atan(1.f / FMath::Max(VS.X / FMath::Max(VS.Y, 1.f), .5f)));
+				Lowest += Half - FMath::RadiansToDegrees(FMath::Atan(9.f / 16.f));
+				R.Pitch = FMath::Max(R.Pitch, Lowest);
+			}
 		}
 		R.Roll = 0.f;
 		Controller->SetControlRotation(R);

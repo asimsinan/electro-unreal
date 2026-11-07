@@ -38,6 +38,7 @@ public:
 	// U62.12: the van's own steering wheel (its hub the origin, its axis local z), tilted back by SteeringTilt (pitch);
 	// none: make_cab.py's; the cockpit camera's pitch when it settles (the cab's picture was taken at it)
 	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UStaticMesh> SteeringMesh;
+	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<UStaticMesh> CabMesh;  // U62.17: the cab, in the driven van from its seat only
 	UPROPERTY(EditAnywhere, Category = "Electro") float SteeringTilt = 60.f;
 	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitPitch = -12.f;
 	// U62.17: how far the driver's look turns from the seat (deg): to the left till the view's edge is at the left
@@ -46,6 +47,11 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitYawLeft = 59.f;
 	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitYawRight = 36.f;
 	UPROPERTY(EditAnywhere, Category = "Electro") float CockpitPitchUp = 10.f;
+	// how far down at each turn of the head (x: yaw, y: the lowest pitch, for a 16:9 view): below, the cab's pictures end
+	UPROPERTY(EditAnywhere, Category = "Electro") TArray<FVector2D> CockpitPitchMin;
+	// U62.17: the cab's slots (cab_...) hidden (bHide) or the mesh's own: its pictures are a set made for the driver's eyes,
+	// broken seen from anywhere else; only the driven van's, from its seat, shows them
+	void ShowCab(UStaticMeshComponent* C, bool bShow) const;
 	UPROPERTY(EditAnywhere, Category = "Electro") FIntPoint ClusterSize = FIntPoint(1200, 400);  // the cab's screens' pictures, px
 	UPROPERTY(EditAnywhere, Category = "Electro") FIntPoint NavSize = FIntPoint(1000, 620);
 	// U62.15: the side mirrors' cameras (the van's pods, cm, left then right), looking back: the cab's mirror glass

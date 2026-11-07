@@ -23,9 +23,14 @@ def say(m):
     unreal.log_warning("import_van_v3: " + m)
 
 
-for path in eal.list_assets(GAME, recursive=True):  # (the cab's pictures afresh: a stale cab_room was kept beside the new cab_room1)
-    if any(k in path for k in ("cab_room", "cab_steering", "cab_side_", "cab_roof", "cab_fabric", "cab_look_")) and isinstance(eal.load_asset(path), unreal.Texture2D):
-        eal.delete_asset(path)
+# (U62.17: everything under GAME afresh, meshes, textures and materials: reimported over the old ones, the body mesh kept
+# the 18 material slots of earlier exports beside its 3 new ones, its sections then in the wrong materials, the van black
+# from outside; and a stale cab_room had been kept beside a new cab_room1)
+n_old = 0
+for path in eal.list_assets(GAME, recursive=True):
+    if eal.delete_asset(path):
+        n_old += 1
+say(f"{n_old} old assets under {GAME} deleted")
 t = unreal.AssetImportTask()
 t.filename = os.path.join(HERE, "Import", "van_v3", "electro_van_v3.glb")
 t.destination_path, t.automated, t.save, t.replace_existing = GAME, True, True, True
@@ -103,20 +108,16 @@ say("textures: " + ", ".join(sorted(tex)))
 col_t = next(t for n, t in tex.items() if "van3_color" in n)
 emit_t = next(t for n, t in tex.items() if "van3_emit" in n)
 mt = Mat("M_VanLit", GAME)
-mt.m.set_editor_property("two_sided", True)
+# (U62.17: one-sided, its texture as it is: two-sided with the back a dark lining, the engine took the outside for the
+# back in places, the body black with stepped patches seen from outside; the cab inside is covered by its own parts now)
 c = mt.node("TextureSampleParameter2D", parameter_name="Color", texture=col_t)
 e = mt.node("TextureSampleParameter2D", parameter_name="Emit", texture=emit_t)
-front = mt.op("Add", mt.op("Multiply", mt.node("TwoSidedSign"), mt.const(.5)), mt.const(.5))  # 1 outside, 0 inside
-lining = mt.rgb(.04, .042, .046)  # (U62.12: the cab's grey, not black: seen where the cab's picture has windows and the van has not)
-base = mt.node("LinearInterpolate")
-mel.connect_material_expressions(lining, "", base, "A")
-mel.connect_material_expressions(c, "RGB", base, "B")
-mel.connect_material_expressions(front, "", base, "Alpha")
-mt.out(base, P.MP_BASE_COLOR)
-mt.out(mt.const(.38), P.MP_ROUGHNESS)
+mt.out(c, P.MP_BASE_COLOR, "RGB")
+mt.out(mt.const(.45), P.MP_ROUGHNESS)
+mt.out(mt.const(.4), P.MP_SPECULAR)
 glow = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=220.0),
                mt.node("ScalarParameter", parameter_name="NightGlow", default_value=320.0), mt.night())
-lit = mt.op("Multiply", mt.op("Multiply", e, glow, "RGB"), front)
+lit = mt.op("Multiply", e, glow, "RGB")
 red = mt.op("Max", mt.op("Subtract", e, mt.op("Max", e, e, "G", "B"), "R"), mt.const(0.0))  # the red lamps: red over green and blue
 brake = mt.op("Multiply", mt.op("Multiply", red, mt.node("ScalarParameter", parameter_name="Brake", default_value=0.0)),
               mt.rgb(3000.0, 40.0, 20.0))
@@ -140,6 +141,7 @@ if cab_t:
     mt = Mat("M_CabRoom", "/Game/Fleet/Cab")
     mt.m.set_editor_property("two_sided", True)
     mt.m.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mt.m.set_editor_property("opacity_mask_clip_value", .5)  # (U62.17: the soft alpha cut at its middle: smooth edges)
     c = mt.node("TextureSampleParameter2D", parameter_name="Tex", texture=cab_t)
     mt.out(mt.op("Multiply", c, mt.const(.25), "RGB"), P.MP_BASE_COLOR)
     mt.out(mt.const(.7), P.MP_ROUGHNESS)
@@ -235,7 +237,9 @@ by_slot.update({"cab_leather": "/Game/Fleet/Cab/M_CabLeather",  # (U62.14: the w
                 "cab_mirror_l": M_SCREEN.get_path_name(), "cab_mirror_r": M_SCREEN.get_path_name(),  # (U62.15: live)
                 "cab_nav": M_SCREEN.get_path_name(), "cab_cluster": M_SCREEN.get_path_name()})
 steer = meshes.get("electro_steering")
-for sm in [truck] + wheels + ([steer] if steer else []):
+cab = meshes.get("electro_cab")  # (U62.17: the cab apart, put in only from the seat)
+for sm in [truck] + wheels + ([steer] if steer else []) + ([cab] if cab else []):
+    say(f"{sm.get_name()}: {len(sm.get_editor_property('static_materials'))} slots, Nanite {sm.get_editor_property('nanite_settings').enabled}")
     for i, slot in enumerate(sm.get_editor_property("static_materials")):
         say(f"{sm.get_name()} slot {i}: {slot.get_editor_property('material_slot_name')}")
         path = by_slot.get(str(slot.get_editor_property("material_slot_name")))
@@ -264,11 +268,13 @@ if steer and os.path.exists(cabj):  # (U62.12: the cab from the cockpit picture:
     fleet.set_editor_property("driver_eye", unreal.Vector(*cj["eye_cm"]))
     fleet.set_editor_property("cockpit_pitch", float(cj["pitch"]))
     fleet.set_editor_property("steering_mesh", steer)
+    fleet.set_editor_property("cab_mesh", cab)
     fleet.set_editor_property("steering_at", unreal.Vector(*cj["hub_cm"]))
     fleet.set_editor_property("steering_tilt", float(cj["tilt"]))
-    fleet.set_editor_property("cluster_size", unreal.IntPoint(1200, 310))
+    fleet.set_editor_property("cluster_size", unreal.IntPoint(1272, 300))  # (the bezel's inner edge: 335 x 79 px in the picture)
     fleet.set_editor_property("nav_size", unreal.IntPoint(1500, 500))
     fleet.set_editor_property("mirror_cams", [unreal.Vector(*v) for v in cj.get("mirror_cams_cm", [])])
+    fleet.set_editor_property("cockpit_pitch_min", [unreal.Vector2D(float(y), float(p)) for y, p in cj.get("pitch_min", [])])
     say(f"cab: eye {cj['eye_cm']}, wheel at {cj['hub_cm']} tilted {cj['tilt']}")
 else:
     fleet.set_editor_property("driver_eye", unreal.Vector(66.0, -45.0, 142.0))
