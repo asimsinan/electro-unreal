@@ -2300,10 +2300,10 @@ void AElectroDayNight::Apply()
 		Moon->SetIntensity(.4f * Night);  // lux: a bright moonlit night
 		Moon->SetVisibility(Night > .01f);
 	}
-	if (Post)  // EV100 from 14.5-15.5 by day to 1-3 at night (the eye adapts within)
-	{
-		Post->Settings.AutoExposureMinBrightness = FMath::Lerp(14.5f, 1.f, Night);
-		Post->Settings.AutoExposureMaxBrightness = FMath::Lerp(15.5f, 3.f, Night);
+	if (Post)  // EV100 from 14.5-15.5 by day to 4.5-6 at night (the eye adapts within; U62: 1-3, a moonlit field's, washed
+	{          // the lit city and the cab out white: the frame's mean 123/255; at 3.5-5 still 80)
+		Post->Settings.AutoExposureMinBrightness = FMath::Lerp(14.5f, 4.5f, Night);
+		Post->Settings.AutoExposureMaxBrightness = FMath::Lerp(15.5f, 6.f, Night);
 	}
 	if (Params)
 	{

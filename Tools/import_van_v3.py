@@ -23,6 +23,9 @@ def say(m):
     unreal.log_warning("import_van_v3: " + m)
 
 
+for path in eal.list_assets(GAME, recursive=True):  # (the cab's pictures afresh: a stale cab_room was kept beside the new cab_room1)
+    if any(k in path for k in ("cab_room", "cab_steering")) and isinstance(eal.load_asset(path), unreal.Texture2D):
+        eal.delete_asset(path)
 t = unreal.AssetImportTask()
 t.filename = os.path.join(HERE, "Import", "van_v3", "electro_van_v3.glb")
 t.destination_path, t.automated, t.save, t.replace_existing = GAME, True, True, True
@@ -112,7 +115,7 @@ mel.connect_material_expressions(front, "", base, "Alpha")
 mt.out(base, P.MP_BASE_COLOR)
 mt.out(mt.const(.38), P.MP_ROUGHNESS)
 glow = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=220.0),
-               mt.node("ScalarParameter", parameter_name="NightGlow", default_value=160.0), mt.night())
+               mt.node("ScalarParameter", parameter_name="NightGlow", default_value=320.0), mt.night())
 lit = mt.op("Multiply", mt.op("Multiply", e, glow, "RGB"), front)
 red = mt.op("Max", mt.op("Subtract", e, mt.op("Max", e, e, "G", "B"), "R"), mt.const(0.0))  # the red lamps: red over green and blue
 brake = mt.op("Multiply", mt.op("Multiply", red, mt.node("ScalarParameter", parameter_name="Brake", default_value=0.0)),
@@ -141,8 +144,8 @@ if cab_t:
     mt.out(mt.op("Multiply", c, mt.const(.25), "RGB"), P.MP_BASE_COLOR)
     mt.out(mt.const(.7), P.MP_ROUGHNESS)
     mt.out(c, P.MP_OPACITY_MASK, "A")
-    glow_r = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=400.0),
-                     mt.node("ScalarParameter", parameter_name="NightGlow", default_value=0.4), mt.night())  # (3, as the screens: white at night)
+    glow_r = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=1500.0),  # (U62: at 400 the cab was half the picture's brightness)
+                     mt.node("ScalarParameter", parameter_name="NightGlow", default_value=3.2), mt.night())  # (U62: the night's exposure EV 4.5-6)
     mt.out(mt.op("Multiply", c, glow_r, "RGB"), P.MP_EMISSIVE_COLOR)
     M_ROOM = mt.done()
     if steer_t:
@@ -165,8 +168,17 @@ if M_ROOM:
     by_slot["cab_room"] = M_ROOM.get_path_name()
 if MI_STEER:
     by_slot["cab_steering"] = MI_STEER.get_path_name()
+# the cab's live screens and mirrors: their picture ("Screen", drawn by the pawn) lit 400 by day, 24 at night (the night's
+# exposure EV 4.5-6; U51's M_CabNav, 3, was for EV 1-3)
+mt = Mat("M_CabScreen", "/Game/Fleet/Cab")
+sc_ = mt.node("TextureSampleParameter2D", parameter_name="Screen", texture=unreal.load_asset("/Engine/EngineResources/Black"))
+mt.out(mt.op("Multiply", sc_, mt.const(.15), "RGB"), P.MP_BASE_COLOR)
+mt.out(mt.const(.15), P.MP_ROUGHNESS)
+mt.out(mt.op("Multiply", sc_, mt.lerp(mt.const(400.0), mt.const(24.0), mt.night()), "RGB"), P.MP_EMISSIVE_COLOR)
+M_SCREEN = mt.done()
 by_slot.update({"cab_leather": "/Game/Fleet/Cab/M_CabLeather",  # (U62.14: the wheel's sides and back)
-                "cab_mirror_l": "/Game/Fleet/Cab/M_CabNav", "cab_mirror_r": "/Game/Fleet/Cab/M_CabNav"})  # (U62.15: live)
+                "cab_mirror_l": M_SCREEN.get_path_name(), "cab_mirror_r": M_SCREEN.get_path_name(),  # (U62.15: live)
+                "cab_nav": M_SCREEN.get_path_name(), "cab_cluster": M_SCREEN.get_path_name()})
 steer = meshes.get("electro_steering")
 for sm in [truck] + wheels + ([steer] if steer else []):
     for i, slot in enumerate(sm.get_editor_property("static_materials")):
