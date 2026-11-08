@@ -11,6 +11,7 @@
 #include "ElectroFleet.h"
 #include "ElectroHUD.h"
 #include "ElectroStreet.h"
+#include "ElectroInstances.h"
 #include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
@@ -332,7 +333,9 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 	if (T)
 	{
 		const int32 MS = T->GetMaterialIndex(TEXT("trk_mirror"));
-		static UMaterialInterface* Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_Hidden.M_Hidden"));
+		// (U73: held in the root set: a raw static pointer, it was gathered as garbage while no cab showed it, and the next
+		// switch to the seat wrote through it, a crash in SetMaterial at 0x400)
+		static UMaterialInterface* Hidden = [] { UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_Hidden.M_Hidden")); if (M) { M->AddToRoot(); } return M; }();
 		if (MS != INDEX_NONE && Hidden)
 		{
 			if (bOn && !PodMat)
@@ -1428,12 +1431,24 @@ void AElectroFlyPawn::DriveTick(float Dt)
 			Rot = FRotator(P, Yaw, 0.f).Quaternion();
 			Mid = FVector(At.X, At.Y, (Zf + Zr) * .5f) + Rot.RotateVector(FVector(0, 0, 120.f));
 		};
+		// (U73: against the street's things only (bins, bollards, benches, posts, parked cars: AElectroInstances); the
+		// city's own blocks, the ground and the buildings in one mesh per square, had stopped it on a plain road, "bu yolda
+		// bir problem var geçmiyor"; their walls stop it by the rays ahead and push it off at the sides, as before)
 		auto BodyIn = [&](const FVector& At, float Yaw)
 		{
 			FVector Mid;
 			FQuat Rot;
 			BodyPose(At, Yaw, Mid, Rot);
-			return GetWorld()->OverlapBlockingTestByChannel(Mid, Rot, ECC_Visibility, FCollisionShape::MakeBox(FVector(205.f, 98.f, 70.f)), Q);
+			TArray<FOverlapResult> Ov;
+			GetWorld()->OverlapMultiByChannel(Ov, Mid, Rot, ECC_Visibility, FCollisionShape::MakeBox(FVector(205.f, 98.f, 70.f)), Q);
+			for (const FOverlapResult& O : Ov)
+			{
+				if (O.bBlockingHit && Cast<AElectroInstances>(O.GetActor()))
+				{
+					return true;
+				}
+			}
+			return false;
 		};
 		if (FVector::DistSquared2D(Next, DrivePos) > 1.f || DriveYaw != YawWas)
 		{

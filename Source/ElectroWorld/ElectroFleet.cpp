@@ -1,4 +1,5 @@
 #include "ElectroFleet.h"
+#include "Engine/OverlapResult.h"
 #include "ElectroHUD.h"
 #include "ElectroInstances.h"
 #include "ElectroStreet.h"
@@ -685,8 +686,13 @@ bool AElectroFleet::PlaceYard()
 			for (int32 i = 0; i < N && bClear; ++i)
 			{
 				const FVector Bay(C + FVector2D(Side) * ((i - (N - 1) * .5f) * Pitch), Z);
-				bClear = !GetWorld()->OverlapBlockingTestByChannel(Bay + FVector(0, 0, 115.f), FRotator(0.f, YawOf(FVector::ZeroVector, Fwd), 0.f).Quaternion(),
+				TArray<FOverlapResult> Ov;
+				GetWorld()->OverlapMultiByChannel(Ov, Bay + FVector(0, 0, 115.f), FRotator(0.f, YawOf(FVector::ZeroVector, Fwd), 0.f).Quaternion(),
 					ECC_Visibility, FCollisionShape::MakeBox(FVector(225.f, 105.f, 75.f)), Q);
+				for (const FOverlapResult& O : Ov)
+				{
+					bClear = bClear && !(O.bBlockingHit && Cast<AElectroInstances>(O.GetActor()));  // (the street's things; the ground: Fits)
+				}
 			}
 			if (!bClear)
 			{
@@ -1884,7 +1890,9 @@ void AElectroFleet::PlaceChargers()
 
 void AElectroFleet::ShowCab(UStaticMeshComponent* C, bool bShow) const
 {
-	static UMaterialInterface* Hidden = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_Hidden.M_Hidden"));
+	// (U73: held in the root set: a raw static pointer, it was gathered as garbage while no cab showed it, and the next
+	// switch to the seat wrote through it, a crash in SetMaterial at 0x400)
+	static UMaterialInterface* Hidden = [] { UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Fleet/M_Hidden.M_Hidden")); if (M) { M->AddToRoot(); } return M; }();
 	if (!C || !Hidden || !bOwnCab)
 	{
 		return;
