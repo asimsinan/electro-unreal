@@ -1,4 +1,7 @@
 #include "AutoShotSubsystem.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "Engine/GameViewportClient.h"
+#include "UnrealClient.h"
 #include "ElectroWorld.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -97,6 +100,13 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 		else
 		{
 			PC->ConsoleCommand(FString::Printf(TEXT("HighResShot %d filename=%s"), Mult, *Path));
+		}
+		if (GEngine && GEngine->GameViewport && GEngine->GameViewport->Viewport)  // (U69: the size the game really draws at)
+		{
+			const FIntPoint VS = GEngine->GameViewport->Viewport->GetSizeXY();
+			static IConsoleVariable* SP = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+			UE_LOG(LogElectro, Display, TEXT("AutoShot viewport %d x %d, high DPI %d, DPI scale %.2f, r.ScreenPercentage %.0f"), VS.X, VS.Y,
+				FPlatformApplicationMisc::IsHighDPIModeEnabled() ? 1 : 0, FPlatformApplicationMisc::GetDPIScaleFactorAtPoint(0.f, 0.f), SP ? SP->GetFloat() : -1.f);
 		}
 		UE_LOG(LogElectro, Display, TEXT("AutoShot: %s pawn %s camera %s %s"), *Path, PC->GetPawn() ? *PC->GetPawn()->GetClass()->GetName() : TEXT("none"), *PC->PlayerCameraManager->GetCameraLocation().ToString(), *PC->PlayerCameraManager->GetCameraRotation().ToString());
 		bShot = true;

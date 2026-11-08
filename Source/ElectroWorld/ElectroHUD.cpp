@@ -1,4 +1,9 @@
 #include "ElectroHUD.h"
+#include "Engine/GameViewportClient.h"
+#include "Widgets/SWindow.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "UnrealClient.h"
+#include "HAL/IConsoleManager.h"
 #include "GlobalRenderResources.h"
 #include "CanvasItem.h"
 #include "ElectroFleet.h"
@@ -131,6 +136,8 @@ void AElectroHUD::DrawFullMap(float Alpha)
 	float MX = 0.f, MY = 0.f;
 	if (PC && PC->GetMousePosition(MX, MY) && bDrag)  // panning: the map follows the mouse
 	{
+		MX /= UiK;
+		MY /= UiK;
 		const float Scale = Canvas->ClipY * MapZoom / Span;
 		const FVector2D Delta = FVector2D(MX, MY) - DragMouse;
 		bMoved |= Delta.Size() > 10.f;  // (a click on a trackpad moves a few pixels: not a drag)
@@ -238,6 +245,8 @@ void AElectroHUD::DrawPinCard()
 	if (const APlayerController* PC = GetOwningPlayerController())
 	{
 		PC->GetMousePosition(MX, MY);
+		MX /= UiK;
+		MY /= UiK;
 	}
 	auto Button = [&](const FString& Label, float BX, float BW, bool bMain, FBox2D& Box)
 	{
@@ -377,6 +386,56 @@ bool AElectroHUD::DrawLoading()
 void AElectroHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	// U69: on a Retina screen the game window at its full pixels: its size asked in points doubled once (the window as
+	// big on the screen as before), the 3D drawn at half of that and brought up by TSR (r.ScreenPercentage 50, its history
+	// at the output's size): as costly as before (about 30 frames a second in the cab), the edges at the screen's own
+	// pixels. Before, the game drew 1280 x 720 and the screen stretched it twice over: every edge in steps ("pürüz")
+	static bool bRetina = false;
+	if (!bRetina && !GIsEditor && GEngine && GEngine->GameViewport)
+	{
+		const float K = FPlatformApplicationMisc::IsHighDPIModeEnabled() ? FPlatformApplicationMisc::GetDPIScaleFactorAtPoint(0.f, 0.f) : 1.f;
+		if (K > 1.01f)
+		{
+			bRetina = true;
+			FVector2D VS;
+			GEngine->GameViewport->GetViewportSize(VS);
+			if (!GEngine->GameViewport->IsFullScreenViewport() && VS.X > 0.f)
+			{
+				FSystemResolution::RequestResolutionChange(FMath::RoundToInt(VS.X * K), FMath::RoundToInt(VS.Y * K), EWindowMode::Windowed);
+			}
+			for (const auto& [Name, Value] : {TPair<const TCHAR*, float>(TEXT("r.ScreenPercentage"), 50.f), TPair<const TCHAR*, float>(TEXT("r.TSR.History.ScreenPercentage"), 100.f)})
+			{
+				if (IConsoleVariable* V = IConsoleManager::Get().FindConsoleVariable(Name))
+				{
+					V->Set(Value, ECVF_SetByCode);
+				}
+			}
+			UE_LOG(LogElectro, Display, TEXT("Retina: backing scale %.1f, the window %.0f x %.0f px -> %.0f x %.0f px, 3D at 50 %%"), K, VS.X, VS.Y, VS.X * K, VS.Y * K);
+		}
+	}
+	// (the canvas's scale: the same backing scale)
+
+	// U69: laid out in points on a Retina screen: the canvas scaled by the backing scale, its size in points
+	UiK = FPlatformApplicationMisc::IsHighDPIModeEnabled() ? FMath::Max(1.f, FPlatformApplicationMisc::GetDPIScaleFactorAtPoint(0.f, 0.f)) : 1.f;
+	const float CX = Canvas->ClipX, CY = Canvas->ClipY;
+	const bool bScaled = UiK > 1.01f && Canvas->Canvas;
+	if (bScaled)
+	{
+		Canvas->ClipX = CX / UiK;
+		Canvas->ClipY = CY / UiK;
+		Canvas->Canvas->PushRelativeTransform(FScaleMatrix(FVector(UiK, UiK, 1.f)));
+	}
+	DrawHUDPoints();
+	if (bScaled)
+	{
+		Canvas->Canvas->PopTransform();
+		Canvas->ClipX = CX;
+		Canvas->ClipY = CY;
+	}
+}
+
+void AElectroHUD::DrawHUDPoints()
+{
 	if (bLoading && DrawLoading())
 	{
 		return;
@@ -676,7 +735,7 @@ void AElectroHUD::Press()
 	{
 		bDrag = true;
 		bMoved = false;
-		DragMouse = FVector2D(MX, MY);
+		DragMouse = FVector2D(MX, MY) / UiK;
 		DragCentre = Centre;
 	}
 }
@@ -799,6 +858,7 @@ void AElectroHUD::DrawFleetWorld()
 		{
 			return;
 		}
+		S /= UiK;
 		if (NN > 0 && (Ni - PinNext + NN) % NN < 16)
 		{
 			FHitResult Hit;
@@ -858,6 +918,7 @@ void AElectroHUD::DrawFleetWorld()
 		{
 			continue;
 		}
+		S /= UiK;
 		const FString T = bCh ? FString::Printf(TEXT("%s · şarjda %%%.0f"), *V.Id, FMath::FloorToFloat(F->SocOf(Vi, F->Minute()) / FMath::Max(F->Battery(), 1.f) * 100.f))
 			: V.bUnder ? V.Id + TEXT(" · tünelde") : V.Id;
 		const float Sz = FMath::Clamp(30000.f / D, .75f, .95f);

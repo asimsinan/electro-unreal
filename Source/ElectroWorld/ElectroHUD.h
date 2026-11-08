@@ -19,6 +19,10 @@ class ELECTROWORLD_API AElectroHUD : public AHUD
 public:
 	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
+	// U69: on a Retina screen the game draws at its full pixels (bAllowHighDPIInGameMode); the HUD is laid out in points,
+	// its canvas scaled by UiK (the screen's backing scale), the mouse and projected points divided by it
+	float UiK = 1.f;
+	void DrawHUDPoints();
 
 	bool IsMapOpen() const { return bMap; }
 	void ToggleMap();

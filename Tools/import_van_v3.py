@@ -105,6 +105,15 @@ for path in eal.list_assets(GAME, recursive=True):
     if isinstance(a, unreal.Texture2D):
         tex[a.get_name()] = a
 say("textures: " + ", ".join(sorted(tex)))
+# U69: the cab's pictures uncompressed in BC7 and always at full size: in the default BC1 (4 x 4 blocks of two colours)
+# and streamed, the thin seals, the light lines and the wheel's edges came out in blocks ("pürüz")
+for n_, t_ in tex.items():
+    if n_.startswith("cab_"):
+        t_.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_BC7)
+        t_.set_editor_property("never_stream", True)
+        t_.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_VEHICLE)
+        eal.save_loaded_asset(t_)
+say("cab textures: BC7, never streamed")
 col_t = next(t for n, t in tex.items() if "van3_color" in n)
 emit_t = next(t for n, t in tex.items() if "van3_emit" in n)
 mt = Mat("M_VanLit", GAME)
