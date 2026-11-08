@@ -402,6 +402,33 @@ int32 AElectroTraffic::NextLane(int32 Lane)
 
 static FIntPoint CarCell(const FVector& P) { return FIntPoint(FMath::FloorToInt(P.X / 1000.f), FMath::FloorToInt(P.Y / 1000.f)); }
 
+void AElectroTraffic::CarBodies(const FVector& P, float R, TArray<FElectroBody>& Out) const
+{
+	const FIntPoint A = CarCell(P - FVector(R, R, 0.f)), B = CarCell(P + FVector(R, R, 0.f));
+	for (int32 x = A.X; x <= B.X; ++x)
+	{
+		for (int32 y = A.Y; y <= B.Y; ++y)
+		{
+			if (const TArray<int32>* L = Grid.Find(FIntPoint(x, y)))
+			{
+				for (int32 i : *L)
+				{
+					const FCar& C = Cars[i];
+					if (FVector::DistSquared2D(C.Mid, P) < R * R)
+					{
+						FElectroBody Bd;
+						Bd.Mid = C.Mid;
+						Bd.Fwd = C.Fwd;
+						Bd.HalfLen = KindLen.IsValidIndex(C.Kind) ? KindLen[C.Kind] * .5f : 230.f;
+						Bd.HalfW = KindHalfW.IsValidIndex(C.Kind) ? KindHalfW[C.Kind] : 95.f;
+						Out.Add(Bd);
+					}
+				}
+			}
+		}
+	}
+}
+
 bool AElectroTraffic::Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const
 {
 	const FVector To = From + Dir * Len;
@@ -630,14 +657,19 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 		{
 			bStop = bStop || InFront(V - Fwd * 320.f, 210.f) || InFront(V, 210.f);
 		}
-		// a van's route across its way: on it, it never stops (it gets across); before it, it waits while a van is
-		// within 50 m of where it would cross
+		// a van's route across its way: on it, it never waits to cross (it gets across), but for what is right in front of
+		// it it stops still (U67: on a route's cell it had stopped for nothing, through a van or someone in front: "hiçbir
+		// araç hiçbir aracın içinden geçememeli"); before it, it waits while a van is within 50 m of where it would cross
 		if (Fleet.IsValid())
 		{
 			const TSet<FIntPoint>& Route = Fleet->RouteCells();
 			if (Route.Contains(AElectroFleet::RouteCell(Pos)))
 			{
-				Stop[i] = false;
+				if (!bStop && bCam && Crowd.IsValid() && FVector::DistSquared2D(Pos, Cam) < 15000.f * 15000.f)
+				{
+					bStop = Crowd->Blocking(Pos + Fwd * 200.f, Fwd, Reach - 200.f, 150.f);
+				}
+				Stop[i] = bStop;
 				continue;
 			}
 			const FVector Cross = Pos + Fwd * 600.f;
@@ -987,6 +1019,18 @@ void AElectroCrowd::BeginPlay()
 	{
 		GroundQ.AddIgnoredActor(*It);
 	}
+	// U67: what a walker keeps off: the city and its props (the people had walked through the benches, bins, bollards
+	// and parked cars, which the ground's query leaves out); the vehicles that move are kept off by their bodies
+	WallQ = FCollisionQueryParams(TEXT("ElectroCrowdWall"), true, this);
+	for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
+	{
+		WallQ.AddIgnoredActor(*It);
+	}
+	for (TActorIterator<AElectroFleet> It(GetWorld()); It; ++It)
+	{
+		WallQ.AddIgnoredActor(*It);
+	}
+	bOldWalk = FParse::Param(FCommandLine::Get(), TEXT("CrowdOld"));
 	// the walks' heights (the street data's) onto the city's ground as built, as the lanes' (AElectroTraffic::Spawn):
 	// where the data's was off by more than the feet's trace reaches (60 cm), people sank into the street
 	{
@@ -1558,6 +1602,105 @@ void AElectroCrowd::TurnBack(FWalker& W)
 	Swap(W.RoomR, W.RoomL);
 }
 
+void AElectroCrowd::Constrain(FWalker& W, const FVector& Pos, const FVector& Dir, FVector& At)
+{
+	// U67: never inside a vehicle: out of each body grown by 35 cm, the short way, along its walk (its distance along it)
+	// and across it (its place across), so it stays there ("hiçbir yaya hiçbir aracın içinden geçememeli")
+	const FVector Right = FVector(-Dir.Y, Dir.X, 0).GetSafeNormal();
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		for (const FElectroBody& Bd : NearBodies)
+		{
+			const FVector2D F2(Bd.Fwd.X, Bd.Fwd.Y), R2(-Bd.Fwd.Y, Bd.Fwd.X);
+			const FVector2D Q = FVector2D(At) - FVector2D(Bd.Mid);
+			const float A = FVector2D::DotProduct(Q, F2), B = FVector2D::DotProduct(Q, R2);
+			const float HL = Bd.HalfLen + 35.f, HW = Bd.HalfW + 35.f;
+			if (FMath::Abs(A) >= HL || FMath::Abs(B) >= HW)
+			{
+				continue;
+			}
+			const float PA = HL - FMath::Abs(A), PB = HW - FMath::Abs(B);
+			const FVector2D Push = PA < PB ? F2 * (FMath::Sign(A == 0.f ? 1.f : A) * PA) : R2 * (FMath::Sign(B == 0.f ? 1.f : B) * PB);
+			const FVector P3(Push.X, Push.Y, 0.f);
+			W.S += FVector::DotProduct(P3, Dir) * W.Dir;  // (Dir is the walk's way times W.Dir)
+			const float dOff = FVector::DotProduct(P3, Right);
+			W.OffNow += dOff;
+			W.Aside += dOff;
+			At += P3;
+		}
+	}
+	(void)Pos;
+}
+
+void AElectroCrowd::Stats(float Dt)
+{
+	// U67, -CrowdStats: within 40 m of the camera, every half second: people closer than 45 cm to another, inside a
+	// vehicle's body, or in a prop (15 cm round the knee); every frame: how much the feet slide (|real pace - the
+	// animation's| plus the pace across the facing, cm/s); turning back, and turning back again within 10 s
+	static float CheckIn = 0.f, LogIn = 10.f, Frames = 0.f, SlideSum = 0.f, Checks = 0.f;
+	static int32 PP = 0, PV = 0, PO = 0, Flips = 0, Short = 0, Seen = 0;
+	const float Now = GetWorld()->GetTimeSeconds();
+	CheckIn -= Dt;
+	LogIn -= Dt;
+	const bool bCheck = CheckIn <= 0.f;
+	if (bCheck)
+	{
+		CheckIn = .5f;
+		Checks += 1.f;
+	}
+	TArray<FVector> Near3;
+	for (FWalker& W : People)
+	{
+		if (!W.Comp->GetVisibleFlag() || W.bSnap)
+		{
+			W.LastDir = W.Dir;
+			continue;
+		}
+		const FVector L = W.Comp->GetComponentLocation();
+		if (FVector::DistSquared2D(L, CamAt) > 4000.f * 4000.f)
+		{
+			W.LastDir = W.Dir;
+			continue;
+		}
+		if (W.Dir != W.LastDir)
+		{
+			++Flips;
+			Short += Now - W.LastFlip < 10.f;
+			W.LastFlip = Now;
+			W.LastDir = W.Dir;
+		}
+		const float FaceYaw = FMath::DegreesToRadians(W.Comp->GetComponentRotation().Yaw - MeshYaw);
+		const FVector2f Face(FMath::Cos(FaceYaw), FMath::Sin(FaceYaw)), Side(-Face.Y, Face.X);
+		const float Anim = W.Comp->GetPlayRate() * AnimSpeed;
+		SlideSum += FMath::Abs(FVector2f::DotProduct(W.VelNow, Face) - Anim) + FMath::Abs(FVector2f::DotProduct(W.VelNow, Side));
+		Frames += 1.f;
+		if (bCheck)
+		{
+			++Seen;
+			for (const FVector& O : Near3)
+			{
+				PP += FVector::DistSquared2D(O, L) < 45.f * 45.f && FMath::Abs(O.Z - L.Z) < 150.f;
+			}
+			Near3.Add(L);
+			for (const FElectroBody& Bd : NearBodies)
+			{
+				const FVector2D Q = FVector2D(L) - FVector2D(Bd.Mid), F2(Bd.Fwd.X, Bd.Fwd.Y), R2(-Bd.Fwd.Y, Bd.Fwd.X);
+				PV += FMath::Abs(FVector2D::DotProduct(Q, F2)) < Bd.HalfLen && FMath::Abs(FVector2D::DotProduct(Q, R2)) < Bd.HalfW;
+			}
+			PO += GetWorld()->OverlapAnyTestByChannel(L + FVector(0, 0, 70.f), FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(15.f), WallQ);
+		}
+	}
+	if (LogIn <= 0.f)
+	{
+		UE_LOG(LogElectro, Display, TEXT("CrowdStats%s: %.1f people near on average; per check: %.2f too close to another, %.2f inside a vehicle, %.2f in a prop; feet slide %.1f cm/s; turned back %d times, %d of them within 10 s of the last"),
+			bOldWalk ? TEXT(" (old)") : TEXT(""), Checks > 0.f ? Seen / Checks : 0.f, Checks > 0.f ? PP / Checks : 0.f, Checks > 0.f ? PV / Checks : 0.f,
+			Checks > 0.f ? PO / Checks : 0.f, Frames > 0.f ? SlideSum / Frames : 0.f, Flips, Short);
+		LogIn = 10.f;
+		Frames = SlideSum = Checks = 0.f;
+		PP = PV = PO = Flips = Short = Seen = 0;
+	}
+}
+
 void AElectroCrowd::Place(FWalker& W)
 {
 	FVector Pos, Dir;
@@ -1588,7 +1731,7 @@ void AElectroCrowd::Place(FWalker& W)
 			float Last = 0.f, LastZ = Line;
 			for (const float D : {40.f, 80.f, 120.f, 160.f, 200.f, 260.f, 320.f, 400.f, 500.f})
 			{
-				if (GetWorld()->LineTraceSingleByChannel(Hit, Knee + Out * Last, Knee + Out * D, ECC_Visibility, GroundQ))
+				if (GetWorld()->LineTraceSingleByChannel(Hit, Knee + Out * Last, Knee + Out * D, ECC_Visibility, bOldWalk ? GroundQ : WallQ))
 				{
 					return FMath::Max(Last + Hit.Distance - 35.f, 0.f);
 				}
@@ -1615,9 +1758,71 @@ void AElectroCrowd::Place(FWalker& W)
 	}
 	// (moving there at up to 2.5 m/s: the room is traced anew every half second and changes at once, a lamp post or a
 	// kerb's corner passed; clamped at once it had jumped up to 2 m in a frame)
-	const float Off = FMath::Clamp(W.Side + W.Aside, -W.RoomL, W.RoomR);
-	W.OffNow = W.bSnap || W.EscT > 0.f ? Off : FMath::FInterpConstantTo(W.OffNow, Off, StepDt, 250.f);
-	const FVector At = Pos + Right * W.OffNow;
+	// U67: an obstacle ahead on its own line (a prop, a vehicle's body): it steps round it, to the side it is not on,
+	// or the side with the room; probed about every 0.12 s near the camera
+	if (!bOldWalk)
+	{
+		W.ObT = FMath::Max(W.ObT - StepDt, 0.f);
+		W.ProbeIn -= StepDt;
+		if (W.ProbeIn <= 0.f && W.EscT <= 0.f && FVector::DistSquared2D(Pos, CamAt) < 6000.f * 6000.f)
+		{
+			W.ProbeIn = .12f;
+			W.ObDist = 1e9f;
+			const FVector Here = Pos + Right * W.OffNow;
+			const float Len = 90.f + FMath::Max(W.PaceNow, 0.f) * .9f;
+			float Lat = 0.f;  // (where the obstacle is across its way: + right)
+			FHitResult PHit;
+			const FVector Knee = Here + FVector(0, 0, W.Lift + 60.f);
+			if (GetWorld()->SweepSingleByChannel(PHit, Knee, Knee + Dir * Len, FQuat::Identity, ECC_Visibility, FCollisionShape::MakeSphere(25.f), WallQ)
+				&& PHit.ImpactNormal.Z < .7f)  // (not a kerb's top or a ramp)
+			{
+				W.ObDist = PHit.Distance;
+				Lat = FVector::DotProduct(PHit.ImpactPoint - Here, Right);
+			}
+			for (const FElectroBody& Bd : NearBodies)  // (the vehicles: the walker's line against the body grown by 40 cm)
+			{
+				const FVector2D F2(Bd.Fwd.X, Bd.Fwd.Y), R2(-Bd.Fwd.Y, Bd.Fwd.X);
+				for (float D = 0.f; D <= Len; D += 20.f)
+				{
+					const FVector2D Q = FVector2D(Here + Dir * D) - FVector2D(Bd.Mid);
+					if (FMath::Abs(FVector2D::DotProduct(Q, F2)) < Bd.HalfLen + 40.f && FMath::Abs(FVector2D::DotProduct(Q, R2)) < Bd.HalfW + 40.f)
+					{
+						if (D < W.ObDist)
+						{
+							W.ObDist = D;
+							Lat = FVector::DotProduct(Bd.Mid - Here, Right);
+						}
+						break;
+					}
+				}
+			}
+			if (W.ObDist < 1e8f)
+			{
+				const float RoomRight = W.RoomR - W.OffNow, RoomLeft = W.RoomL + W.OffNow;
+				float Sg = W.ObWant != 0.f ? FMath::Sign(W.ObWant) : (FMath::Abs(Lat) > 15.f ? -FMath::Sign(Lat) : (RoomRight >= RoomLeft ? 1.f : -1.f));
+				if ((Sg > 0.f ? RoomRight : RoomLeft) < 50.f && (Sg > 0.f ? RoomLeft : RoomRight) > 50.f)
+				{
+					Sg = -Sg;  // (no room that side: the other)
+				}
+				W.ObWant = Sg * FMath::Min(FMath::Abs(W.ObWant) + 40.f, 220.f);
+				W.ObT = 1.5f;
+			}
+		}
+		if (W.ObT <= 0.f)
+		{
+			W.ObWant = 0.f;
+			W.ObDist = 1e9f;
+		}
+		W.ObAside = W.bSnap ? W.ObWant : FMath::FInterpConstantTo(W.ObAside, W.ObWant, StepDt, 110.f);
+	}
+	// (U67: across at most 1.2 m/s, a side step's pace: at 2.5 m/s it had slid sideways)
+	const float Off = FMath::Clamp(W.Side + W.Aside + (bOldWalk ? 0.f : W.ObAside), -W.RoomL, W.RoomR);
+	W.OffNow = W.bSnap || W.EscT > 0.f ? Off : FMath::FInterpConstantTo(W.OffNow, Off, StepDt, bOldWalk ? 250.f : 120.f);
+	FVector At = Pos + Right * W.OffNow;
+	if (!bOldWalk)
+	{
+		Constrain(W, Pos, Dir, At);
+	}
 	// the walk's line runs straight between its points, the ground does not (a hump, the kerb's slope): the feet on the
 	// city's triangles, traced from 60 cm over the feet (a kerb or a step up, not an awning or a balcony over the head;
 	// from 1.2 m over the line when just placed) to 4 m under, eased (no step)
@@ -1636,9 +1841,41 @@ void AElectroCrowd::Place(FWalker& W)
 	}
 	W.Lift = W.bSnap ? W.Want : FMath::FInterpTo(W.Lift, W.Want, StepDt, 8.f);
 	W.bSnap = false;
+	// U67: how fast it really moves (eased over about a tenth of a second): its feet's pace and its facing follow it
+	const bool bWasLast = W.bLast;
+	if (W.bLast && StepDt > 0.f)
+	{
+		const FVector2f V((At.X - W.LastAt.X) / StepDt, (At.Y - W.LastAt.Y) / StepDt);
+		if (V.Size() < 700.f)  // (more: a jump, a new place)
+		{
+			W.VelNow += (V - W.VelNow) * (1.f - FMath::Exp(-StepDt * 10.f));
+		}
+	}
+	else
+	{
+		W.VelNow = FVector2f(Dir.X, Dir.Y) * W.PaceNow;
+	}
+	W.SpeedNow = W.VelNow.Size();
+	W.LastAt = At;
+	W.bLast = true;
 	// facing where it goes (its walk, or the way out of the van's), turned there at most 600 deg/s (U62.20)
-	const float Want = W.EscT > 0.f ? FMath::RadiansToDegrees(FMath::Atan2(W.EscDir.Y, W.EscDir.X)) : FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
-	W.Yaw = W.bYaw ? FMath::FixedTurn(W.Yaw, Want, 600.f * StepDt) : Want;
+	float Want = W.EscT > 0.f ? FMath::RadiansToDegrees(FMath::Atan2(W.EscDir.Y, W.EscDir.X)) : FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X));
+	float TurnRate = 600.f;
+	if (!bOldWalk && W.EscT <= 0.f)
+	{
+		// (U67: where it really goes when it moves, a step aside too: facing its walk while it moved across it, it had
+		// slid sideways; standing, it turns to its walk slowly)
+		if (W.SpeedNow > 30.f)
+		{
+			Want = FMath::RadiansToDegrees(FMath::Atan2(W.VelNow.Y, W.VelNow.X));
+			TurnRate = 300.f;
+		}
+		else
+		{
+			TurnRate = 90.f;
+		}
+	}
+	W.Yaw = W.bYaw && bWasLast ? FMath::FixedTurn(W.Yaw, Want, TurnRate * StepDt) : Want;
 	W.bYaw = true;
 	W.Comp->SetWorldLocationAndRotation(At + FVector(0, 0, W.Lift), FRotator(0.f, W.Yaw + MeshYaw, 0.f));
 }
@@ -1772,6 +2009,31 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	}
 	const APawn* Player = GetWorld()->GetFirstPlayerController() ? GetWorld()->GetFirstPlayerController()->GetPawn() : nullptr;
 	const FVector Me = Player ? Player->GetActorLocation() - FVector(0, 0, 165.f) : FVector(1e9);  // the feet (the pawn is the eyes)
+	// U67: every vehicle's body near the camera (the fleet's vans, the driven one too, and the traffic's cars): kept off
+	NearBodies.Reset();
+	static const bool bStatsOn = FParse::Param(FCommandLine::Get(), TEXT("CrowdStats"));
+	if (!bOldWalk || bStatsOn)  // (-CrowdOld -CrowdStats: gathered, for the count only)
+	{
+		for (TActorIterator<AElectroFleet> It(GetWorld()); It; ++It)
+		{
+			for (int32 v = 0; v < It->Vehicles().Num(); ++v)
+			{
+				if (const UStaticMeshComponent* T = It->TruckOf(v); T && T->IsVisible() && FVector::DistSquared2D(T->GetComponentLocation(), Cam) < 7000.f * 7000.f)
+				{
+					FElectroBody Bd;
+					Bd.Mid = T->GetComponentLocation();
+					Bd.Fwd = FRotator(0.f, T->GetComponentRotation().Yaw, 0.f).Vector();
+					Bd.HalfLen = 215.f;
+					Bd.HalfW = 105.f;
+					NearBodies.Add(Bd);
+				}
+			}
+		}
+		for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
+		{
+			It->CarBodies(Cam, 7000.f, NearBodies);
+		}
+	}
 	static TWeakObjectPtr<AElectroFleet> FleetRef;
 	if (!FleetRef.IsValid())
 	{
@@ -1821,6 +2083,10 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		if (Traffic.IsValid() && Traffic->Blocking(L, Fwd, 140.f, 60.f))
 		{
 			Pace[i] = 0.f;
+		}
+		if (!bOldWalk && W.ObDist < 160.f)  // (U67: an obstacle ahead: slower as it comes near, standing 45 cm short)
+		{
+			Pace[i] = FMath::Min(Pace[i], FMath::Max(W.ObDist - 45.f, 0.f) * 1.4f);
 		}
 		for (const TPair<FVector, FVector>& Van : Vans)  // a van near: out of its way, waiting if it is right in front
 		{
@@ -1977,7 +2243,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 				else
 				{
 					TurnBack(W);
-					W.TurnIn = 2.f;
+					W.TurnIn = bOldWalk ? 2.f : 10.f;  // (U67: and again within 10 s it stands: "kısa mesafeler arasında git gel")
 				}
 			}
 		}
@@ -1985,9 +2251,19 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		{
 			Pace[i] = 0.f;
 		}
-		W.S += W.Dir * Pace[i] * Dt;
-		W.PaceNow = FMath::FInterpTo(W.PaceNow, Pace[i], Dt, 6.f);
-		const float Moving = W.EscT > 0.f ? W.Rush : FMath::Abs(W.PaceNow);
+		if (bOldWalk || W.EscT > 0.f)
+		{
+			W.S += W.Dir * Pace[i] * Dt;
+			W.PaceNow = FMath::FInterpTo(W.PaceNow, Pace[i], Dt, 6.f);
+		}
+		else
+		{
+			// (U67: its pace changes as a walker's does, up 2.5 m/s², down 4.5 m/s², and it moves at that pace: at once to
+			// the new pace while its feet eased to it, it had slid)
+			W.PaceNow += FMath::Clamp(Pace[i] - W.PaceNow, -450.f * Dt, 250.f * Dt);
+			W.S += W.Dir * W.PaceNow * Dt;
+		}
+		const float Moving = bOldWalk ? (W.EscT > 0.f ? W.Rush : FMath::Abs(W.PaceNow)) : W.SpeedNow;
 		if (W.Comp->GetVisibleFlag() && FMath::Abs(Moving / AnimSpeed - W.Comp->GetPlayRate()) > .03f)  // (the feet at its pace: standing still, not walking on the spot)
 		{
 			W.Comp->SetPlayRate(Moving / AnimSpeed);
@@ -2011,9 +2287,84 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			W.bSnap = true;
 			W.Flee = W.Rush = W.EscT = 0.f;
 			W.bYaw = false;
+			W.bLast = false;
+			W.ObAside = W.ObWant = W.ObT = 0.f;
+			W.ObDist = 1e9f;
+			W.SpeedNow = W.V;
 			W.Comp->SetPlayRate(W.V / AnimSpeed);
 		}
 		Place(W);
+	}
+	// U67: nobody inside another: pairs closer than 55 cm pushed apart, each half the way, along its walk and across it
+	// (its place across kept there, so they do not drift back into each other)
+	if (!bOldWalk)
+	{
+		TMap<FIntPoint, TArray<int32>> Cl;
+		for (int32 i = 0; i < People.Num(); ++i)
+		{
+			const FWalker& W = People[i];
+			if (W.Comp->GetVisibleFlag() && FVector::DistSquared2D(W.LastAt, Cam) < 6000.f * 6000.f)
+			{
+				Cl.FindOrAdd(FIntPoint(FMath::FloorToInt(W.LastAt.X / 100.f), FMath::FloorToInt(W.LastAt.Y / 100.f))).Add(i);
+			}
+		}
+		for (const TPair<FIntPoint, TArray<int32>>& Cell : Cl)
+		{
+			for (int32 i : Cell.Value)
+			{
+				for (int32 dx = 0; dx <= 1; ++dx)
+				{
+					for (int32 dy = -1; dy <= 1; ++dy)
+					{
+						if (dx == 0 && dy < 0)
+						{
+							continue;
+						}
+						const TArray<int32>* Other = Cl.Find(Cell.Key + FIntPoint(dx, dy));
+						if (!Other)
+						{
+							continue;
+						}
+						for (int32 j : *Other)
+						{
+							if ((dx == 0 && dy == 0 && j <= i))
+							{
+								continue;
+							}
+							FWalker& A = People[i];
+							FWalker& B = People[j];
+							FVector G = B.LastAt - A.LastAt;
+							G.Z = 0.f;
+							const float Gd = G.Size();
+							if (Gd >= 55.f || FMath::Abs(B.LastAt.Z - A.LastAt.Z) > 150.f)
+							{
+								continue;
+							}
+							const FVector N = Gd > 1.f ? G / Gd : FVector(1.f, 0.f, 0.f);
+							const float Half = (55.f - Gd) * .5f;
+							for (const auto& [Wk, Sg] : {TPair<FWalker*, float>(&A, -1.f), TPair<FWalker*, float>(&B, 1.f)})
+							{
+								FVector WP, WD;
+								Walks[Wk->Walk].At(Wk->S, WP, WD);
+								const FVector Dd = WD * Wk->Dir, Rt = FVector(-Dd.Y, Dd.X, 0.f).GetSafeNormal();
+								const FVector Push = N * (Sg * Half);
+								Wk->S += FVector::DotProduct(Push, Dd) * Wk->Dir;
+								const float dOff = FVector::DotProduct(Push, Rt);
+								Wk->OffNow += dOff;
+								Wk->Aside += dOff;
+								Wk->LastAt += Push;
+								Wk->Comp->SetWorldLocation(Wk->Comp->GetComponentLocation() + Push);
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+	static const bool bStats = FParse::Param(FCommandLine::Get(), TEXT("CrowdStats"));
+	if (bStats)
+	{
+		Stats(Dt);
 	}
 	Dress(Dt);
 }
@@ -2116,7 +2467,7 @@ void AElectroCrowd::Dress(float Dt)
 		Nr.Actor->SetActorLocationAndRotation(W.Comp->GetComponentLocation(), W.Comp->GetComponentRotation());
 		if (Nr.Body)  // (U62.9: at its pace; standing, MetaHuman Creator's stand)
 		{
-			const float P = W.EscT > 0.f ? W.Rush : FMath::Abs(W.PaceNow);
+			const float P = bOldWalk ? (W.EscT > 0.f ? W.Rush : FMath::Abs(W.PaceNow)) : W.SpeedNow;  // (U67: how fast it really moves)
 			const int32 Want = P < 15.f ? 0 : (P > 300.f && MetaHumanRun ? 2 : 1);  // (stand, walk, run: U62.20)
 			if (Want != Nr.Anim && (Want != 0 || P < 15.f) && (Nr.Anim != 0 || P > 30.f))
 			{

@@ -28,6 +28,13 @@ struct FElectroPath
 // Reads "lanes" or "walks" of Content/Data/street.json.
 bool ElectroLoadPaths(const FString& Key, TArray<FElectroPath>& Out);
 
+// U67: a vehicle's body on the ground, for the people (its middle, heading, half length and half width, cm)
+struct FElectroBody
+{
+	FVector Mid = FVector::ZeroVector, Fwd = FVector::ForwardVector;
+	float HalfLen = 230.f, HalfW = 100.f;
+};
+
 // The moving traffic: cars along the right-hand lanes at the lane's speed, one instanced component per kind, all moved
 // every frame. At a lane's end a car takes a lane starting within 12 m (not the way back), else starts again elsewhere.
 // None on the lanes the fleet's vans drive (AElectroFleet::RouteCells). Nobody passes through anybody: a car waits
@@ -49,6 +56,8 @@ public:
 	bool Blocking(const FVector& From, const FVector& Dir, float Len, float HalfWidth) const;
 	// how far to move a body at P (radius R, cm) to be clear of the cars
 	FVector PushOut(const FVector& P, float R) const;
+	// U67: the cars' bodies within R cm of P (for the people)
+	void CarBodies(const FVector& P, float R, TArray<FElectroBody>& Out) const;
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UStaticMesh>> Kinds;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<float> Weights;  // how often each kind
@@ -190,6 +199,16 @@ private:
 		FVector2f EscDir = FVector2f::ZeroVector;
 		float Yaw = 0.f;
 		bool bYaw = false;
+		// U67: where it stood last frame and how fast it really moves (eased): its feet and its facing follow that, not
+		// the walk's pace ("yayalar hareket ederken sürüklenmemeli"); an obstacle ahead (a prop, a vehicle): the step
+		// round it (cm, right +) and for how long yet; when it last turned back (s ago: no turning back again soon)
+		FVector LastAt = FVector::ZeroVector;
+		FVector2f VelNow = FVector2f::ZeroVector;
+		float SpeedNow = 0.f;
+		float ObAside = 0.f, ObWant = 0.f, ObT = 0.f, ProbeIn = 0.f, ObDist = 1e9f;
+		float LastDir = 1.f, LastFlip = -99.f;  // (-CrowdStats: when it last turned back)
+		float SinceTurn = 99.f;
+		bool bLast = false;
 		TObjectPtr<USkeletalMeshComponent> Comp;
 		int32 Body = 0;  // which of Bodies (U57: which MetaHuman)
 		TArray<FLinearColor> Colours;  // U57: its clothes' two colours each, in PersonParts' order
@@ -222,6 +241,11 @@ private:
 	bool bHidden = false;
 	float StepDt = 0.f;
 	FCollisionQueryParams GroundQ;  // the city's triangles only: not the props, the cars, the people
+	FCollisionQueryParams WallQ;  // U67: the city and its props (benches, bins, bollards, parked cars): what a walker keeps off
+	TArray<FElectroBody> NearBodies;  // U67: the vehicles near the camera this frame (the fleet's vans, the traffic's cars)
+	bool bOldWalk = false;  // -CrowdOld: as before U67 (for the comparison)
+	void Constrain(FWalker& W, const FVector& Pos, const FVector& Dir, FVector& At);  // U67: out of the vehicles
+	void Stats(float Dt);  // U67, -CrowdStats: overlaps, sliding and turning back, logged every 10 s
 	FRandomStream Rng{1923};
 };
 

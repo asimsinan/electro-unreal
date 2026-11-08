@@ -88,6 +88,10 @@ public:
 		FVector Last = FVector::ZeroVector;
 		bool bSeen = false;
 		float Lag = 0.f;  // plan minutes behind the timetable: waited for someone in front
+		// U67: how fast its own time runs (0 waiting, 1 the timetable's, 1.5 making up a wait), eased: no stop and go from
+		// one frame to the next; how long it holds after what was in front has gone; its heading, eased
+		float Flow = 1.f, HoldFor = 0.f;
+		bool bYawSet = false;
 		float Off = 160.f;  // cm right of the route's line (the right-hand lane, less where walls come close)
 		bool bMoving = false;  // on its way (not standing at a stop or in the yard): a van behind waits for it
 	};

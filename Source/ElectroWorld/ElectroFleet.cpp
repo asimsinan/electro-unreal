@@ -1299,7 +1299,15 @@ void AElectroFleet::Tick(float DeltaSeconds)
 		const FSample& B = S[Hi];
 		const float F = Hi > Lo ? FMath::Clamp((Tv - A.T) / FMath::Max(B.T - A.T, 1e-6f), 0.f, 1.f) : 0.f;
 		V.Pos = FMath::Lerp(A.P, B.P, F);
-		V.Yaw = B.T > A.T && FVector::Dist2D(A.P, B.P) > 1.f ? A.Yaw : (Lo > 0 ? A.Yaw : B.Yaw);
+		{
+			// (U67: the heading turned from one sample's to the next along the way, and eased: it had snapped round every
+			// 8 m on a curve, the van shaking as it went, "araçlar yoldayken titrememeli")
+			const bool bMove = B.T > A.T && FVector::Dist2D(A.P, B.P) > 1.f;
+			const float Raw = bMove ? A.Yaw + FMath::FindDeltaAngleDegrees(A.Yaw, B.Yaw) * F : (Lo > 0 ? A.Yaw : B.Yaw);
+			const float Step = FMath::FindDeltaAngleDegrees(V.Yaw, Raw);
+			V.Yaw = V.bYawSet && FMath::Abs(Step) < 60.f ? V.Yaw + Step * (1.f - FMath::Exp(-DeltaSeconds * 8.f)) : Raw;
+			V.bYawSet = true;
+		}
 		V.bUnder = A.bUnder && B.bUnder;
 		if (!bYard && (Tv <= S[0].T || Tv >= S.Last().T))  // at the depot (no yard found), before the day and after it: one behind the other, 9 m apart
 		{
@@ -1369,7 +1377,12 @@ void AElectroFleet::Tick(float DeltaSeconds)
 							&& FVector::DotProduct(O.Comp->GetForwardVector(), Fwd) > .5f);
 				}
 			}
-			V.Lag = bBlocked ? FMath::Min(V.Lag + DeltaSeconds * Rate, 30.f) : FMath::Max(0.f, V.Lag - DeltaSeconds * Rate * .5f);
+			// (U67: held 0.6 s after what was in front has gone, and its time eased down to a stop and up again: it had
+			// stopped and gone from frame to frame while someone walked at the edge of its box)
+			V.HoldFor = bBlocked ? .6f : FMath::Max(V.HoldFor - DeltaSeconds, 0.f);
+			const float FlowWant = V.HoldFor > 0.f ? 0.f : 1.f + .5f * FMath::Clamp(V.Lag / .05f, 0.f, 1.f);
+			V.Flow += FMath::Clamp(FlowWant - V.Flow, -1.6f * DeltaSeconds, 1.f * DeltaSeconds);
+			V.Lag = FMath::Clamp(V.Lag + DeltaSeconds * Rate * (1.f - V.Flow), 0.f, 30.f);
 		}
 		else if (bPlaying && Min >= End)
 		{

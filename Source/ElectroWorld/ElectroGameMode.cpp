@@ -188,6 +188,14 @@ void AElectroFlyPawn::Show(bool bOn)
 void AElectroFlyPawn::Cockpit(bool bOn)
 {
 	bCockpit = bOn;
+	// U66: no motion blur from the seat: the turning steering wheel was smeared into a grey disc ("dönünce de kalite
+	// gidiyor"); behind the van the blur stays
+	if (Cam)
+	{
+		Cam->PostProcessSettings.bOverride_MotionBlurAmount = bOn;
+		Cam->PostProcessSettings.MotionBlurAmount = 0.f;
+		Cam->PostProcessBlendWeight = 1.f;
+	}
 	AElectroFleet* F = Fleet();
 	UStaticMeshComponent* T = F && DriveVi >= 0 ? F->TruckOf(DriveVi) : nullptr;
 	if (bOn && T && !SteeringWheel)  // the steering wheel (make_cab.py's), at the van's hub
@@ -1307,12 +1315,28 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	DriveSpeed = FMath::Clamp(DriveSpeed + Acc * Dt, -330.f, Max);
 	DriveSound(Dt, Acc);
 	// the wheels turn up to 32° at a crawl, 9° at 50 km/h, 6° from 58 km/h, and back when let go; a 3 m wheelbase
-	Wheel = FMath::FInterpTo(Wheel, Steer * FMath::Lerp(32.f, 6.f, FMath::Clamp(FMath::Abs(DriveSpeed) / 1600.f, 0.f, 1.f)), Dt, 5.f);
+	// (U66: and no faster than 25°/s, the steering wheel's 300°/s at its ratio of 12, a driver's brisk hand: eased only,
+	// the wheel had spun at up to 1.900°/s, "direksiyon aşırı hızlı dönüyor")
+	{
+		const float Want = Steer * FMath::Lerp(32.f, 6.f, FMath::Clamp(FMath::Abs(DriveSpeed) / 1600.f, 0.f, 1.f));
+		const float Eased = FMath::FInterpTo(Wheel, Want, Dt, 5.f);
+		Wheel += FMath::Clamp(Eased - Wheel, -25.f * Dt, 25.f * Dt);
+	}
 	DriveYaw += FMath::RadiansToDegrees(DriveSpeed / 300.f * FMath::Tan(FMath::DegreesToRadians(Wheel))) * Dt;
 	const FVector Fwd = FRotator(0.f, DriveYaw, 0.f).Vector();
 	const FVector Rt(-Fwd.Y, Fwd.X, 0.f);
 	FCollisionQueryParams Q(TEXT("ElectroDrive"), true, this);
 	Q.AddIgnoredActor(F);
+	// (U67: not the people or the traffic's cars: someone walking by had pushed the van sideways off them, standing too,
+	// and the view from the seat shook, "aracın titrediğini gördüm"; they stop it ahead instead, below)
+	for (TActorIterator<AElectroCrowd> It(GetWorld()); It; ++It)
+	{
+		Q.AddIgnoredActor(*It);
+	}
+	for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
+	{
+		Q.AddIgnoredActor(*It);
+	}
 	FHitResult Hit;
 	FVector Next = DrivePos + Fwd * DriveSpeed * Dt;
 	// a wall, a post or a car at bumper height ahead (or behind, backing): it stops
@@ -1338,10 +1362,12 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		Crowd->PutAhead(DrivePos, Fwd * Dir, CrowdAhead);
 		CrowdAhead = 0;
 	}
-	if (Crowd)
+	static const bool bCrowdOld = FParse::Param(FCommandLine::Get(), TEXT("CrowdOld"));
+	if (Crowd && (bCrowdOld || FMath::Abs(DriveSpeed) > 50.f || Throttle != 0.f))
 	{
 		// whoever is in its way, from 1.5 m behind its rear to where it is in 2.5 seconds (at least 6 m past the nose),
-		// 1.5 m each side of its line: they get out of it; standing too (nobody walks into a van that waits)
+		// 1.5 m each side of its line: they get out of it (U67: only while it moves or is about to: standing, they had
+		// fled it and turned back, to and fro beside it; standing, it is an obstacle they walk round, AElectroCrowd)
 		Crowd->Clear(DrivePos - Fwd * (Dir * 400.f), Fwd * Dir, 650.f + FMath::Max(600.f, FMath::Abs(DriveSpeed) * 2.5f), 150.f);
 	}
 	bool bInWay = Crowd && Crowd->Blocking(Nose, Fwd * Dir, FMath::Abs(DriveSpeed) * Dt + 150.f, 120.f);
