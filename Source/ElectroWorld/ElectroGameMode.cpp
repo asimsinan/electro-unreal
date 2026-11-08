@@ -1458,7 +1458,9 @@ void AElectroFlyPawn::DriveTick(float Dt)
 			MirrorTurn = (MirrorTurn + 1) % 2;
 			if (SteeringWheel)  // the wheel turned twelve times the road wheels' angle, tilted towards the driver
 			{
-				SteeringWheel->SetRelativeRotation(FQuat(FRotator(F->SteeringTilt, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(Wheel * 12.f)));
+				// (-SteerShow=deg: the wheel held turned that far, for the unattended shots, U64)
+				static const float SteerShow = [] { float D = 1e9f; FParse::Value(FCommandLine::Get(), TEXT("-SteerShow="), D); return D; }();
+				SteeringWheel->SetRelativeRotation(FQuat(FRotator(F->SteeringTilt, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(SteerShow < 1e8f ? SteerShow : Wheel * 12.f)));
 			}
 		}
 		else
