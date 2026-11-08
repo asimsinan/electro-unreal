@@ -192,14 +192,24 @@ for k in ("cab_side_l", "cab_side_r", "cab_roof", "cab_fabric", "cab_look_l", "c
     mel.set_material_instance_texture_parameter_value(mi, "Tex", t_)
     eal.save_loaded_asset(mi)
     by_slot[k] = mi.get_path_name()
-# the cab's live screens and mirrors: their picture ("Screen", drawn by the pawn) lit 400 by day, 24 at night (the night's
-# exposure EV 4.5-6; U51's M_CabNav, 3, was for EV 1-3)
+# the cab's live mirrors: their picture ("Screen", the captures) lit 1500 by day, 24 at night (the night's exposure EV
+# 4.5-6; U51's M_CabNav, 3, was for EV 1-3)
 mt = Mat("M_CabScreen", "/Game/Fleet/Cab")
 sc_ = mt.node("TextureSampleParameter2D", parameter_name="Screen", texture=unreal.load_asset("/Engine/EngineResources/Black"))
 mt.out(mt.op("Multiply", sc_, mt.const(.15), "RGB"), P.MP_BASE_COLOR)
 mt.out(mt.const(.15), P.MP_ROUGHNESS)
-mt.out(mt.op("Multiply", sc_, mt.lerp(mt.const(400.0), mt.const(24.0), mt.night()), "RGB"), P.MP_EMISSIVE_COLOR)
+# (U63: the mirrors at the picture's own level, 1500 by day: at 400 they and the screens were a quarter of the cab
+# round them, "panel bilgileri sönük")
+mt.out(mt.op("Multiply", sc_, mt.lerp(mt.const(1500.0), mt.const(24.0), mt.night()), "RGB"), P.MP_EMISSIVE_COLOR)
 M_SCREEN = mt.done()
+# (U63: the instrument and navigation screens brighter than the cab round them, as a car's displays are: 2600 by day,
+# 40 at night)
+mt = Mat("M_CabDisplay", "/Game/Fleet/Cab")
+sc_ = mt.node("TextureSampleParameter2D", parameter_name="Screen", texture=unreal.load_asset("/Engine/EngineResources/Black"))
+mt.out(mt.op("Multiply", sc_, mt.const(.15), "RGB"), P.MP_BASE_COLOR)
+mt.out(mt.const(.15), P.MP_ROUGHNESS)
+mt.out(mt.op("Multiply", sc_, mt.lerp(mt.const(2600.0), mt.const(40.0), mt.night()), "RGB"), P.MP_EMISSIVE_COLOR)
+M_DISPLAY = mt.done()
 # U62.17: the cab's plain surfaces (what the picture does not show, seen looking round): its tones, lit as the picture is
 mt = Mat("M_CabPlain", "/Game/Fleet/Cab")
 mt.m.set_editor_property("two_sided", True)
@@ -235,7 +245,7 @@ mt.out(mt.const(0.0), P.MP_OPACITY_MASK)
 mt.done()
 by_slot.update({"cab_leather": "/Game/Fleet/Cab/M_CabLeather",  # (U62.14: the wheel's sides and back)
                 "cab_mirror_l": M_SCREEN.get_path_name(), "cab_mirror_r": M_SCREEN.get_path_name(),  # (U62.15: live)
-                "cab_nav": M_SCREEN.get_path_name(), "cab_cluster": M_SCREEN.get_path_name()})
+                "cab_nav": M_DISPLAY.get_path_name(), "cab_cluster": M_DISPLAY.get_path_name()})
 steer = meshes.get("electro_steering")
 cab = meshes.get("electro_cab")  # (U62.17: the cab apart, put in only from the seat)
 for sm in [truck] + wheels + ([steer] if steer else []) + ([cab] if cab else []):

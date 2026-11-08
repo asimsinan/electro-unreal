@@ -241,7 +241,7 @@ struct FElectroBoatRoute
 };
 
 // The boats: Şehir Hatları's ferries between the piers, freighters through the Bosphorus, fishing boats; rocking on
-// the waves; a ferry sounds its horn as it leaves. Also the Taksim-Tünel tram (a shuttle on land, not rocking).
+// the waves (U63: no ferry horn, "doooot"). Also the Taksim-Tünel tram (a shuttle on land, not rocking).
 UCLASS()
 class ELECTROWORLD_API AElectroBoats : public AActor
 {
@@ -253,7 +253,6 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<FElectroBoatRoute> Routes;
-	UPROPERTY(EditAnywhere, Category = "Electro") TObjectPtr<USoundBase> Horn;
 
 private:
 	struct FBoat { int32 Route = 0; float Phase = 0.f; bool bWasMoored = true; TObjectPtr<UStaticMeshComponent> Comp; };

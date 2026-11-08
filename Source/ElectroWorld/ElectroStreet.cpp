@@ -2235,10 +2235,6 @@ void AElectroBoats::Tick(float DeltaSeconds)
 		}
 		Pos.Z += FMath::Sin(W * .7f) * 18.f * Rock;
 		B.Comp->SetWorldLocationAndRotation(Pos, FRotator(FMath::Sin(W * .45f) * .8f * Rock, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), FMath::Sin(W * .55f) * 1.6f * Rock));
-		if (Horn && B.bWasMoored && !bMoored && R.bShuttle)  // leaving the pier
-		{
-			UGameplayStatics::PlaySoundAtLocation(this, Horn, Pos + FVector(0, 0, 1500));
-		}
 		B.bWasMoored = bMoored;
 	}
 }

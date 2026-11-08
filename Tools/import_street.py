@@ -8,7 +8,7 @@
 #   - the boats (AElectroBoats): ferries between the piers, freighters through the Bosphorus, fishing boats, and the
 #     Taksim-Tünel tram on İstiklal (Import/street/tram.json)
 #   - the time of day (AElectroDayNight), the sounds (make_sounds.py): the city everywhere, the sea along the shore, the
-#     ferry's horn
+#     (U63: no ferry horn)
 # Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_street.py
 import json
 import math
@@ -447,8 +447,8 @@ bo.set_editor_property("routes", routes)
 
 # ---- the sounds
 SND = os.path.join(HERE, "Import", "sound")
-import_files([os.path.join(SND, f + ".wav") for f in ("city", "sea", "horn")], "/Game/Sound")
-snd = {n: unreal.load_asset(f"/Game/Sound/{n}") for n in ("city", "sea", "horn")}
+import_files([os.path.join(SND, f + ".wav") for f in ("city", "sea")], "/Game/Sound")
+snd = {n: unreal.load_asset(f"/Game/Sound/{n}") for n in ("city", "sea")}
 for n in ("city", "sea"):
     snd[n].set_editor_property("looping", True)
     eal.save_loaded_asset(snd[n])
@@ -467,9 +467,6 @@ def attenuation(name, inner, falloff):
     return a
 
 
-snd["horn"].set_editor_property("attenuation_settings", attenuation("ATT_Horn", 30000.0, 300000.0))
-eal.save_loaded_asset(snd["horn"])
-bo.set_editor_property("horn", snd["horn"])
 city = eas.spawn_actor_from_class(unreal.AmbientSound, unreal.Vector(0, 0, 0))
 city.set_actor_label("CitySound")
 ac = city.get_component_by_class(unreal.AudioComponent)

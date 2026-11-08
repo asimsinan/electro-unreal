@@ -414,7 +414,7 @@ void AElectroFlyPawn::DrawNav()
 	if (UTexture2D* Map = H ? H->MapTexture(MX0, MY0, MSpan) : nullptr)
 	{
 		const FVector2D UV0((Mid.X - Width * .5f - MX0) / MSpan, (Mid.Y - WidthV * .5f - MY0) / MSpan);
-		FCanvasTileItem It(FVector2D(MapX, MapY), Map->GetResource(), FVector2D(MapW, MapH), UV0, UV0 + FVector2D(Width, WidthV) / MSpan, FLinearColor(.22f, .42f, .46f));
+		FCanvasTileItem It(FVector2D(MapX, MapY), Map->GetResource(), FVector2D(MapW, MapH), UV0, UV0 + FVector2D(Width, WidthV) / MSpan, FLinearColor(.5f, .72f, .78f));  // (U63: brighter, "panel bilgileri sönük")
 		It.BlendMode = SE_BLEND_Opaque;
 		C->DrawItem(It);
 	}
@@ -455,8 +455,8 @@ void AElectroFlyPawn::DrawNav()
 	const bool bTurn = Goal && TSide != 0 && F->TurnM() >= 0.f && F->TurnM() < F->GoalM();
 	if (Goal)
 	{
-		Box(MapX, MapY, 250.f * K, 120.f * K, FLinearColor(.01f, .015f, .03f, .85f));
-		const FVector2D O(MapX + 52.f * K, MapY + 98.f * K);
+		Box(MapX, MapY, 340.f * K, 150.f * K, FLinearColor(.01f, .015f, .03f, .88f));
+		const FVector2D O(MapX + 56.f * K, MapY + 118.f * K);
 		const FLinearColor W(.95f, .97f, 1.f);
 		if (bTurn)
 		{
@@ -470,34 +470,35 @@ void AElectroFlyPawn::DrawNav()
 			Line(O, O + FVector2D(0.f, -44.f * K), 10.f * K, W);
 			Tri(O + FVector2D(0.f, -66.f * K), O + FVector2D(-15.f * K, -44.f * K), O + FVector2D(15.f * K, -44.f * K), W);
 		}
-		Text(bTurn ? Metres(F->TurnM()) : Metres(F->GoalM()), FVector2D(MapX + 100.f * K, MapY + 22.f * K), 2.2f, W);
-		Text(bTurn ? (TSide > 0 ? TEXT("sağa dön") : TEXT("sola dön")) : TEXT("düz devam"), FVector2D(MapX + 100.f * K, MapY + 68.f * K), 1.5f, FLinearColor(.7f, .76f, .86f));
+		Text(bTurn ? Metres(F->TurnM()) : Metres(F->GoalM()), FVector2D(MapX + 110.f * K, MapY + 16.f * K), 3.2f, W);
+		Text(bTurn ? (TSide > 0 ? TEXT("sağa dön") : TEXT("sola dön")) : TEXT("düz devam"), FVector2D(MapX + 110.f * K, MapY + 86.f * K), 2.3f, FLinearColor(.88f, .92f, 1.f));
 	}
 	// the cards
-	const FLinearColor Card(.035f, .06f, .085f, 1.f), Label(.82f, .88f, .94f), Big(1.f, 1.f, 1.f);
+	// (U63: larger and brighter, "tam okunmuyor")
+	const FLinearColor Card(.05f, .085f, .12f, 1.f), Label(.93f, .96f, 1.f), Big(1.f, 1.f, 1.f);
 	const float C1Y = Pad, CH = (Size.Y - 3.f * Pad) * .5f, C2Y = C1Y + CH + Pad;
 	Box(CardX, C1Y, CardW, CH, Card);
-	Text(TEXT("Senin teslimatın"), FVector2D(CardX + 24.f * K, C1Y + 18.f * K), 2.3f, Label);
-	Text(FString::FromInt(F->HandedOver()), FVector2D(CardX + 24.f * K, C1Y + 58.f * K), 5.2f, FLinearColor(.55f, .95f, .6f));
-	Text(FString::Printf(TEXT("gün: %d / %d müşteri"), F->Served(F->Minute()), F->CustomerCount()), FVector2D(CardX + 150.f * K, C1Y + 120.f * K), 2.0f, Label);
+	Text(TEXT("Senin teslimatın"), FVector2D(CardX + 24.f * K, C1Y + 20.f * K), 3.1f, Label);
+	Text(FString::FromInt(F->HandedOver()), FVector2D(CardX + 24.f * K, C1Y + 78.f * K), 7.4f, FLinearColor(.45f, 1.f, .55f));
+	Text(FString::Printf(TEXT("gün: %d / %d müşteri"), F->Served(F->Minute()), F->CustomerCount()), FVector2D(CardX + 24.f * K, C1Y + 230.f * K), 2.7f, Label);
 	Box(CardX, C2Y, CardW, CH, Card);
 	Box(CardX, C2Y, 6.f * K, CH, Cyan);
 	const FString What = !Goal ? TEXT("Tur bitti") : Goal->Kind == 'c' ? FString::Printf(TEXT("Müşteri %s"), *Goal->Id) : Goal->Kind == 's' ? TEXT("Şarj durağı") : TEXT("Depo");
 	if (F->HandOver() >= 0.f)
 	{
-		Text(TEXT("Teslim ediliyor"), FVector2D(CardX + 24.f * K, C2Y + 18.f * K), 2.3f, FLinearColor(.5f, 1.f, .6f));
-		Text(FString::Printf(TEXT("%.0f sn"), FMath::CeilToFloat((1.f - F->HandOver()) * 5.f)), FVector2D(CardX + 24.f * K, C2Y + 58.f * K), 5.2f, Big);
-		Text(TEXT("kıpırdama"), FVector2D(CardX + 200.f * K, C2Y + 120.f * K), 2.0f, Label);
+		Text(TEXT("Teslim ediliyor"), FVector2D(CardX + 24.f * K, C2Y + 20.f * K), 3.1f, FLinearColor(.45f, 1.f, .55f));
+		Text(FString::Printf(TEXT("%.0f sn"), FMath::CeilToFloat((1.f - F->HandOver()) * 5.f)), FVector2D(CardX + 24.f * K, C2Y + 78.f * K), 7.4f, Big);
+		Text(TEXT("kıpırdama"), FVector2D(CardX + 24.f * K, C2Y + 230.f * K), 2.7f, Label);
 	}
 	else if (Goal)
 	{
-		Text(FString::Printf(TEXT("Sıradaki: %s"), *What), FVector2D(CardX + 24.f * K, C2Y + 18.f * K), 2.3f, Label);
-		Text(Metres(F->GoalM()), FVector2D(CardX + 24.f * K, C2Y + 58.f * K), 5.2f, Big);
-		Text(F->GoalM() < 15.f && Goal->Kind == 'c' ? TEXT("dur: 5 sn bekle") : F->GuideOnRoute() ? TEXT("yol boyunca") : TEXT("kuş uçuşu  ·  rotaya dön"), FVector2D(CardX + 24.f * K, C2Y + 160.f * K), 2.0f, Label);
+		Text(FString::Printf(TEXT("Sıradaki: %s"), *What), FVector2D(CardX + 24.f * K, C2Y + 20.f * K), 3.0f, Label);
+		Text(Metres(F->GoalM()), FVector2D(CardX + 24.f * K, C2Y + 78.f * K), 7.4f, Big);
+		Text(F->GoalM() < 15.f && Goal->Kind == 'c' ? TEXT("dur: 5 sn bekle") : F->GuideOnRoute() ? TEXT("yol boyunca") : TEXT("kuş uçuşu  ·  rotaya dön"), FVector2D(CardX + 24.f * K, C2Y + 230.f * K), 2.7f, Label);
 	}
 	else
 	{
-		Text(What, FVector2D(CardX + 24.f * K, C2Y + 50.f * K), 3.f, Big);
+		Text(What, FVector2D(CardX + 24.f * K, C2Y + 60.f * K), 4.2f, Big);
 	}
 	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Ctx);
 }
@@ -545,12 +546,13 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	};
 	const float Kmh = FMath::Abs(DriveSpeed) * .036f;
 	const TCHAR Gear = DriveSpeed < -5.f || (DriveSpeed <= 5.f && Throttle < 0.f) ? 'R' : (FMath::Abs(DriveSpeed) <= 5.f && Throttle == 0.f ? 'P' : 'D');
-	const FLinearColor White(1.f, 1.f, 1.f), Dim(.62f, .7f, .78f), Cyan(.2f, .9f, 1.f), Red(.95f, .2f, .12f);
+	// (U63: larger and brighter, "panel bilgileri sönük ve tam okunmuyor")
+	const FLinearColor White(1.f, 1.f, 1.f), Dim(.84f, .9f, .96f), Cyan(.2f, .92f, 1.f), Red(1.f, .25f, .15f);
 	const float X = Size.X;
 	// the way ahead: a lane in perspective, an arrow on it
 	const FVector2D L0(X * .1f, Size.Y * .85f), L1(X * .2f, Size.Y * .28f), R0(X * .3f, Size.Y * .85f), R1(X * .22f, Size.Y * .28f);
-	Line(L0, L1, 4.f * K, Dim);
-	Line(R0, R1, 4.f * K, Dim);
+	Line(L0, L1, 6.f * K, Dim);
+	Line(R0, R1, 6.f * K, Dim);
 	const int32 TSide = F->TurnSide();
 	const bool bTurn = F->DriverGoal() && TSide != 0 && F->TurnM() >= 0.f && F->TurnM() < 300.f;
 	const FVector2D A(X * .2f, Size.Y * .62f);
@@ -565,9 +567,10 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 		Tri(A + FVector2D(0.f, -42.f * K), A + FVector2D(-26.f * K, 20.f * K), A + FVector2D(26.f * K, 20.f * K), Cyan);
 	}
 	// the speed and the gear
-	Text(FString::FromInt(FMath::RoundToInt(Kmh)), FVector2D(X * .5f, Size.Y * .34f), 8.f, White);
-	Text(TEXT("km/sa"), FVector2D(X * .5f, Size.Y * .64f), 2.f, Dim);
-	Text(FString::Printf(TEXT("%c"), Gear), FVector2D(X * .5f, Size.Y * .84f), 3.2f, Gear == 'R' ? FLinearColor(1.f, .5f, .15f) : White);
+	Text(FString::FromInt(FMath::RoundToInt(Kmh)), FVector2D(X * .5f, Size.Y * .36f), 10.5f, White);
+	Text(TEXT("km/sa"), FVector2D(X * .5f, Size.Y * .68f), 2.7f, Dim);
+	// (U63: the gear beside the speed: under it the wheel's hub hid it from the seat)
+	Text(FString::Printf(TEXT("%c"), Gear), FVector2D(X * .6f, Size.Y * .3f), 3.8f, Gear == 'R' ? FLinearColor(1.f, .55f, .15f) : Cyan);
 	// the battery: its share on an arc, the share and the range
 	const float Share = F->Battery() > 0.f ? FMath::Clamp(Soc / F->Battery(), 0.f, 1.f) : 0.f;
 	const FVector2D Ctr(X * .78f, Size.Y * .62f);
@@ -576,19 +579,19 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	{
 		const float A0 = FMath::DegreesToRadians(200.f + 140.f * k / 40.f), A1 = FMath::DegreesToRadians(200.f + 140.f * (k + 1) / 40.f);
 		const bool bOn = (k + .5f) / 40.f <= Share;
-		Line(Ctr + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * Rad, Ctr + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * Rad, 14.f * K,
-		     bOn ? (Share < .2f ? Red : Cyan) : FLinearColor(.08f, .1f, .14f));
+		Line(Ctr + FVector2D(FMath::Cos(A0), FMath::Sin(A0)) * Rad, Ctr + FVector2D(FMath::Cos(A1), FMath::Sin(A1)) * Rad, 18.f * K,
+		     bOn ? (Share < .2f ? Red : Cyan) : FLinearColor(.13f, .16f, .22f));
 	}
-	Text(FString::Printf(TEXT("%%%d"), FMath::FloorToInt(Share * 100.f)), FVector2D(Ctr.X, Ctr.Y - Rad * .2f), 3.4f, White);
+	Text(FString::Printf(TEXT("%%%d"), FMath::FloorToInt(Share * 100.f)), FVector2D(Ctr.X, Ctr.Y - Rad * .2f), 4.6f, White);
 	const float Range = F->ConsumptionKwhKm() > 0.f ? Soc / F->ConsumptionKwhKm() : 0.f;
-	Text(FString::Printf(TEXT("%s km"), *FString::Printf(TEXT("%.0f"), Range)), FVector2D(Ctr.X, Ctr.Y + Rad * .34f), 2.4f, Dim);
+	Text(FString::Printf(TEXT("%s km"), *FString::Printf(TEXT("%.0f"), Range)), FVector2D(Ctr.X, Ctr.Y + Rad * .38f), 3.1f, Dim);
 	if (bCharging)
 	{
-		Text(FString::Printf(TEXT("ŞARJ  ·  %.0f kW"), F->ChargerKw()), FVector2D(X * .78f, Size.Y * .92f), 1.4f, FLinearColor(.1f, .85f, .35f));
+		Text(FString::Printf(TEXT("ŞARJ  ·  %.0f kW"), F->ChargerKw()), FVector2D(X * .78f, Size.Y * .1f), 2.f, FLinearColor(.2f, 1.f, .45f));  // (over the arc: the wheel hides the foot)
 	}
 	else if (Share <= 0.f)
 	{
-		Text(TEXT("BATARYA BİTTİ"), FVector2D(X * .78f, Size.Y * .92f), 1.4f, Red);
+		Text(TEXT("BATARYA BİTTİ"), FVector2D(X * .78f, Size.Y * .1f), 2.f, Red);
 	}
 	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Ctx);
 }
