@@ -229,25 +229,58 @@ bool AElectroFleet::Load()
 			}
 			// the depot's point is the square's middle (the monument there): the way out begins, the way back ends, at the
 			// first point on a road
-			if (k == 1)
+			// (U64: only a straight leg (no road line from the routing) is cut there: a routed one begins and ends at the
+			// routing's own point on a road (Taksim: the square's southern edge, 41 m from the monument), the same for
+			// every van. Cut at the lanes' last point too, since the city's rebuild left that street without lanes, the
+			// ways out began 120 m down it and three ways back ended 29 m east of it, the fourth 130 m off: no street
+			// joined them, the depot's yard was not laid out and the vans waited scattered, "dağınık duruyor". A
+			// straight leg is cut in 2 m steps between its points, not whole points)
+			const bool bCut = Enc.IsEmpty();
+			if (bCut && k == 1 && Line.Num() > 2 && !OnRoad(Line[0]))
 			{
-				while (Line.Num() > 2 && !OnRoad(Line[0]))
+				for (int32 i = 1, Done = 0; i < Line.Num() && !Done; ++i)
 				{
-					Line.RemoveAt(0);
-					if (Seg.Num())
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Line[i - 1], Line[i]) / 200.f));
+					for (int32 st = 1; st <= Steps; ++st)
 					{
-						Seg.RemoveAt(0);
+						const FVector2D Q = FMath::Lerp(Line[i - 1], Line[i], float(st) / Steps);
+						if (OnRoad(Q))
+						{
+							Line.RemoveAt(0, i);
+							Seg.RemoveAt(0, FMath::Min(i - 1, Seg.Num()));
+							if (st < Steps)
+							{
+								Line.Insert(Q, 0);
+							}
+							else if (Seg.Num() > Line.Num() - 1)
+							{
+								Seg.RemoveAt(0);
+							}
+							Done = 1;
+							break;
+						}
 					}
 				}
 			}
-			if (k == V.Stops.Num() - 1)
+			if (bCut && k == V.Stops.Num() - 1 && Line.Num() > 2 && !OnRoad(Line.Last()))
 			{
-				while (Line.Num() > 2 && !OnRoad(Line.Last()))
+				for (int32 i = Line.Num() - 1, Done = 0; i > 0 && !Done; --i)
 				{
-					Line.Pop();
-					if (Seg.Num() > Line.Num() - 1)
+					const int32 Steps = FMath::Max(1, FMath::CeilToInt(FVector2D::Distance(Line[i - 1], Line[i]) / 200.f));
+					for (int32 st = Steps - 1; st >= 0; --st)
 					{
-						Seg.Pop();
+						const FVector2D Q = FMath::Lerp(Line[i - 1], Line[i], float(st) / Steps);
+						if (OnRoad(Q))
+						{
+							Line.SetNum(i);  // (the points up to i - 1, then Q unless it is that point)
+							if (st > 0)
+							{
+								Line.Add(Q);
+							}
+							Seg.SetNum(FMath::Min(Seg.Num(), Line.Num() - 1));
+							Done = 1;
+							break;
+						}
 					}
 				}
 			}
@@ -574,6 +607,11 @@ bool AElectroFleet::PlaceYard()
 		const FVector Start = Fleet[i].Samples[1].P;
 		const float Reach = 3.f * FVector::Dist2D(Point, Start) + 5000.f;
 		TArray<FVector> Link;
+		if (FVector::Dist2D(Point, Start) < 1500.f)  // (U64: the way out begins where the ways back end: straight there)
+		{
+			Links.Add({Point, Start});
+			continue;
+		}
 		for (const FVehicle& W : Fleet)
 		{
 			const TArray<FSample>& S = W.Samples;
@@ -648,7 +686,9 @@ bool AElectroFleet::PlaceYard()
 				const FVector Bay(C + FVector2D(Side) * ((i - (N - 1) * .5f) * Pitch), Z);
 				const TArray<FVector>& L = Links[i];
 				const FSample& E = Fleet[i].Samples.Last();
-				Outs.Add(Curve(Bay, Fwd, Point, (L[1] - L[0]).GetSafeNormal2D()));
+				// (the way's own heading where the link has none: it begins at the point itself)
+				const FVector Dl = FVector::Dist2D(L[0], L[1]) > 50.f ? (L[1] - L[0]).GetSafeNormal2D() : FRotator(0.f, Fleet[i].Samples[1].Yaw, 0.f).Vector();
+				Outs.Add(Curve(Bay, Fwd, Point, Dl));
 				Ins.Add(Curve(E.P, FRotator(0.f, E.Yaw, 0.f).Vector(), Bay, -Fwd));
 				bOk = Drivable(Outs.Last()) && Drivable(Ins.Last());
 			}
