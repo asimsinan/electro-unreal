@@ -11,6 +11,7 @@
 #include "ElectroFleet.h"
 #include "ElectroHUD.h"
 #include "ElectroStreet.h"
+#include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerStart.h"
 #include "Misc/CommandLine.h"
@@ -1319,8 +1320,11 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	// the wheel had spun at up to 1.900°/s, "direksiyon aşırı hızlı dönüyor")
 	{
 		const float Want = Steer * FMath::Lerp(32.f, 6.f, FMath::Clamp(FMath::Abs(DriveSpeed) / 1600.f, 0.f, 1.f));
-		const float Eased = FMath::FInterpTo(Wheel, Want, Dt, 5.f);
-		Wheel += FMath::Clamp(Eased - Wheel, -25.f * Dt, 25.f * Dt);
+		// (U72: 60°/s and eased faster, 9: at 25°/s the wheels took 0.9 s to a crawl's lock and the van turned late,
+		// "dönüşlerde direksiyon çok geç tepki veriyor"; the steering wheel shown at a ratio of 9, as a van's quick rack,
+		// so it turns at most 540°/s, not U66's 1.900)
+		const float Eased = FMath::FInterpTo(Wheel, Want, Dt, 9.f);
+		Wheel += FMath::Clamp(Eased - Wheel, -60.f * Dt, 60.f * Dt);
 	}
 	const float YawWas = DriveYaw;
 	DriveYaw += FMath::RadiansToDegrees(DriveSpeed / 300.f * FMath::Tan(FMath::DegreesToRadians(Wheel))) * Dt;
@@ -1405,15 +1409,38 @@ void AElectroFlyPawn::DriveTick(float Dt)
 	// it was (unless it already stood in it: then it may move out). The rays alone had let a litter bin between them,
 	// and it stood in the passenger's seat ("yan koltukta saçma sapan bişey var")
 	{
+		// (the box leaning with the road under its axles: level, on Istanbul's steep streets its rear had cut the road behind
+		// and the van stood still going downhill)
+		auto BodyPose = [&](const FVector& At, float Yaw, FVector& Mid, FQuat& Rot)
+		{
+			const FVector F2 = FRotator(0.f, Yaw, 0.f).Vector();
+			FHitResult Hg;
+			float Zf = At.Z, Zr = At.Z;
+			if (GetWorld()->LineTraceSingleByChannel(Hg, At + F2 * 150.f + FVector(0, 0, 150.f), At + F2 * 150.f - FVector(0, 0, 300.f), ECC_Visibility, Q))
+			{
+				Zf = Hg.ImpactPoint.Z;
+			}
+			if (GetWorld()->LineTraceSingleByChannel(Hg, At - F2 * 150.f + FVector(0, 0, 150.f), At - F2 * 150.f - FVector(0, 0, 300.f), ECC_Visibility, Q))
+			{
+				Zr = Hg.ImpactPoint.Z;
+			}
+			const float P = FMath::RadiansToDegrees(FMath::Atan2(Zf - Zr, 300.f));
+			Rot = FRotator(P, Yaw, 0.f).Quaternion();
+			Mid = FVector(At.X, At.Y, (Zf + Zr) * .5f) + Rot.RotateVector(FVector(0, 0, 120.f));
+		};
 		auto BodyIn = [&](const FVector& At, float Yaw)
 		{
-			return GetWorld()->OverlapBlockingTestByChannel(At + FVector(0, 0, 115.f), FRotator(0.f, Yaw, 0.f).Quaternion(), ECC_Visibility,
-				FCollisionShape::MakeBox(FVector(212.f, 98.f, 75.f)), Q);
+			FVector Mid;
+			FQuat Rot;
+			BodyPose(At, Yaw, Mid, Rot);
+			return GetWorld()->OverlapBlockingTestByChannel(Mid, Rot, ECC_Visibility, FCollisionShape::MakeBox(FVector(205.f, 98.f, 70.f)), Q);
 		};
 		if (FVector::DistSquared2D(Next, DrivePos) > 1.f || DriveYaw != YawWas)
 		{
 			if (BodyIn(Next, DriveYaw) && !BodyIn(DrivePos, YawWas))
 			{
+				const FVector NextTry = Next;
+				const float YawTry = DriveYaw;
 				Next = DrivePos;
 				DriveYaw = YawWas;
 				DriveSpeed = 0.f;
@@ -1421,10 +1448,29 @@ void AElectroFlyPawn::DriveTick(float Dt)
 				if (GetWorld()->GetTimeSeconds() - LastLog > 2.)
 				{
 					LastLog = GetWorld()->GetTimeSeconds();
-					FHitResult H2;
-					GetWorld()->SweepSingleByChannel(H2, DrivePos + FVector(0, 0, 115.f), Next + Fwd * 30.f + FVector(0, 0, 115.f), FRotator(0.f, DriveYaw, 0.f).Quaternion(),
-						ECC_Visibility, FCollisionShape::MakeBox(FVector(212.f, 98.f, 75.f)), Q);
-					UE_LOG(LogTemp, Display, TEXT("Drive: the van's body would go into %s (%s) at %s"), *GetNameSafe(H2.GetActor()), *GetNameSafe(H2.GetComponent()), *H2.ImpactPoint.ToString());
+					TArray<FOverlapResult> Ov;
+					FVector Mid;
+					FQuat Rot;
+					BodyPose(NextTry, YawTry, Mid, Rot);
+					GetWorld()->OverlapMultiByChannel(Ov, Mid, Rot, ECC_Visibility, FCollisionShape::MakeBox(FVector(205.f, 98.f, 70.f)), Q);
+					FString Names;
+					for (const FOverlapResult& O : Ov)
+					{
+						const UStaticMeshComponent* Sm = Cast<UStaticMeshComponent>(O.GetComponent());
+						Names += FString::Printf(TEXT(" %s/%s#%d (%s, its box %s)"), *GetNameSafe(O.GetActor()), *GetNameSafe(O.GetComponent()), O.ItemIndex,
+							Sm ? *GetNameSafe(Sm->GetStaticMesh()) : TEXT("-"), O.GetComponent() ? *O.GetComponent()->Bounds.BoxExtent.ToString() : TEXT("-"));
+					}
+					FString Parts;
+					for (const FVector& Off : {FVector(-150, 0, -45), FVector(-50, 0, -45), FVector(50, 0, -45), FVector(150, 0, -45), FVector(-150, 0, 45), FVector(-50, 0, 45), FVector(50, 0, 45), FVector(150, 0, 45)})
+					{
+						for (const float Sd : {-60.f, 60.f})
+						{
+							const bool bHit = GetWorld()->OverlapBlockingTestByChannel(Mid + Rot.RotateVector(Off + FVector(0, Sd, 0)), Rot, ECC_Visibility, FCollisionShape::MakeBox(FVector(50.f, 38.f, 25.f)), Q);
+							Parts += bHit ? TEXT("X") : TEXT(".");
+						}
+						Parts += TEXT(" ");
+					}
+					UE_LOG(LogTemp, Display, TEXT("Drive: the van's body would go into%s at %s, pitch %.1f; cells (rear..front, low then high; left right): %s"), *Names, *NextTry.ToString(), Rot.Rotator().Pitch, *Parts);
 				}
 			}
 		}
@@ -1516,7 +1562,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 			{
 				// (-SteerShow=deg: the wheel held turned that far, for the unattended shots, U64)
 				static const float SteerShow = [] { float D = 1e9f; FParse::Value(FCommandLine::Get(), TEXT("-SteerShow="), D); return D; }();
-				SteeringWheel->SetRelativeRotation(FQuat(FRotator(F->SteeringTilt, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(SteerShow < 1e8f ? SteerShow : Wheel * 12.f)));
+				SteeringWheel->SetRelativeRotation(FQuat(FRotator(F->SteeringTilt, 0.f, 0.f)) * FQuat(FVector::UpVector, FMath::DegreesToRadians(SteerShow < 1e8f ? SteerShow : Wheel * 9.f)));
 			}
 		}
 		else
