@@ -679,6 +679,19 @@ bool AElectroFleet::PlaceYard()
 			{
 				continue;
 			}
+			// (U71: and nothing standing in any bay, a van's box from 40 cm up: the ground's samples every 2 m had let a
+			// litter bin stand in one, inside the van parked there)
+			bool bClear = true;
+			for (int32 i = 0; i < N && bClear; ++i)
+			{
+				const FVector Bay(C + FVector2D(Side) * ((i - (N - 1) * .5f) * Pitch), Z);
+				bClear = !GetWorld()->OverlapBlockingTestByChannel(Bay + FVector(0, 0, 115.f), FRotator(0.f, YawOf(FVector::ZeroVector, Fwd), 0.f).Quaternion(),
+					ECC_Visibility, FCollisionShape::MakeBox(FVector(225.f, 105.f, 75.f)), Q);
+			}
+			if (!bClear)
+			{
+				continue;
+			}
 			TArray<TArray<FVector>> Outs, Ins;
 			bool bOk = true;
 			for (int32 i = 0; i < N && bOk; ++i)

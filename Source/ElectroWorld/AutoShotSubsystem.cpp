@@ -41,6 +41,10 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 	Frames++;
 	if (Elapsed - LastPerf >= 2.f)
 	{
+		if (const APlayerController* PC0 = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr; PC0 && PC0->PlayerCameraManager)
+		{
+			UE_LOG(LogElectro, Display, TEXT("Perf camera: %s"), *PC0->PlayerCameraManager->GetCameraLocation().ToString());
+		}
 		UE_LOG(LogElectro, Display, TEXT("Perf: t %.0f s, %.1f fps, game %.1f ms, render %.1f ms, GPU %.1f ms"), Elapsed, Frames / (Elapsed - LastPerf),
 			FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 		Frames = 0;

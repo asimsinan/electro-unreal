@@ -1322,6 +1322,7 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		const float Eased = FMath::FInterpTo(Wheel, Want, Dt, 5.f);
 		Wheel += FMath::Clamp(Eased - Wheel, -25.f * Dt, 25.f * Dt);
 	}
+	const float YawWas = DriveYaw;
 	DriveYaw += FMath::RadiansToDegrees(DriveSpeed / 300.f * FMath::Tan(FMath::DegreesToRadians(Wheel))) * Dt;
 	const FVector Fwd = FRotator(0.f, DriveYaw, 0.f).Vector();
 	const FVector Rt(-Fwd.Y, Fwd.X, 0.f);
@@ -1396,6 +1397,35 @@ void AElectroFlyPawn::DriveTick(float Dt)
 			if (GetWorld()->LineTraceSingleByChannel(Hit, O, O + Rt * (Side * 125.f), ECC_Visibility, Q))
 			{
 				Next -= Rt * (Side * (125.f - Hit.Distance));
+			}
+		}
+	}
+	// U71: the van's body itself never into anything (a bin, a bollard, a post, a parked car, a wall): its box (4.3 x 2 m,
+	// from 40 cm over the road to 1.9 m) at the new place against the city and its props; into something, it stays where
+	// it was (unless it already stood in it: then it may move out). The rays alone had let a litter bin between them,
+	// and it stood in the passenger's seat ("yan koltukta saçma sapan bişey var")
+	{
+		auto BodyIn = [&](const FVector& At, float Yaw)
+		{
+			return GetWorld()->OverlapBlockingTestByChannel(At + FVector(0, 0, 115.f), FRotator(0.f, Yaw, 0.f).Quaternion(), ECC_Visibility,
+				FCollisionShape::MakeBox(FVector(212.f, 98.f, 75.f)), Q);
+		};
+		if (FVector::DistSquared2D(Next, DrivePos) > 1.f || DriveYaw != YawWas)
+		{
+			if (BodyIn(Next, DriveYaw) && !BodyIn(DrivePos, YawWas))
+			{
+				Next = DrivePos;
+				DriveYaw = YawWas;
+				DriveSpeed = 0.f;
+				static double LastLog = -10.;
+				if (GetWorld()->GetTimeSeconds() - LastLog > 2.)
+				{
+					LastLog = GetWorld()->GetTimeSeconds();
+					FHitResult H2;
+					GetWorld()->SweepSingleByChannel(H2, DrivePos + FVector(0, 0, 115.f), Next + Fwd * 30.f + FVector(0, 0, 115.f), FRotator(0.f, DriveYaw, 0.f).Quaternion(),
+						ECC_Visibility, FCollisionShape::MakeBox(FVector(212.f, 98.f, 75.f)), Q);
+					UE_LOG(LogTemp, Display, TEXT("Drive: the van's body would go into %s (%s) at %s"), *GetNameSafe(H2.GetActor()), *GetNameSafe(H2.GetComponent()), *H2.ImpactPoint.ToString());
+				}
 			}
 		}
 	}
