@@ -50,6 +50,18 @@ if not truck or not all(wheels):
 at = unreal.AssetToolsHelpers.get_asset_tools()
 mel = unreal.MaterialEditingLibrary
 MPC = unreal.load_asset("/Game/MPC_World")
+# U75: the cab's light by the day (AElectroDayNight): CabTint, the sun's colour on the cab's pictures (white at noon, warm
+# and dimmer under a low sun); CabShade, 1 in the sun to 0.58 in a building's shade
+if not any(str(p_.get_editor_property("parameter_name")) == "CabShade" for p_ in MPC.get_editor_property("scalar_parameters")):
+    sp_ = unreal.CollectionScalarParameter()
+    sp_.set_editor_property("parameter_name", "CabShade")
+    sp_.set_editor_property("default_value", 1.0)
+    MPC.set_editor_property("scalar_parameters", list(MPC.get_editor_property("scalar_parameters")) + [sp_])
+    vp_ = unreal.CollectionVectorParameter()
+    vp_.set_editor_property("parameter_name", "CabTint")
+    vp_.set_editor_property("default_value", unreal.LinearColor(1, 1, 1, 1))
+    MPC.set_editor_property("vector_parameters", list(MPC.get_editor_property("vector_parameters")) + [vp_])
+    eal.save_loaded_asset(MPC)
 P = unreal.MaterialProperty
 
 
@@ -81,6 +93,17 @@ class Mat:
 
     def night(self):
         return self.node("CollectionParameter", collection=MPC, parameter_name="Night")
+
+    def day(self, e, pin=""):
+        """U75: e (rgb) in the day's light on the cab: times CabTint and CabShade."""
+        t = self.node("CollectionParameter", collection=MPC, parameter_name="CabTint")
+        m = self.node("ComponentMask", r=True, g=True, b=True, a=False)
+        mel.connect_material_expressions(t, "", m, "")
+        sh = self.node("CollectionParameter", collection=MPC, parameter_name="CabShade")
+        x = self.node("Multiply")
+        mel.connect_material_expressions(e, pin, x, "A")
+        mel.connect_material_expressions(self.op("Multiply", m, sh), "", x, "B")
+        return x
 
     def lerp(self, a, b, alpha):
         e = self.node("LinearInterpolate")
@@ -166,7 +189,7 @@ if cab_t:
         mt.out(c, P.MP_OPACITY_MASK, "A")
     glow_r = mt.lerp(mt.node("ScalarParameter", parameter_name="DayGlow", default_value=1500.0),  # (U62: at 400 the cab was half the picture's brightness)
                      mt.node("ScalarParameter", parameter_name="NightGlow", default_value=3.2), mt.night())  # (U62: the night's exposure EV 4.5-6)
-    mt.out(mt.op("Multiply", c, glow_r, "RGB"), P.MP_EMISSIVE_COLOR)
+    mt.out(mt.day(mt.op("Multiply", c, glow_r, "RGB")), P.MP_EMISSIVE_COLOR)
     M_ROOM = mt.done()
     if steer_t:
         mi_path = "/Game/Fleet/Cab/MI_CabSteering"
@@ -209,7 +232,28 @@ mt.out(mt.op("Multiply", sc_, mt.const(.15), "RGB"), P.MP_BASE_COLOR)
 mt.out(mt.const(.15), P.MP_ROUGHNESS)
 # (U63: the mirrors at the picture's own level, 1500 by day: at 400 they and the screens were a quarter of the cab
 # round them, "panel bilgileri sönük")
-mt.out(mt.op("Multiply", sc_, mt.lerp(mt.const(1500.0), mt.const(24.0), mt.night()), "RGB"), P.MP_EMISSIVE_COLOR)
+# U75: the mirror screens as displays set in their frames: rounded corners (6 % of the height), a thin dark border
+# and a faint light line along the glass's edge, the sky's light across the upper glass by day
+cu_ = mt.node("Custom")
+cu_.set_editor_property("code",
+    "float2 h = float2(0.55, 1.0) * 0.5; float2 q = abs(UV - 0.5) * float2(0.55, 1.0); float r = 0.06;"
+    " float d = length(max(q - (h - r), 0.0)) - r;"
+    " float inside = saturate(-(d + 0.012) / 0.006);"
+    " float rim = exp(-pow((d + 0.006) / 0.004, 2.0));"
+    " float sky = saturate(1.0 - (UV.y + UV.x * 0.35) / 0.55) * 0.07 * (1.0 - Night);"
+    " return (S * inside + rim * float3(0.10, 0.12, 0.15) + inside * sky * float3(0.75, 0.86, 1.0)) * L;")
+cu_.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+ins_ = []
+for nm_ in ("UV", "S", "L", "Night"):
+    ci_ = unreal.CustomInput()
+    ci_.set_editor_property("input_name", nm_)
+    ins_.append(ci_)
+cu_.set_editor_property("inputs", ins_)
+mel.connect_material_expressions(mt.node("TextureCoordinate"), "", cu_, "UV")
+mel.connect_material_expressions(sc_, "RGB", cu_, "S")
+mel.connect_material_expressions(mt.lerp(mt.const(1500.0), mt.const(24.0), mt.night()), "", cu_, "L")
+mel.connect_material_expressions(mt.night(), "", cu_, "Night")
+mt.out(cu_, P.MP_EMISSIVE_COLOR)
 M_SCREEN = mt.done()
 # (U63: the instrument and navigation screens brighter than the cab round them, as a car's displays are: 2600 by day,
 # 40 at night)
@@ -225,7 +269,7 @@ mt.m.set_editor_property("two_sided", True)
 tint = mt.node("VectorParameter", parameter_name="Tint", default_value=unreal.LinearColor(.05, .05, .05, 1))
 mt.out(mt.op("Multiply", tint, mt.const(.25)), P.MP_BASE_COLOR)
 mt.out(mt.const(.8), P.MP_ROUGHNESS)
-mt.out(mt.op("Multiply", tint, mt.lerp(mt.const(1500.0), mt.const(3.2), mt.night())), P.MP_EMISSIVE_COLOR)
+mt.out(mt.day(mt.op("Multiply", tint, mt.lerp(mt.const(1500.0), mt.const(3.2), mt.night()))), P.MP_EMISSIVE_COLOR)
 M_PLAIN = mt.done()
 
 

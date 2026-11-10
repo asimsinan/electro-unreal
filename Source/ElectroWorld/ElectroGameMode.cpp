@@ -357,6 +357,31 @@ void AElectroFlyPawn::Cockpit(bool bOn)
 	}
 }
 
+// U75: a screen's glass: the sky's light across its upper part, strongest along the top, gone by the middle (drawn into
+// the screen's picture; by day only: at night the cab is dark and the glass shows nothing)
+static void ScreenGlass(UObject* Ctx, UCanvas* C, const FVector2D& Size)
+{
+	float Night = 0.f;
+	if (TActorIterator<AElectroDayNight> It(Ctx->GetWorld()); It)
+	{
+		Night = It->NightNow();
+	}
+	const float A = .03f * (1.f - Night);
+	if (A < .004f)
+	{
+		return;
+	}
+	const FLinearColor Top(.75f * A, .86f * A, A, 1.f), None(0.f, 0.f, 0.f, 1.f);  // (added on: it fades by its colour)
+	FCanvasUVTri T0, T1;
+	T0.V0_Pos = FVector2D(0.f, 0.f); T0.V1_Pos = FVector2D(Size.X, 0.f); T0.V2_Pos = FVector2D(Size.X, Size.Y * .3f);
+	T0.V0_Color = Top; T0.V1_Color = Top; T0.V2_Color = None;
+	T1.V0_Pos = FVector2D(0.f, 0.f); T1.V1_Pos = FVector2D(Size.X, Size.Y * .3f); T1.V2_Pos = FVector2D(0.f, Size.Y * .62f);
+	T1.V0_Color = Top; T1.V1_Color = None; T1.V2_Color = None;
+	FCanvasTriangleItem It(TArray<FCanvasUVTri>{T0, T1}, GWhiteTexture);
+	It.BlendMode = SE_BLEND_Additive;
+	C->DrawItem(It);
+}
+
 void AElectroFlyPawn::DrawNav()
 {
 	// the cab's navigation screen, live (U62.12: laid out as the user's cockpit picture's, wide): a strip on the left;
@@ -498,7 +523,7 @@ void AElectroFlyPawn::DrawNav()
 			Tri(O + FVector2D(0.f, -66.f * K), O + FVector2D(-15.f * K, -44.f * K), O + FVector2D(15.f * K, -44.f * K), W);
 		}
 		Text(bTurn ? Metres(F->TurnM()) : Metres(F->GoalM()), FVector2D(MapX + 110.f * K, MapY + 16.f * K), 3.2f, W);
-		Text(bTurn ? (TSide > 0 ? TEXT("sağa dön") : TEXT("sola dön")) : TEXT("düz devam"), FVector2D(MapX + 110.f * K, MapY + 86.f * K), 2.3f, FLinearColor(.88f, .92f, 1.f));
+		Text(bTurn ? (TSide > 0 ? TEXT("sağa dön") : TEXT("sola dön")) : TEXT("düz devam"), FVector2D(MapX + 110.f * K, MapY + 86.f * K), 2.7f, FLinearColor(.88f, .92f, 1.f));
 	}
 	// the cards
 	// (U63: larger and brighter, "tam okunmuyor")
@@ -507,7 +532,7 @@ void AElectroFlyPawn::DrawNav()
 	Box(CardX, C1Y, CardW, CH, Card);
 	Text(TEXT("Senin teslimatın"), FVector2D(CardX + 24.f * K, C1Y + 20.f * K), 3.1f, Label);
 	Text(FString::FromInt(F->HandedOver()), FVector2D(CardX + 24.f * K, C1Y + 78.f * K), 7.4f, FLinearColor(.45f, 1.f, .55f));
-	Text(FString::Printf(TEXT("gün: %d / %d müşteri"), F->Served(F->Minute()), F->CustomerCount()), FVector2D(CardX + 24.f * K, C1Y + 230.f * K), 2.7f, Label);
+	Text(FString::Printf(TEXT("gün: %d / %d müşteri"), F->Served(F->Minute()), F->CustomerCount()), FVector2D(CardX + 24.f * K, C1Y + 230.f * K), 3.0f, Label);
 	Box(CardX, C2Y, CardW, CH, Card);
 	Box(CardX, C2Y, 6.f * K, CH, Cyan);
 	const FString What = !Goal ? TEXT("Tur bitti") : Goal->Kind == 'c' ? FString::Printf(TEXT("Müşteri %s"), *Goal->Id) : Goal->Kind == 's' ? TEXT("Şarj durağı") : TEXT("Depo");
@@ -515,18 +540,19 @@ void AElectroFlyPawn::DrawNav()
 	{
 		Text(TEXT("Teslim ediliyor"), FVector2D(CardX + 24.f * K, C2Y + 20.f * K), 3.1f, FLinearColor(.45f, 1.f, .55f));
 		Text(FString::Printf(TEXT("%.0f sn"), FMath::CeilToFloat((1.f - F->HandOver()) * 5.f)), FVector2D(CardX + 24.f * K, C2Y + 78.f * K), 7.4f, Big);
-		Text(TEXT("kıpırdama"), FVector2D(CardX + 24.f * K, C2Y + 230.f * K), 2.7f, Label);
+		Text(TEXT("kıpırdama"), FVector2D(CardX + 24.f * K, C2Y + 230.f * K), 3.0f, Label);
 	}
 	else if (Goal)
 	{
 		Text(FString::Printf(TEXT("Sıradaki: %s"), *What), FVector2D(CardX + 24.f * K, C2Y + 20.f * K), 3.0f, Label);
 		Text(Metres(F->GoalM()), FVector2D(CardX + 24.f * K, C2Y + 78.f * K), 7.4f, Big);
-		Text(F->GoalM() < 15.f && Goal->Kind == 'c' ? TEXT("dur: 5 sn bekle") : F->GuideOnRoute() ? TEXT("yol boyunca") : TEXT("kuş uçuşu  ·  rotaya dön"), FVector2D(CardX + 24.f * K, C2Y + 230.f * K), 2.7f, Label);
+		Text(F->GoalM() < 15.f && Goal->Kind == 'c' ? TEXT("dur: 5 sn bekle") : F->GuideOnRoute() ? TEXT("yol boyunca") : TEXT("kuş uçuşu  ·  rotaya dön"), FVector2D(CardX + 24.f * K, C2Y + 230.f * K), 3.0f, Label);
 	}
 	else
 	{
 		Text(What, FVector2D(CardX + 24.f * K, C2Y + 60.f * K), 4.2f, Big);
 	}
+	ScreenGlass(this, C, Size);
 	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Ctx);
 }
 
@@ -588,10 +614,29 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	// (U63: larger and brighter, "panel bilgileri sönük ve tam okunmuyor")
 	const FLinearColor White(1.f, 1.f, 1.f), Dim(.84f, .9f, .96f), Cyan(.2f, .92f, 1.f), Red(1.f, .25f, .15f);
 	const float X = Size.X;
-	// the way ahead: a lane in perspective, an arrow on it
-	const FVector2D L0(X * .1f, Size.Y * .85f), L1(X * .2f, Size.Y * .28f), R0(X * .3f, Size.Y * .85f), R1(X * .22f, Size.Y * .28f);
-	Line(L0, L1, 6.f * K, Dim);
-	Line(R0, R1, 6.f * K, Dim);
+	// the way ahead (U75: a road, not two bare lines): its surface, thin edges, the centre's dashes running towards the
+	// van at its speed, closer together and thinner up the screen
+	const FVector2D L0(X * .085f, Size.Y * .9f), L1(X * .185f, Size.Y * .24f), R0(X * .315f, Size.Y * .9f), R1(X * .215f, Size.Y * .24f);
+	Tri(L0, L1, R1, FLinearColor(.03f, .055f, .1f));
+	Tri(L0, R1, R0, FLinearColor(.03f, .055f, .1f));
+	Line(L0, L1, 3.f * K, Dim);
+	Line(R0, R1, 3.f * K, Dim);
+	{
+		static float Phase = 0.f;
+		Phase = FMath::Frac(Phase + Kmh / 3.6f * .2f / 9.f);  // (a dash and its gap 9 m; drawn five times a second)
+		auto Along = [](float T) { return 1.f - FMath::Pow(1.f - T, 2.2f); };  // (0 at the van, 1 far ahead: perspective)
+		for (int32 k = 0; k < 6; ++k)
+		{
+			const float T0 = (k - Phase) / 6.f, T1 = T0 + .07f;
+			if (T1 <= 0.f || T0 >= 1.f)
+			{
+				continue;
+			}
+			const float U0 = Along(FMath::Max(T0, 0.f)), U1 = Along(FMath::Min(T1, 1.f));
+			const FVector2D M0 = (L0 + R0) * .5f, M1 = (L1 + R1) * .5f;
+			Line(FMath::Lerp(M0, M1, U0), FMath::Lerp(M0, M1, U1), FMath::Lerp(5.f, 1.5f, U0) * K, FLinearColor(.5f, .56f, .64f));
+		}
+	}
 	const int32 TSide = F->TurnSide();
 	const bool bTurn = F->DriverGoal() && TSide != 0 && F->TurnM() >= 0.f && F->TurnM() < 300.f;
 	const FVector2D A(X * .2f, Size.Y * .62f);
@@ -603,7 +648,8 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	}
 	else
 	{
-		Tri(A + FVector2D(0.f, -42.f * K), A + FVector2D(-26.f * K, 20.f * K), A + FVector2D(26.f * K, 20.f * K), Cyan);
+		Tri(A + FVector2D(0.f, -42.f * K), A + FVector2D(-26.f * K, 2.f * K), A + FVector2D(26.f * K, 2.f * K), Cyan);
+		Line(A + FVector2D(0.f, 0.f), A + FVector2D(0.f, 44.f * K), 10.f * K, Cyan);  // (U75: an arrow with its stem)
 	}
 	// the speed and the gear
 	Text(FString::FromInt(FMath::RoundToInt(Kmh)), FVector2D(X * .5f, Size.Y * .36f), 10.5f, White);
@@ -638,6 +684,7 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	{
 		Text(TEXT("BATARYA BİTTİ"), FVector2D(X * .78f, Size.Y * .1f), 2.f, Red);
 	}
+	ScreenGlass(this, C, Size);
 	UKismetRenderingLibrary::EndDrawCanvasToRenderTarget(this, Ctx);
 }
 
@@ -1595,6 +1642,20 @@ void AElectroFlyPawn::DriveTick(float Dt)
 		if (bCockpit)  // the driver's eyes over the left seat
 		{
 			SetActorLocation(T->GetComponentTransform().TransformPosition(F->DriverEye));
+			{
+				static TWeakObjectPtr<AElectroDayNight> Day;  // U75: the cab's light by the sun over it
+				if (!Day.IsValid())
+				{
+					if (TActorIterator<AElectroDayNight> It(GetWorld()); It)
+					{
+						Day = *It;
+					}
+				}
+				if (Day.IsValid())
+				{
+					Day->CabAt(GetActorLocation(), Dt);
+				}
+			}
 			if (GetWorld()->GetTimeSeconds() > ClusterAt)  // the instrument screen, five times a second
 			{
 				ClusterAt = GetWorld()->GetTimeSeconds() + .2f;

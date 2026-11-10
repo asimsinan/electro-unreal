@@ -2679,12 +2679,45 @@ void AElectroDayNight::Apply()
 	if (Params)
 	{
 		UKismetMaterialLibrary::SetScalarParameterValue(this, Params, TEXT("Night"), Night);
+		// U75: the cab's pictures in the day's light: as they are under a high sun, warmer and a fifth dimmer under a low
+		// one (the sun under 22°: the picture's own light is a noon's), as they are again at night (their own lamps)
+		const float Low = (1.f - FMath::SmoothStep(4.f, 22.f, E)) * (1.f - Night);
+		UKismetMaterialLibrary::SetVectorParameterValue(this, Params, TEXT("CabTint"),
+			FMath::Lerp(FLinearColor(1.f, 1.f, 1.f), FLinearColor(.86f, .66f, .47f), Low));
 	}
 	for (UPointLightComponent* L : Lights)
 	{
 		L->SetVisibility(Night > .3f && L->GetComponentLocation() != FVector::ZeroVector);
 	}
 	LampTimer = 0.f;
+}
+
+void AElectroDayNight::CabAt(const FVector& Eye, float Dt)
+{
+	// U75: is the driven cab in the sun? A ray from over its roof towards the sun, five times a second; in shade (a
+	// building's, a tree's, an underpass) the cab's pictures at 0.58 of their light, eased over about a third of a second
+	if (!Params || !Sun)
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now >= CabTraceAt)
+	{
+		CabTraceAt = Now + .2f;
+		const FVector ToSun = -Sun->GetActorForwardVector();
+		FHitResult Hit;
+		FCollisionQueryParams Q(TEXT("ElectroCabShade"), true);
+		const FVector From = Eye + FVector(0.f, 0.f, 120.f) + ToSun * 150.f;  // (clear of the van's own roof)
+		const bool bShade = ToSun.Z > .03f && GetWorld()->LineTraceSingleByChannel(Hit, From, From + ToSun * 40000.f, ECC_Visibility, Q);
+		const float To = FMath::Lerp(bShade ? .58f : 1.f, 1.f, Night);
+		if (FMath::Abs(To - CabShadeTo) > .01f)
+		{
+			UE_LOG(LogTemp, Verbose, TEXT("Cab light: %s (%.2f)"), bShade ? TEXT("shade") : TEXT("sun"), To);
+		}
+		CabShadeTo = To;
+	}
+	CabShade = FMath::FInterpTo(CabShade, CabShadeTo, Dt, 3.f);
+	UKismetMaterialLibrary::SetScalarParameterValue(this, Params, TEXT("CabShade"), CabShade);
 }
 
 void AElectroDayNight::PlaceLamps()

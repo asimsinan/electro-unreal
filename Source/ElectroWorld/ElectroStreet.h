@@ -301,6 +301,7 @@ public:
 	void ToggleRun() { DayMinutes = DayMinutes > 0.f ? 0.f : 4.f; }
 	bool IsRunning() const { return DayMinutes > 0.f; }
 	float NightNow() const { return Night; }  // 0 by day, 1 at night
+	void CabAt(const FVector& Eye, float Dt);  // U75: the driven cab in the sun or in shade (MPC CabShade)
 	void SetHour(float H)  // from the fleet's clock: applied when it moved over half a minute
 	{
 		H = FMath::Fmod(H + 24.f, 24.f);
@@ -330,5 +331,6 @@ private:
 	TArray<TObjectPtr<UPointLightComponent>> Lights;
 	UPROPERTY() TObjectPtr<class UDirectionalLightComponent> Moon;
 	float Night = 0.f;
+	float CabShade = 1.f, CabShadeTo = 0.f, CabTraceAt = 0.f;  // (CabShadeTo 0: the first ray is logged)
 	float LampTimer = 0.f;
 };
