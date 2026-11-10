@@ -1233,6 +1233,58 @@ void AElectroFleet::UpdateGuide()
 void AElectroFleet::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	// -VanStats (U76): once a second, the pairs of vans in sight whose bodies overlap, and the driven van in a car
+	static const bool bVanStats = FParse::Param(FCommandLine::Get(), TEXT("VanStats"));
+	if (bVanStats)
+	{
+		static float At = 0.f;
+		static int32 Secs = 0, PairSecs = 0, CarSecs = 0;
+		At += DeltaSeconds;
+		if (At >= 1.f)
+		{
+			At = 0.f;
+			++Secs;
+			auto Body = [&](int32 i)
+			{
+				FElectroBody B;
+				B.Mid = Fleet[i].Comp->GetComponentLocation();
+				B.Fwd = FRotator(0.f, Fleet[i].Comp->GetComponentRotation().Yaw, 0.f).Vector();
+				B.HalfLen = 215.f;
+				B.HalfW = 100.f;
+				return B;
+			};
+			FString Who;
+			int32 Pairs = 0;
+			for (int32 i = 0; i < Fleet.Num(); ++i)
+			{
+				for (int32 j = i + 1; j < Fleet.Num(); ++j)
+				{
+					if (Fleet[i].Comp && Fleet[j].Comp && Fleet[i].Comp->IsVisible() && Fleet[j].Comp->IsVisible() && ElectroBodiesOverlap(Body(i), Body(j)))
+					{
+						++Pairs;
+						Who += FString::Printf(TEXT(" %d%s-%d%s"), i, i == Driven ? TEXT("(driven)") : Fleet[i].bMoving ? TEXT("(moving)") : TEXT("(standing)"),
+							j, j == Driven ? TEXT("(driven)") : Fleet[j].bMoving ? TEXT("(moving)") : TEXT("(standing)"));
+					}
+				}
+			}
+			int32 InCar = 0;
+			if (Fleet.IsValidIndex(Driven) && Fleet[Driven].Comp)
+			{
+				for (TActorIterator<AElectroTraffic> It(GetWorld()); It; ++It)
+				{
+					TArray<FElectroBody> Near;
+					It->CarBodies(Fleet[Driven].Comp->GetComponentLocation(), 800.f, Near);
+					for (const FElectroBody& Bd : Near)
+					{
+						InCar += ElectroBodiesOverlap(Body(Driven), Bd) ? 1 : 0;
+					}
+				}
+			}
+			PairSecs += Pairs;
+			CarSecs += InCar;
+			UE_LOG(LogTemp, Display, TEXT("VanStats: second %d, van pairs overlapping %d (sum %d), the driven van in cars %d (sum %d)%s"), Secs, Pairs, PairSecs, InCar, CarSecs, *Who);
+		}
+	}
 	const APlayerController* PC = GetWorld()->GetFirstPlayerController();
 	const AElectroHUD* Hud = PC ? Cast<AElectroHUD>(PC->GetHUD()) : nullptr;
 	if (!bParkedCleared)

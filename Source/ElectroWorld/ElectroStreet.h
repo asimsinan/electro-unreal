@@ -35,6 +35,29 @@ struct FElectroBody
 	float HalfLen = 230.f, HalfW = 100.f;
 };
 
+// U76: do two vehicles' bodies overlap on the ground (their boxes; Grow cm added to each half size of A)?
+inline bool ElectroBodiesOverlap(const FElectroBody& A, const FElectroBody& B, float Grow = 0.f)
+{
+	if (FMath::Abs(A.Mid.Z - B.Mid.Z) > 250.f)  // (one on a bridge, one under it)
+	{
+		return false;
+	}
+	const FVector2D D(B.Mid.X - A.Mid.X, B.Mid.Y - A.Mid.Y);
+	const FVector2D Af = FVector2D(A.Fwd.X, A.Fwd.Y).GetSafeNormal(), Bf = FVector2D(B.Fwd.X, B.Fwd.Y).GetSafeNormal();
+	const FVector2D Ar(-Af.Y, Af.X), Br(-Bf.Y, Bf.X);
+	const float Al = A.HalfLen + Grow, Aw = A.HalfW + Grow;
+	for (const FVector2D& Ax : {Af, Ar, Bf, Br})  // (the separating axes of two rectangles)
+	{
+		const float Ra = Al * FMath::Abs(FVector2D::DotProduct(Af, Ax)) + Aw * FMath::Abs(FVector2D::DotProduct(Ar, Ax));
+		const float Rb = B.HalfLen * FMath::Abs(FVector2D::DotProduct(Bf, Ax)) + B.HalfW * FMath::Abs(FVector2D::DotProduct(Br, Ax));
+		if (FMath::Abs(FVector2D::DotProduct(D, Ax)) > Ra + Rb)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 // The moving traffic: cars along the right-hand lanes at the lane's speed, one instanced component per kind, all moved
 // every frame. At a lane's end a car takes a lane starting within 12 m (not the way back), else starts again elsewhere.
 // None on the lanes the fleet's vans drive (AElectroFleet::RouteCells). Nobody passes through anybody: a car waits

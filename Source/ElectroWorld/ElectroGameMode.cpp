@@ -1528,6 +1528,54 @@ void AElectroFlyPawn::DriveTick(float Dt)
 					return true;
 				}
 			}
+			// U76: nor into another vehicle: the fleet's other vans (standing or on their way) and the traffic's cars,
+			// box against box on the ground ("araçların birbirinin içine girmesini düzelt")
+			static const bool bVanOld = FParse::Param(FCommandLine::Get(), TEXT("VanOld"));  // (-VanOld: as before U76, to compare)
+			if (bVanOld)
+			{
+				return false;
+			}
+			FElectroBody Me;
+			Me.Mid = FVector(At.X, At.Y, Mid.Z - 120.f);
+			Me.Fwd = FRotator(0.f, Yaw, 0.f).Vector();
+			Me.HalfLen = 215.f;
+			Me.HalfW = 100.f;
+			for (int32 v = 0; v < F->Vehicles().Num(); ++v)
+			{
+				const UStaticMeshComponent* Tv = v != DriveVi ? F->TruckOf(v) : nullptr;
+				if (Tv && Tv->IsVisible() && FVector::DistSquared2D(Tv->GetComponentLocation(), At) < 700.f * 700.f)
+				{
+					FElectroBody Bd;
+					Bd.Mid = Tv->GetComponentLocation();
+					Bd.Fwd = FRotator(0.f, Tv->GetComponentRotation().Yaw, 0.f).Vector();
+					Bd.HalfLen = 215.f;
+					Bd.HalfW = 100.f;
+					if (ElectroBodiesOverlap(Me, Bd))
+					{
+						return true;
+					}
+				}
+			}
+			static TWeakObjectPtr<AElectroTraffic> Cars;
+			if (!Cars.IsValid())
+			{
+				if (TActorIterator<AElectroTraffic> It(GetWorld()); It)
+				{
+					Cars = *It;
+				}
+			}
+			if (Cars.IsValid())
+			{
+				TArray<FElectroBody> Near;
+				Cars->CarBodies(At, 800.f, Near);
+				for (const FElectroBody& Bd : Near)
+				{
+					if (ElectroBodiesOverlap(Me, Bd))
+					{
+						return true;
+					}
+				}
+			}
 			return false;
 		};
 		if (FVector::DistSquared2D(Next, DrivePos) > 1.f || DriveYaw != YawWas)
