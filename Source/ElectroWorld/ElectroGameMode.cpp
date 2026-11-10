@@ -11,6 +11,11 @@
 #include "ElectroFleet.h"
 #include "ElectroHUD.h"
 #include "ElectroStreet.h"
+#include "Engine/Font.h"
+#include "Rendering/SlateRenderer.h"
+#include "Fonts/FontMeasure.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Styling/CoreStyle.h"
 #include "ElectroInstances.h"
 #include "Engine/OverlapResult.h"
 #include "EngineUtils.h"
@@ -379,8 +384,18 @@ void AElectroFlyPawn::DrawNav()
 	const float K = FMath::Min(Size.Y / 500.f, Size.X / 1500.f);
 	auto Text = [&](const FString& S, const FVector2D& At, float Scale, const FLinearColor& Col)
 	{
-		FCanvasTextItem It(At, FText::FromString(S), Font, Col);
-		It.Scale = FVector2D(Scale * K, Scale * K);
+		// (U74: the engine's vector font at the size drawn: the small bitmap font scaled up to 10 times was blurred and
+		// blocky, "yazı fontları çok kalitesiz")
+		static UFont* Roboto = [] { UFont* Fo = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto")); if (Fo) { Fo->AddToRoot(); } return Fo; }();
+		FCanvasTextItem It(At, FText::FromString(S), Roboto ? Roboto : GEngine->GetLargeFont(), Col);  // (a text item needs a UFont; its size and face from the Slate font)
+		if (Roboto)
+		{
+			It.SlateFontInfo = FSlateFontInfo(Roboto, FMath::Max(6, FMath::RoundToInt(11.f * Scale * K)), Scale >= 3.f ? FName("Bold") : FName("Regular"));
+		}
+		else
+		{
+			It.Scale = FVector2D(Scale * K, Scale * K);
+		}
 		C->DrawItem(It);
 	};
 	auto Box = [&](float X, float Y, float W, float Hh, const FLinearColor& Col)
@@ -534,14 +549,26 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	{
 		return;
 	}
-	UFont* Font = GEngine->GetLargeFont();
 	const float K = FMath::Min(Size.Y / 310.f, Size.X / 1000.f);  // (U62.26: the new cab's screen, 2.4 : 1)
 	auto Text = [&](const FString& S, const FVector2D& At, float Scale, const FLinearColor& Col)
 	{
-		FCanvasTextItem It(At, FText::FromString(S), Font, Col);
-		It.Scale = FVector2D(Scale * K, Scale * K);
+		static UFont* Roboto = [] { UFont* Fo = LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto")); if (Fo) { Fo->AddToRoot(); } return Fo; }();
+		FCanvasTextItem It(At, FText::FromString(S), Roboto ? Roboto : GEngine->GetLargeFont(), Col);  // (a text item needs a UFont; its size and face from the Slate font)
+		if (Roboto)
+		{
+			It.SlateFontInfo = FSlateFontInfo(Roboto, FMath::Max(6, FMath::RoundToInt(11.f * Scale * K)), Scale >= 3.f ? FName("Bold") : FName("Regular"));
+		}
+		else
+		{
+			It.Scale = FVector2D(Scale * K, Scale * K);
+		}
 		It.bCentreX = It.bCentreY = true;
 		C->DrawItem(It);
+	};
+	auto Wide = [&](const FString& S, float Scale)  // (how wide Text draws it, px)
+	{
+		const FSlateFontInfo Fi(LoadObject<UFont>(nullptr, TEXT("/Engine/EngineFonts/Roboto.Roboto")), FMath::Max(6, FMath::RoundToInt(11.f * Scale * K)), Scale >= 3.f ? FName("Bold") : FName("Regular"));
+		return FSlateApplication::IsInitialized() ? float(FSlateApplication::Get().GetRenderer()->GetFontMeasureService()->Measure(S, Fi).X) : 7.f * Scale * K * S.Len();
 	};
 	auto Line = [&](const FVector2D& A, const FVector2D& B, float Thick, const FLinearColor& Col)
 	{
@@ -582,7 +609,13 @@ void AElectroFlyPawn::DrawCluster(float Soc, bool bCharging)
 	Text(FString::FromInt(FMath::RoundToInt(Kmh)), FVector2D(X * .5f, Size.Y * .36f), 10.5f, White);
 	Text(TEXT("km/sa"), FVector2D(X * .5f, Size.Y * .68f), 2.7f, Dim);
 	// (U63: the gear beside the speed: under it the wheel's hub hid it from the seat)
-	Text(FString::Printf(TEXT("%c"), Gear), FVector2D(X * .6f, Size.Y * .3f), 3.8f, Gear == 'R' ? FLinearColor(1.f, .55f, .15f) : Cyan);
+	// (U74: right of the speed's own width, whatever its digits, and no further than the battery's arc: at a fixed place
+	// it ran into three digits, "D işareti bazen yazıyla karışıyor")
+	{
+		const FString Sp = FString::FromInt(FMath::RoundToInt(Kmh)), Gs = FString::Printf(TEXT("%c"), Gear);
+		const float Gx = X * .5f + Wide(Sp, 10.5f) * .5f + 14.f * K + Wide(Gs, 3.8f) * .5f;
+		Text(Gs, FVector2D(Gx, Size.Y * .24f), 3.8f, Gear == 'R' ? FLinearColor(1.f, .55f, .15f) : Cyan);
+	}
 	// the battery: its share on an arc, the share and the range
 	const float Share = F->Battery() > 0.f ? FMath::Clamp(Soc / F->Battery(), 0.f, 1.f) : 0.f;
 	const FVector2D Ctr(X * .78f, Size.Y * .62f);
