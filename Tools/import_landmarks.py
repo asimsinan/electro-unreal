@@ -87,6 +87,9 @@ MATS = {"steel": solid("steel", (.62, .64, .66), .0, .45), "cable": solid("cable
 NEW = ("galata", "kiz_kulesi", "ayasofya", "sultanahmet", "suleymaniye", "yeni_cami")
 # the downloaded scans and models (prep_downloaded.py; CREDITS.md) stand in for our own where present
 DL = {"galata": "dl_galata", "kiz_kulesi": "dl_kiz"}
+# U77: the executor's own Maiden's Tower (Tools/prep_user_kiz.py) before the downloaded one
+if os.path.exists(os.path.join(LM, "dl_user_kiz.gltf")):
+    DL["kiz_kulesi"] = "dl_user_kiz"
 DL = {k: v for k, v in DL.items() if os.path.exists(os.path.join(LM, v + ".gltf"))}
 NEW = NEW + tuple(DL.values())
 import_files([os.path.join(LM, f + ".gltf") for f in ("bosphorus_bridge", "republic_monument") + NEW], GAME)
@@ -110,7 +113,7 @@ for name in ("bosphorus_bridge", "republic_monument") + NEW:
     for i, slot in enumerate(sm.get_editor_property("static_materials")):
         k = str(slot.get_editor_property("material_slot_name"))
         k = GALATA.get(k, k) if name == "dl_galata" else k
-        if MATS.get(k):
+        if MATS.get(k) and name != "dl_user_kiz":  # (U77: its own textured materials, its flag the Turkish flag)
             sm.set_material(i, MATS[k])
     eal.save_loaded_asset(sm)
 
@@ -137,6 +140,11 @@ mo.static_mesh_component.set_static_mesh(mesh("republic_monument"))
 PLACES = {"galata": (2030.4, -2709.3, 50.0, 0.0, 0.0), "kiz_kulesi": (4538.8, -3215.5, 0.0, 0.0, 0.0),
           "dl_galata": (2030.4, -2709.3, 50.0, 0.0, 0.0),
           "dl_kiz": (4537.8, -3214.05, 0.0, 108.6, 0.0),  # turned so its tower stands where OSM has it, the house to its north
+          # U77: its quay on OSM's islet (their overlap 0.88 against 0.72 turned by the beacon alone): turned 81 deg
+          # clockwise, its tower 3.0 m east and 3.5 m north of OSM's (the model's layout is not OSM's); 1.8 m up: its
+          # rocks end at -0.3 m and its quay's wall stands from -1.9 m, its own sea about 2 m under its zero (at 0 the
+          # sea covered the rocks and the quay)
+          "dl_user_kiz": (4539.1, -3214.5, 1.8, -81.0, 0.0),
           "ayasofya": (2513.4, -4610.5, 39.1, -33.0, 0.0), "sultanahmet": (2235.0, -4958.3, 37.4, -43.8, 27.0),
           "suleymaniye": (1159.3, -3753.9, 55.1, -47.8, 26.5), "yeni_cami": (1622.6, -3634.0, 9.4, -34.3, 0.0)}
 for name, (x, y, z, ang, shift) in PLACES.items():

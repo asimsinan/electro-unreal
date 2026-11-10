@@ -27,6 +27,7 @@ from shapely.geometry import Point, Polygon
 AREAS = {"besiktas": (28.998, 41.040, 29.012, 41.048), "taksim": (28.976, 41.031, 28.990, 41.040),
          "tarihi": (28.958, 41.000, 28.986, 41.023),  # U55.1: the historic peninsula's core (build_offline_city.py U55_BOXES)
          "laleli": (28.940, 41.000, 28.958, 41.020),  # U55.2: Laleli, Aksaray and Kumkapı's west (Kumkapı itself is in U55.1's box)
+         "kadikoy": (29.016, 40.976, 29.037, 40.998),  # U55.3: Kadıköy's market and Moda (U55_BOXES 3)
          "kumkapi": (28.955, 41.000, 28.974, 41.011)}  # U55.2: Kumkapı again, in 8 x 8 tiles (MLY_TILES=8): 5,909 daylight
 # photos, yet only 75 buildings with a photo not read before; the rest are not seen from a street. MLY_SKIP_FIXED=1: the
 # buildings an earlier area already corrected, or whose photo it already read, are left out
@@ -133,8 +134,21 @@ def main():
             url = im.get("thumb_2048_url") or im.get("thumb_1024_url")
             if not url:
                 continue
-            open(path, "wb").write(urllib.request.urlopen(url, timeout=90).read())
-        ph = Image.open(path).convert("RGB")
+            data = None
+            for k_ in range(5):  # (U55.3: a few tries: one time-out after 1,665 photos had ended the run)
+                try:
+                    data = urllib.request.urlopen(url, timeout=90).read()
+                    break
+                except OSError as e:
+                    print("retry", im["id"], e)
+            if data is None:
+                continue
+            open(path, "wb").write(data)
+        try:
+            ph = Image.open(path).convert("RGB")
+        except OSError:  # (U55.3: a photo cut short by a dropped connection: left out, fetched again next run)
+            os.remove(path)
+            continue
         rot = {3: 180, 6: 270, 8: 90}.get(im.get("exif_orientation"))  # taken upside down or sideways (U55: the
         if rot:  # bazaar's photos came out upside down and sideways with only 3 handled)
             ph = ph.rotate(rot, expand=True)

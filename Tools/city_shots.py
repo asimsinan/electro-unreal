@@ -44,10 +44,16 @@ VIEWS = {
     "eminonu": (28.9733, 41.0178, 1.7, 3, 146, "Eminönü, Yeni Cami'ye doğru (U55.1)"),
     "kumkapi": (28.972859, 41.006374, 1.7, 3, -167.6, "Kadırga, Kumkapı'nın kuzeyi (Mapillary 834711500728499'un yerinden; U55.2)"),
     "kumkapi2": (28.955107, 41.006276, 1.7, 3, -14.2, "Laleli–Kumkapı arası (Mapillary 2828006057455516'nın yerinden; U55.2)"),
+    "kadikoy_carsi": (29.024398, 40.990121, 1.7, 2, -60.1, "Kadıköy çarşı, Mühürdar Caddesi'nin yaya kısmı, iskeleye doğru (U55.3)"),
+    "bahariye": (29.0286497, 40.9881790, 1.7, 3, -168.4, "Bahariye Caddesi (Mapillary 3054733838185445'nin yerinden; U55.3)"),
+    "moda": (29.024884, 40.985136, 1.7, 2, 115.4, "Moda Caddesi, güneye (U55.3)"),
+    "kadikoy_kus": (29.0190, 40.9930, 250.0, -22, 38, "Kadıköy ve Moda üstü, 250 m (U55.3)"),
+    "kiz": (29.003127, 41.020772, None, 4, -23, "Kız Kulesi, denizden batıdan, 4 m (U77)"),
+    "kiz_kus": (29.003544, 41.021492, 45.0, -28, 42, "Kız Kulesi, kuzeybatıdan 45 m yukarıdan (U77)"),
     "plaka": (29.0028077, 41.0424517, 1.1, -10, -147, "Akaretler, park eden bir arabanın arkası (plaka)"),
     "plaka2": (29.0027567, 41.0424364, 1.1, -10, -76, "Akaretler, park eden bir arabanın arkası (plaka, öbür yan)"),
 }
-SEA_Z = {"kiyi": 3.0, "bogaz": 15.0}
+SEA_Z = {"kiyi": 3.0, "bogaz": 15.0, "kiz": 4.0}
 
 
 def ground(lon, lat):
