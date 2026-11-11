@@ -108,6 +108,7 @@ private:
 	TArray<float> KindHalfW;  // its half width (cm)
 	void Body(int32 Lane, float S, int32 Kind, FVector& Mid, FVector& Fwd) const;  // its rear and front on the lane: its middle and heading, as Place
 	bool Clear(int32 i, const FVector& Mid, const FVector& Fwd, bool bAheadOnly = true) const;  // car i's body there clear of the cars (ahead of it)
+	TArray<FElectroBody> Trams;  // U81: the trams' bodies this frame: a car waits for the tram as for a car
 	bool Respawn(int32 i, const FVector& Cam, const FVector& CamFwd, bool bCam);  // somewhere out of sight and clear
 	FCollisionQueryParams GroundQ;  // the city's ground only: not the props, the vans, the people, the cars
 	int32 NextLane(int32 Lane);
@@ -304,6 +305,7 @@ public:
 	// U81.7, riding the tram (E): the tram (a route on land) whose body is nearest At within Reach cm, -1 none; its mesh
 	int32 TramNear(const FVector& At, float Reach) const;
 	const UStaticMeshComponent* BoatComp(int32 i) const { return Boats.IsValidIndex(i) ? Boats[i].Comp.Get() : nullptr; }
+	void TramBodies(const FVector& P, float R, TArray<FElectroBody>& Out) const;  // the trams' bodies within R cm (the walkers keep off them)
 
 private:
 	struct FBoat { int32 Route = 0; float Phase = 0.f; bool bWasMoored = true; float BellIn = 0.f; TObjectPtr<UStaticMeshComponent> Comp; };

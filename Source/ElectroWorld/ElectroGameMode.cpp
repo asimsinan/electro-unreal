@@ -717,7 +717,7 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::Hyphen, IE_Pressed, this, &AElectroFlyPawn::Slower);
 	PlayerInputComponent->BindKey(EKeys::V, IE_Pressed, this, &AElectroFlyPawn::BirdsEye);
 	PlayerInputComponent->BindKey(EKeys::M, IE_Pressed, this, &AElectroFlyPawn::ToggleMap);
-	PlayerInputComponent->BindKey(EKeys::S, IE_Pressed, this, &AElectroFlyPawn::MapSearch);
+	PlayerInputComponent->BindKey(EKeys::S, IE_Pressed, this, &AElectroFlyPawn::MapSearch).bConsumeInput = false;  // (S also walks back)
 	PlayerInputComponent->BindKey(EKeys::N, IE_Pressed, this, &AElectroFlyPawn::DayOrNight);
 	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AElectroFlyPawn::ToggleWalk);
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &AElectroFlyPawn::ToggleView);
@@ -728,7 +728,7 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AElectroFlyPawn::FleetRestart);
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AElectroFlyPawn::FollowNext);
 	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &AElectroFlyPawn::ToggleDrive);
-	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AElectroFlyPawn::Ride);  // (flying, E still goes up)
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AElectroFlyPawn::Ride).bConsumeInput = false;  // (flying, E still goes up)
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AElectroFlyPawn::Escape);
 	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &AElectroFlyPawn::FrontView);
 	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AElectroFlyPawn::LookSlower);
@@ -1884,7 +1884,8 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			const FVector At = T->GetComponentLocation();
 			if (bLookTram)
 			{
-				SetActorLocation(At + Rt * 800.f + Fw * 300.f + FVector(0, 0, 250.f));
+				static const FVector Off = [] { FVector O(300.f, 800.f, 250.f); FParse::Value(FCommandLine::Get(), TEXT("-LookTramAhead="), O.X); FParse::Value(FCommandLine::Get(), TEXT("-LookTramSide="), O.Y); FParse::Value(FCommandLine::Get(), TEXT("-LookTramUp="), O.Z); return O; }();
+				SetActorLocation(At + Rt * Off.Y + Fw * Off.X + FVector(0, 0, Off.Z));
 				if (Controller)
 				{
 					Controller->SetControlRotation((At + FVector(0, 0, 150.f) - GetActorLocation()).Rotation());
@@ -2055,6 +2056,22 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 					{
 						Push += Ia < Ib ? Fw * FMath::Sign(A) * Ia : Rs * FMath::Sign(B) * Ib;
 					}
+				}
+			}
+		}
+		if (const AElectroBoats* Bo = The<AElectroBoats>(GetWorld()))  // U81: and out of the tram
+		{
+			TArray<FElectroBody> Trams;
+			Bo->TramBodies(Feet, 3000.f, Trams);
+			for (const FElectroBody& Bd : Trams)
+			{
+				const FVector Rs(-Bd.Fwd.Y, Bd.Fwd.X, 0.f);
+				const FVector G = Feet - Bd.Mid;
+				const float A = FVector::DotProduct(G, Bd.Fwd), B = FVector::DotProduct(G, Rs);
+				const float Ia = Bd.HalfLen + 35.f - FMath::Abs(A), Ib = Bd.HalfW + 35.f - FMath::Abs(B);
+				if (Ia > 0.f && Ib > 0.f && FMath::Abs(G.Z) < 300.f)
+				{
+					Push += Ia < Ib ? Bd.Fwd * FMath::Sign(A) * Ia : Rs * FMath::Sign(B) * Ib;
 				}
 			}
 		}

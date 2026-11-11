@@ -191,6 +191,13 @@ bool AElectroTraffic::Clear(int32 i, const FVector& Mid, const FVector& Fwd, boo
 			}
 		}
 	}
+	for (const FElectroBody& T : Trams)  // U81: the tram (its body grown 1 m, so a car stops short of its track)
+	{
+		if ((!bAheadOnly || FVector::DotProduct(T.Mid - C.Mid, Fwd) > 0.f) && Overlap2D(Mid, Fwd, La, Wa, T.Mid, T.Fwd, T.HalfLen + 100.f, T.HalfW + 100.f))
+		{
+			return false;
+		}
+	}
 	return true;
 }
 
@@ -602,6 +609,11 @@ void AElectroTraffic::Tick(float DeltaSeconds)
 	if (Cars.Num() == 0)
 	{
 		return;
+	}
+	Trams.Reset();
+	for (TActorIterator<AElectroBoats> It(GetWorld()); It; ++It)
+	{
+		It->TramBodies(FVector::ZeroVector, 1.e8f, Trams);
 	}
 	const float Dt = FMath::Min(DeltaSeconds, .1f);
 	Grid.Reset();
@@ -2034,6 +2046,10 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		{
 			It->CarBodies(Cam, 7000.f, NearBodies);
 		}
+		for (TActorIterator<AElectroBoats> It(GetWorld()); It; ++It)  // U81: and the tram
+		{
+			It->TramBodies(Cam, 7000.f, NearBodies);
+		}
 	}
 	static TWeakObjectPtr<AElectroFleet> FleetRef;
 	if (!FleetRef.IsValid())
@@ -2606,6 +2622,25 @@ void AElectroBoats::Tick(float DeltaSeconds)
 		}
 		B.Comp->SetWorldLocationAndRotation(Pos, FRotator(FMath::Sin(W * .45f) * .8f * Rock, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), FMath::Sin(W * .55f) * 1.6f * Rock));
 		B.bWasMoored = bMoored;
+	}
+}
+
+void AElectroBoats::TramBodies(const FVector& P, float R, TArray<FElectroBody>& Out) const
+{
+	for (const FBoat& B : Boats)
+	{
+		const FElectroBoatRoute& Rt = Routes[B.Route];
+		if (Rt.bRock || !Rt.Mesh || !B.Comp || FVector::DistSquared2D(B.Comp->GetComponentLocation(), P) > R * R)
+		{
+			continue;
+		}
+		const FBox Bx = Rt.Mesh->GetBoundingBox();
+		FElectroBody Bd;
+		Bd.Mid = B.Comp->GetComponentTransform().TransformPosition(Bx.GetCenter() * FVector(1, 1, 0));
+		Bd.Fwd = FRotator(0.f, B.Comp->GetComponentRotation().Yaw, 0.f).Vector();
+		Bd.HalfLen = Bx.GetExtent().X;
+		Bd.HalfW = Bx.GetExtent().Y;
+		Out.Add(Bd);
 	}
 }
 

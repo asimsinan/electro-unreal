@@ -274,6 +274,9 @@ for i in MAIN[1:]:
 main = densify(chaikin(np.concatenate(line)), 1.0)
 mainL = LineString(main)
 print("main line: %.0f m" % mainL.length)
+_cl = [LineString(densify(chaikin(xy), 1.0)) for _, _, xy in tram]  # the tram's path against the rails' own centrelines
+_off = [min(c.distance(Point(*q)) for c in _cl) for q in densify(main, .5)]
+print("tram path off the rails' centre: median %.3f m, max %.3f m" % (float(np.median(_off)), max(_off)))
 props = {"origin": [round((OX) * 100), round(-OY * 100)], "lamp": [], "stop": [], "bench": [], "bin": [], "tram": []}
 for q in densify(main, 4.0):
     props["tram"].append([round((q[0] + OX) * 100), round(-(q[1] + OY) * 100), round((elev(*q) + lift_at(*q) + .025) * 100)])
