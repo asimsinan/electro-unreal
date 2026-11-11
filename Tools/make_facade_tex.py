@@ -12,9 +12,10 @@
 # ambientCG photographs (CC0): tower (glass curtain wall), office (brick and concrete grid). The walls' plaster: Quixel
 # Megascans scans (Fab): stucco (b), worn paint (c), fresh plaster (d), flaked paint (the ground floors); the others
 # ambientCG's plaster, e concrete.
-# Run: uv run --with pillow --with numpy python Tools/make_facade_tex.py
+# Run: uv run --with pillow --with numpy python Tools/make_facade_tex.py [shop_x]
 import io
 import math
+import sys
 import zipfile
 from pathlib import Path
 
@@ -236,6 +237,66 @@ def shop(name, text, sign):
     b.write(name)
 
 
+# U79: the shops by kind, in one atlas (shop_x: 8 x 4 cells of 1024, 24 used, the city builder picks each 4 m bay's cell by the
+# shop there): the glass front of shop() with the inside of that kind of shop behind it (make_shop_interiors.py,
+# rendered in Blender), two variants each, and the closed roller shutter twice. The inside is not tinted, set back
+# (height .5) and not as smooth as glass (roughness .22: M_Facade lights the glass of four windows in ten at night)
+SHOP_KINDS = ["market", "firin", "kafe", "restoran", "giyim", "eczane", "kuyumcu", "ofis", "kuafor", "telefon", "kitap", "kepenk"]
+FASCIA = {"market": ((.62, .1, .12), (.1, .3, .6)), "firin": ((.45, .25, .1), (.6, .45, .2)), "kafe": ((.1, .25, .18), (.15, .12, .1)),
+          "restoran": ((.4, .08, .08), (.3, .2, .1)), "giyim": ((.08, .08, .08), (.85, .85, .82)), "eczane": ((.85, .85, .85), (.1, .5, .25)),
+          "kuyumcu": ((.1, .08, .06), (.5, .4, .2)), "ofis": ((.1, .2, .45), (.6, .1, .1)), "kuafor": ((.15, .15, .15), (.6, .2, .4)),
+          "telefon": ((.1, .3, .7), (.9, .4, .1)), "kitap": ((.2, .15, .1), (.15, .3, .2)), "kepenk": ((.3, .3, .3), (.5, .2, .15))}
+INT = OUT / "interiors"
+
+
+def shop_cell(kind, v):
+    b = Bay()
+    sign = FASCIA[kind][v]
+    b.put(b.rect(0, 40, S, 250), col=tuple(.35 * c + .12 for c in sign), h=1.0, r=.45, tint=0)
+    b.put(b.rect(0, 262, S, 330), col=(.62, .63, .65), h=.99, r=.4, tint=0)  # the roller-shutter box
+    x0, y0, x1, y1, f = 30, 335, 994, 1024, 20
+    b.put(b.rect(x0, y0, x1, y1), col=(.25, .26, .28), h=.62, r=.4, tint=0)  # the frame
+    inner = b.rect(x0 + f, y0 + f, x1 - f, y1 - f)
+    if kind == "kepenk":  # the shutter down: steel slats, a little rust and dirt, its bottom bar and lock
+        slat = ((b.yy - y0) % 26 < 3)
+        base = np.array([.5, .51, .52]) * (.85 + .15 * rng.random()) if v == 0 else np.array([.42, .36, .3])
+        b.put(inner, col=base, h=.66, r=.45)
+        b.put(inner & slat, col=base * .55, h=.6)
+        dirt = (b.yy > 800) & inner
+        b.col[dirt] *= (1 - (b.yy[dirt] - 800) / 2000)[:, None]
+        b.put(b.rect(x0 + f, y1 - f - 40, x1 - f, y1 - f), col=base * .7, h=.7)
+        b.put(b.rect(490, y1 - f - 34, 534, y1 - f - 8), col=(.15, .15, .15), h=.72)
+        b.write(f"shopx_{kind}_{v}")
+        return
+    im = Image.open(INT / f"{kind}_{v}.png").convert("RGB").resize((x1 - x0 - 2 * f, y1 - y0 - 2 * f), Image.LANCZOS)
+    a = np.asarray(im, dtype=np.float64) / 255
+    gy = np.linspace(1, 0, a.shape[0])[:, None, None]
+    a = a * .82 + .14 * gy ** 3 * np.array([.75, .85, 1.0])  # behind the glass: a little darker, the sky's sheen at the top
+    sl = (slice(y0 + f, y1 - f), slice(x0 + f, x1 - f))
+    b.col[sl] = a
+    b.h[sl], b.r[sl], b.tint[sl] = .5, .22, 0
+    b.put(inner & b.rect(503, y0, 521, y1), col=(.25, .26, .28), h=.62, r=.4)  # the mullion
+    for dx0, dx1 in ((600, 616), (884, 900)):  # the door's frame and its push bar
+        b.put(inner & b.rect(dx0, 380, dx1, y1), col=(.25, .26, .28), h=.62, r=.4)
+    b.put(b.rect(600, 380, 900, 396), col=(.25, .26, .28), h=.62, r=.4)
+    b.put(b.rect(640, 640, 860, 652), col=(.75, .75, .76), h=.66, r=.3)
+    b.write(f"shopx_{kind}_{v}")
+
+
+def shop_atlas():
+    cells = [(k, v) for k in SHOP_KINDS for v in (0, 1)]
+    for k, v in cells:
+        shop_cell(k, v)
+    for part in ("color", "normal", "rough", "mask"):
+        ims = [Image.open(OUT / f"shopx_{k}_{v}_{part}.png") for k, v in cells]
+        at = Image.new(ims[0].mode, (8 * S, 4 * S))  # (a power of two each way: Unreal makes no mips otherwise)
+        for i, im in enumerate(ims):
+            at.paste(im, ((i % 8) * S, (i // 8) * S))
+        at.save(OUT / f"shop_x_{part}.png")
+    for p in OUT.glob("shopx_*.png"):
+        p.unlink()
+
+
 def ground_a():  # the apartment entrance: a recessed door with a glass panel, a stone frame, the plinth
     b = Bay("MS:Flaked_Paint_Wall")
     b.put(b.rect(0, 900, S, S), col=(.55, .53, .5), h=1.0, r=.8, tint=0)  # stone plinth
@@ -262,17 +323,21 @@ def photo(name, asset):  # a photographed façade as it is: no parallax (flat he
     Image.fromarray(np.stack([np.full((S, S), 128), np.zeros((S, S)), np.zeros((S, S))], -1).astype(np.uint8)).save(OUT / f"{name}_mask.png")
 
 
-facade_a()
-facade_b()
-facade_c()
-facade_d()
-facade_e()
-facade_f()
-facade_palace()
-for n, t, c in SHOPS:
-    shop(n, t, c)
-ground_a()
-ground_b()
-photo("tower", "Facade005")
-photo("office", "Facade020A")
-print(sorted({p.name.rsplit("_", 1)[0] for p in OUT.glob("*_color.png")}))
+if sys.argv[1:] == ["shop_x"]:  # (U79: the shops' atlas alone, the other maps as they are)
+    shop_atlas()
+else:
+    facade_a()
+    facade_b()
+    facade_c()
+    facade_d()
+    facade_e()
+    facade_f()
+    facade_palace()
+    for n, t, c in SHOPS:
+        shop(n, t, c)
+    ground_a()
+    ground_b()
+    photo("tower", "Facade005")
+    photo("office", "Facade020A")
+    print(sorted({p.name.rsplit("_", 1)[0] for p in OUT.glob("*_color.png")}))
+    shop_atlas()

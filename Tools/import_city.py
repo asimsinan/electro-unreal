@@ -216,6 +216,19 @@ if REMAT:  # the façade maps
             t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP if f.endswith("_normal.png") else unreal.TextureCompressionSettings.TC_MASKS)
             t.set_editor_property("srgb", False)
             eal.save_loaded_asset(t)
+# U79: façade maps added after this version's materials were built (the shops' atlas, shop_x_*): imported on their own
+_new = [f for f in sorted(os.listdir(FAC)) if f.endswith(".png") and not eal.does_asset_exist(f"{GAME}/Fac/{f[:-4]}")]
+if _new and not REMAT:
+    import_files([os.path.join(FAC, f) for f in _new], GAME + "/Fac")
+    for f in _new:
+        t = unreal.load_asset(f"{GAME}/Fac/{f[:-4]}")
+        if t and not f.endswith("_color.png"):
+            t.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP if f.endswith("_normal.png") else unreal.TextureCompressionSettings.TC_MASKS)
+            t.set_editor_property("srgb", False)
+        if t:
+            t.set_editor_property("max_texture_size", 8192)
+            eal.save_loaded_asset(t)
+    say("new façade maps: %s" % ", ".join(_new))
 MF = unreal.load_asset(GAME + "/M_Facade" + FV) if eal.does_asset_exist(GAME + "/M_Facade" + FV) else facade_master()
 MW = water() if REMAT else unreal.load_asset(GAME + "/M_Water" + MV)
 say("materials built" if REMAT else "materials kept")
@@ -232,7 +245,7 @@ SURF = {  # colour, normal, roughness, roughness scale, brightness (the photogra
     "marking": (None, None, None, .55, .85), "solid": (None, None, None, .8, 1.0), "prop": (None, None, None, .85, 1.0),
 }
 FACADES = {"facade_a": 1.0, "facade_b": 1.0, "facade_c": 1.0, "facade_d": 1.0, "facade_e": 1.0, "facade_f": 1.0, "palace": 1.0,
-           "shop_a": 1.0, "shop_b": 1.0, "shop_c": 1.0, "shop_d": 1.0, "ground_a": 1.0, "ground_b": 1.0, "tower": .25, "office": .3}  # UV scale
+           "shop_a": 1.0, "shop_b": 1.0, "shop_c": 1.0, "shop_d": 1.0, "shop_x": 1.0, "ground_a": 1.0, "ground_b": 1.0, "tower": .25, "office": .3}  # UV scale
 MI = {}
 for name, uvs in FACADES.items():
     path = f"{GAME}/MI{MV}/MI_{name}"
