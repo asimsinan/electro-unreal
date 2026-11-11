@@ -84,6 +84,11 @@ for n in ["rails", "lamp"] + STOPS + LMS + TRAM:
         k = str(slot.get_editor_property("material_slot_name"))
         if k in MI:
             sm.set_material(i, MI[k])
+    # U81.9: collision from the model's own faces, not the importer's one hull round the whole of it (the gate and its 50 m
+    # railing as one hull covered İstiklal 8 m high: walkers were lifted onto it and stuck, "w tuşu çalışmıyor")
+    bs = sm.get_editor_property("body_setup")
+    if bs:
+        bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
     ns = sm.get_editor_property("nanite_settings")
     ns.set_editor_property("enabled", n not in TRAM)  # (the tram's glass is see-through: no Nanite)
     sm.set_editor_property("nanite_settings", ns)

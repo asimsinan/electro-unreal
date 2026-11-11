@@ -80,6 +80,16 @@ void UAutoShotSubsystem::Tick(float DeltaTime)
 		}
 		bPlaced = true;
 	}
+	else if (PC && bOnce && bPlaced)  // (left alone after the 2 s: the keys and the mouse free again, once)
+	{
+		static bool bFreed = false;
+		if (!bFreed)
+		{
+			bFreed = true;
+			PC->ResetIgnoreMoveInput();
+			PC->ResetIgnoreLookInput();
+		}
+	}
 	float Delay = 8.f;
 	FParse::Value(FCommandLine::Get(), TEXT("-AutoShotDelay="), Delay);
 	FString Path;

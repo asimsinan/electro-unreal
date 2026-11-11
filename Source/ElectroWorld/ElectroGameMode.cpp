@@ -1827,6 +1827,21 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		AutoDrive = 0;
 		ToggleDrive();
 	}
+	// U81.9: the walk and the look locked only while something holds them: the loading screen, the map, coming down from
+	// it. Unreal counts the locks (each "lock" wants its own "unlock"): one lock too many, as when "Buraya git" was
+	// pressed again on the way down, left the keys dead for good. Set afresh every frame from the state instead
+	if (APlayerController* LPC = Cast<APlayerController>(Controller); LPC && !FString(FCommandLine::Get()).Contains(TEXT("-AutoShotCam=")))
+	{
+		const AElectroHUD* H = Hud();
+		const bool bHold = ArriveT0 >= 0.f || (H && (H->IsLoading() || H->IsMapOpen()));
+		LPC->ResetIgnoreMoveInput();
+		LPC->ResetIgnoreLookInput();
+		if (bHold)
+		{
+			LPC->SetIgnoreMoveInput(true);
+			LPC->SetIgnoreLookInput(true);
+		}
+	}
 	if (DriveVi >= 0)
 	{
 		DriveTick(FMath::Min(DeltaSeconds, .1f));
@@ -1870,6 +1885,28 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			}
 		}
 		return;
+	}
+	// -KeyTest=K,S,D: key K pressed through the player's own input after S s, held D s, the pawn's place logged (a check
+	// that the keys reach the walk; several: -KeyTest=W,60,3,S,66,3)
+	static TArray<FString> KeyTest = [] { FString V; TArray<FString> A; if (FParse::Value(FCommandLine::Get(), TEXT("-KeyTest="), V, false)) { V.ParseIntoArray(A, TEXT(",")); } return A; }();
+	if (APlayerController* KPC = Cast<APlayerController>(Controller); KPC && KeyTest.Num() >= 3)
+	{
+		const float Now = GetWorld()->GetTimeSeconds(), T0 = FCString::Atof(*KeyTest[1]), T1 = T0 + FCString::Atof(*KeyTest[2]);
+		static bool bDown = false;
+		const FKey K(*KeyTest[0]);
+		if (!bDown && Now >= T0)
+		{
+			bDown = true;
+			UE_LOG(LogTemp, Display, TEXT("KeyTest: %s down at %s, move ignored %d, walking %d"), *KeyTest[0], *GetActorLocation().ToString(), KPC->IsMoveInputIgnored(), bWalk);
+			KPC->InputKey(FInputKeyEventArgs::CreateSimulated(K, IE_Pressed, 1.f));
+		}
+		else if (bDown && Now >= T1)
+		{
+			bDown = false;
+			KPC->InputKey(FInputKeyEventArgs::CreateSimulated(K, IE_Released, 0.f));
+			UE_LOG(LogTemp, Display, TEXT("KeyTest: %s up at %s"), *KeyTest[0], *GetActorLocation().ToString());
+			KeyTest.RemoveAt(0, 3);
+		}
 	}
 	// U81.7 (the unattended shots): -LookTram, the camera 8 m off the nearest tram's side, 2.5 m up, following it;
 	// -AutoRide=S, on board the nearest tram after S s, looking along it (-AutoRideYaw= degrees more)

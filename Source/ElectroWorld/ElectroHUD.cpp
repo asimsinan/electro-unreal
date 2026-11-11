@@ -342,6 +342,7 @@ bool AElectroHUD::DrawLoading()
 	if (LoadedAt < 0.f && ((Left == 0 && Now > 4.f) || Now > 90.f))  // ready (or waited long enough): fade out over 1.2 s
 	{
 		LoadedAt = Now;
+		UE_LOG(LogElectro, Display, TEXT("Loading: done at %.0f s (%s, %d left); walking and looking from now"), Now, *What, Left);
 	}
 	const float Alpha = LoadedAt < 0.f ? 1.f : 1.f - (Now - LoadedAt) / 1.2f;
 	if (Alpha <= 0.f)
