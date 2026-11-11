@@ -301,6 +301,10 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<FElectroBoatRoute> Routes;
 
+	// U81.7, riding the tram (E): the tram (a route on land) whose body is nearest At within Reach cm, -1 none; its mesh
+	int32 TramNear(const FVector& At, float Reach) const;
+	const UStaticMeshComponent* BoatComp(int32 i) const { return Boats.IsValidIndex(i) ? Boats[i].Comp.Get() : nullptr; }
+
 private:
 	struct FBoat { int32 Route = 0; float Phase = 0.f; bool bWasMoored = true; TObjectPtr<UStaticMeshComponent> Comp; };
 	TArray<FBoat> Boats;

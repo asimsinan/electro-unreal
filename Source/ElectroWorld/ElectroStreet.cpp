@@ -2590,6 +2590,28 @@ void AElectroBoats::Tick(float DeltaSeconds)
 	}
 }
 
+int32 AElectroBoats::TramNear(const FVector& At, float Reach) const
+{
+	int32 Best = -1;
+	float BestD = Reach;
+	for (int32 i = 0; i < Boats.Num(); ++i)
+	{
+		const FElectroBoatRoute& R = Routes[Boats[i].Route];
+		if (R.bRock || !R.Mesh || !Boats[i].Comp)  // (boats rock; the tram does not)
+		{
+			continue;
+		}
+		const FVector L = Boats[i].Comp->GetComponentTransform().InverseTransformPosition(At);
+		const float D = FMath::Sqrt(R.Mesh->GetBoundingBox().ComputeSquaredDistanceToPoint(L));
+		if (D < BestD)
+		{
+			BestD = D;
+			Best = i;
+		}
+	}
+	return Best;
+}
+
 // ---------------------------------------------------------------- the time of day
 
 AElectroDayNight::AElectroDayNight()

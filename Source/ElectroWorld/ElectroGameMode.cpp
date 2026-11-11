@@ -717,6 +717,7 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::Hyphen, IE_Pressed, this, &AElectroFlyPawn::Slower);
 	PlayerInputComponent->BindKey(EKeys::V, IE_Pressed, this, &AElectroFlyPawn::BirdsEye);
 	PlayerInputComponent->BindKey(EKeys::M, IE_Pressed, this, &AElectroFlyPawn::ToggleMap);
+	PlayerInputComponent->BindKey(EKeys::S, IE_Pressed, this, &AElectroFlyPawn::MapSearch);
 	PlayerInputComponent->BindKey(EKeys::N, IE_Pressed, this, &AElectroFlyPawn::DayOrNight);
 	PlayerInputComponent->BindKey(EKeys::F, IE_Pressed, this, &AElectroFlyPawn::ToggleWalk);
 	PlayerInputComponent->BindKey(EKeys::C, IE_Pressed, this, &AElectroFlyPawn::ToggleView);
@@ -727,6 +728,7 @@ void AElectroFlyPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 	PlayerInputComponent->BindKey(EKeys::R, IE_Pressed, this, &AElectroFlyPawn::FleetRestart);
 	PlayerInputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AElectroFlyPawn::FollowNext);
 	PlayerInputComponent->BindKey(EKeys::K, IE_Pressed, this, &AElectroFlyPawn::ToggleDrive);
+	PlayerInputComponent->BindKey(EKeys::E, IE_Pressed, this, &AElectroFlyPawn::Ride);  // (flying, E still goes up)
 	PlayerInputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AElectroFlyPawn::Escape);
 	PlayerInputComponent->BindKey(EKeys::B, IE_Pressed, this, &AElectroFlyPawn::FrontView);
 	PlayerInputComponent->BindKey(EKeys::LeftBracket, IE_Pressed, this, &AElectroFlyPawn::LookSlower);
@@ -872,6 +874,14 @@ void AElectroFlyPawn::ToggleMap()
 	if (AElectroHUD* H = Hud())
 	{
 		H->ToggleMap();
+	}
+}
+
+void AElectroFlyPawn::MapSearch()
+{
+	if (AElectroHUD* H = Hud(); H && H->IsMapOpen())  // (closed, S moves as before)
+	{
+		H->OpenSearch();
 	}
 }
 
@@ -1063,6 +1073,10 @@ void AElectroFlyPawn::ArriveAt(const FVector& Target, float Height, bool bOnFoot
 	{
 		ToggleDrive();
 	}
+	if (RideBoat >= 0)  // off the tram first
+	{
+		Ride();
+	}
 	FollowVi = -1;
 	bAbove = false;
 	SetActorLocation(Target);
@@ -1089,6 +1103,10 @@ void AElectroFlyPawn::ArriveAt(const FVector& Target, float Height, bool bOnFoot
 
 void AElectroFlyPawn::ToggleWalk()
 {
+	if (RideBoat >= 0)  // off the tram first
+	{
+		Ride();
+	}
 	if (!bWalk)
 	{
 		FVector Best;
@@ -1163,6 +1181,10 @@ void AElectroFlyPawn::ToggleDrive()
 	{
 		return;
 	}
+	if (RideBoat >= 0)  // off the tram first
+	{
+		Ride();
+	}
 	if (DriveVi >= 0)  // out: on foot beside it, on the nearest pavement; the vehicle back on its timetable
 	{
 		const FVector Left = FRotator(0.f, DriveYaw - 90.f, 0.f).Vector();
@@ -1216,6 +1238,58 @@ void AElectroFlyPawn::ToggleDrive()
 		Cockpit(true);
 	}
 	Say(6, FString::Printf(TEXT("%s sende: W ya da yukarı ok gaz, S ya da aşağı ok fren ve geri, A D ya da sol sağ ok direksiyon, C şoför koltuğu (K: in)"), *F->Vehicles()[Vi].Id));
+}
+
+// U81.7: the tram (the executor's battery tram, make_tram34.py): its floor 80 cm over the rails, the aisle between the
+// benches (cm in the car's frame: x along it, y across), the doors at both ends of the saloon
+static constexpr float TramFloor = 80.f, TramAisleX = 260.f, TramAisleY = 35.f, TramDoorOut = 190.f;
+
+void AElectroFlyPawn::Ride()
+{
+	AElectroBoats* Bo = The<AElectroBoats>(GetWorld());
+	if (!Bo)
+	{
+		return;
+	}
+	if (RideBoat >= 0)  // off: out of the door on the side one stands, onto the street
+	{
+		if (const UStaticMeshComponent* T = Bo->BoatComp(RideBoat))
+		{
+			const float Side = RideLocal.Y >= 0.f ? 1.f : -1.f;
+			const float X = RideLocal.X >= 0.f ? 220.f : -220.f;
+			SetActorLocation(T->GetComponentTransform().TransformPosition(FVector(X, Side * TramDoorOut, 0.f)) + FVector(0, 0, 165.f));
+		}
+		LastGood = GetActorLocation();
+		RideBoat = -1;
+		RemoveTickPrerequisiteActor(Bo);
+		bThird = bRideThird;
+		UpdateView();
+		Say(3, TEXT("Tramvaydan indin (yanında E: bin)"));
+		return;
+	}
+	if (!bWalk || DriveVi >= 0)  // (flying, E is the way up)
+	{
+		return;
+	}
+	const int32 i = Bo->TramNear(GetActorLocation() - FVector(0, 0, 165.f), 300.f);
+	const UStaticMeshComponent* T = Bo->BoatComp(i);
+	if (!T)
+	{
+		Say(3, TEXT("Yakında tramvay yok: tramvayın yanına gel, E'ye bas"));
+		return;
+	}
+	const FTransform X = T->GetComponentTransform();
+	const FVector L = X.InverseTransformPosition(GetActorLocation());
+	RideBoat = i;
+	RideLocal = FVector(FMath::Clamp(L.X, -TramAisleX, TramAisleX), FMath::Clamp(L.Y, -TramAisleY, TramAisleY), TramFloor + 165.f);
+	RideYaw = X.Rotator().Yaw;
+	RideSet = X.TransformPosition(RideLocal);
+	SetActorLocation(RideSet);
+	AddTickPrerequisiteActor(Bo);  // (moved after the tram each frame: no lag behind it)
+	bRideThird = bThird;
+	bThird = false;
+	UpdateView();
+	Say(3, TEXT("Tramvaydasın: W A S D içinde yürü, C kamera (E: in)"));
 }
 
 void AElectroFlyPawn::FrontView()
@@ -1797,6 +1871,39 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 		}
 		return;
 	}
+	// U81.7 (the unattended shots): -LookTram, the camera 8 m off the nearest tram's side, 2.5 m up, following it;
+	// -AutoRide=S, on board the nearest tram after S s, looking along it (-AutoRideYaw= degrees more)
+	static const bool bLookTram = FParse::Param(FCommandLine::Get(), TEXT("LookTram"));
+	static float AutoRide = [] { float S = -1.f; FParse::Value(FCommandLine::Get(), TEXT("-AutoRide="), S); return S; }();
+	if (bLookTram || (AutoRide >= 0.f && GetWorld()->GetTimeSeconds() > AutoRide))
+	{
+		AElectroBoats* Bo = The<AElectroBoats>(GetWorld());
+		if (const UStaticMeshComponent* T = Bo ? Bo->BoatComp(Bo->TramNear(GetActorLocation(), 1.e7f)) : nullptr)
+		{
+			const FVector Fw = FRotator(0.f, T->GetComponentRotation().Yaw, 0.f).Vector(), Rt(-Fw.Y, Fw.X, 0.f);
+			const FVector At = T->GetComponentLocation();
+			if (bLookTram)
+			{
+				SetActorLocation(At + Rt * 800.f + Fw * 300.f + FVector(0, 0, 250.f));
+				if (Controller)
+				{
+					Controller->SetControlRotation((At + FVector(0, 0, 150.f) - GetActorLocation()).Rotation());
+				}
+				return;
+			}
+			AutoRide = -1.f;
+			SetActorLocation(At + Rt * 250.f + FVector(0, 0, 165.f));
+			bWalk = true;
+			Ride();
+			float Extra = 0.f;
+			FParse::Value(FCommandLine::Get(), TEXT("-AutoRideYaw="), Extra);
+			if (Controller)
+			{
+				Controller->SetControlRotation(FRotator(-6.f, T->GetComponentRotation().Yaw + Extra, 0.f));
+			}
+			UE_LOG(LogTemp, Display, TEXT("AutoRide: on the tram %d at %s"), RideBoat, *GetActorLocation().ToString());
+		}
+	}
 	if (UFloatingPawnMovement* Move = Cast<UFloatingPawnMovement>(GetMovementComponent()))
 	{
 		const float Height = FMath::Clamp(GetActorLocation().Z / 10000.f, 1.f, 30.f);  // x1 under 100 m, x10 at 1 km
@@ -1896,6 +2003,31 @@ void AElectroFlyPawn::Tick(float DeltaSeconds)
 			Skin->PlayAnimation(Anims[G], true);
 			Gait = G;
 		}
+	}
+	if (RideBoat >= 0)  // U81.7 on the tram: carried with it; the walking keys move along its aisle
+	{
+		const AElectroBoats* Bo = The<AElectroBoats>(GetWorld());
+		const UStaticMeshComponent* T = Bo ? Bo->BoatComp(RideBoat) : nullptr;
+		if (!T)
+		{
+			RideBoat = -1;
+			return;
+		}
+		const FTransform X = T->GetComponentTransform();
+		const float Yaw = X.Rotator().Yaw;
+		if (FMath::Abs(FMath::FindDeltaAngleDegrees(RideYaw, Yaw)) > 90.f)  // turned round at the end of the line (the car is
+		{                                                                   // the same both ways): one stays where one is
+			RideLocal.X = -RideLocal.X;
+			RideLocal.Y = -RideLocal.Y;
+		}
+		RideYaw = Yaw;
+		const FVector Step = X.InverseTransformVector(GetActorLocation() - RideSet);  // this frame's walking
+		RideLocal.X = FMath::Clamp(RideLocal.X + Step.X, -TramAisleX, TramAisleX);
+		RideLocal.Y = FMath::Clamp(RideLocal.Y + Step.Y, -TramAisleY, TramAisleY);
+		RideSet = X.TransformPosition(RideLocal);
+		SetActorLocation(RideSet);
+		LastGood = RideSet;
+		return;
 	}
 	if (bWalk)  // nobody walked through: out of the people, the cars and the vans (35 cm round the body)
 	{

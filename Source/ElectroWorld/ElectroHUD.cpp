@@ -29,6 +29,15 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
 
 void AElectroHUD::BeginPlay()
 {
@@ -237,8 +246,11 @@ void AElectroHUD::DrawPinCard()
 	DrawRect(FLinearColor(0.f, 0.f, 0.f, .35f), X + 4.f, Y + 5.f, W, H);  // its shadow
 	DrawRect(FLinearColor(.07f, .08f, .1f, .94f), X, Y, W, H);
 	DrawRect(FLinearColor(.86f, .16f, .14f, 1.f), X, Y, 4.f, H);  // the pin's red down the edge
-	DrawText(TEXT("Seçilen yer"), FLinearColor(1.f, .85f, .3f), X + 18.f, Y + 12.f, nullptr, 1.3f);
-	DrawText(Where, FLinearColor(.7f, .74f, .8f), X + 18.f, Y + 38.f, nullptr, 1.f);
+	// (U78: from the search, its name and what it is instead of "Seçilen yer" and the degrees)
+	const FString Title = PinName.IsEmpty() ? FString(TEXT("Seçilen yer")) : PinName.Len() > 30 ? PinName.Left(29) + TEXT("…") : PinName;
+	const FString Sub = PinSub.IsEmpty() ? Where : PinSub.Len() > 42 ? PinSub.Left(41) + TEXT("…") : PinSub;
+	DrawText(Title, FLinearColor(1.f, .85f, .3f), X + 18.f, Y + 12.f, nullptr, 1.3f);
+	DrawText(Sub, FLinearColor(.7f, .74f, .8f), X + 18.f, Y + 38.f, nullptr, 1.f);
 	DrawText(Far, FLinearColor::White, X + 18.f, Y + 58.f, nullptr, 1.05f);
 	DrawText(How, bPinWalk ? FLinearColor(.6f, .85f, 1.f) : FLinearColor(1.f, .7f, .5f), X + 18.f, Y + 78.f, nullptr, 1.f);
 	float MX = -1.f, MY = -1.f;
@@ -375,6 +387,7 @@ bool AElectroHUD::DrawLoading()
 		TEXT("N: gece ya da gündüz  ·  P: zaman aksın"),
 		TEXT("H: bütün tuşlar ve kaynaklar"),
 		TEXT("Tab: ELECTRO kamyonlarını izle  ·  K: kamyonu sür"),
+		TEXT("İstiklal'de tramvayın yanında E: bin"),
 	};
 	const FString Tip = Tips[int32(Now / 4.f) % UE_ARRAY_COUNT(Tips)];
 	float TW, TH;
@@ -439,6 +452,42 @@ void AElectroHUD::DrawHUDPoints()
 	if (bLoading && DrawLoading())
 	{
 		return;
+	}
+	if (PendingPick >= 0)  // U78: a search result picked (in Slate's handler last frame)
+	{
+		const int32 Hit = PendingPick;
+		PendingPick = -1;
+		DoPick(Hit);
+	}
+	if (bSearchClose)
+	{
+		bSearchClose = false;
+		CloseSearch();
+	}
+	// -AutoShotSearch="text,t[,pick]" (U78): at t s the map opens and the search with the text typed; with pick, 2 s
+	// later its first result is taken
+	static FString SearchArg = [] { FString S; FParse::Value(FCommandLine::Get(), TEXT("-AutoShotSearch="), S, false); return S; }();
+	static int32 SearchStage = 0;
+	if (!SearchArg.IsEmpty() && SearchStage < 2 && GetOwningPawn())
+	{
+		TArray<FString> V;
+		SearchArg.ParseIntoArray(V, TEXT(","));
+		const float Now = GetWorld()->GetTimeSeconds();
+		if (V.Num() >= 2 && SearchStage == 0 && Now >= FCString::Atof(*V[1]))
+		{
+			if (!bMap)
+			{
+				ToggleMap();
+			}
+			OpenSearch();
+			SearchType(V[0]);
+			SearchStage = V.Num() >= 3 ? 1 : 2;
+		}
+		else if (SearchStage == 1 && Now >= FCString::Atof(*V[1]) + 2.f)
+		{
+			PendingPick = 0;
+			SearchStage = 2;
+		}
 	}
 	static bool bHelpAsked = FParse::Param(FCommandLine::Get(), TEXT("AutoShotHelp"));  // -AutoShotHelp: the keys and credits, for checking
 	if (bHelpAsked)
@@ -655,17 +704,17 @@ void AElectroHUD::DrawHelp()
 	static const TCHAR* Lines[] = {
 		TEXT("ELECTRO · İstanbul"),
 		TEXT(""),
-		TEXT("Fare: bak   ·   W A S D: ilerle   ·   E / Q: yüksel, alçal"),
+		TEXT("Fare: bak   ·   W A S D: ilerle   ·   E / Q: yüksel, alçal   ·   yürürken tramvayın yanında E: bin / in"),
 		TEXT("Tekerlek veya + / -: hız   ·   Shift: hızlı (yürürken koş)"),
-		TEXT("F: yürü / uç   ·   C: arkadan / gözden   ·   B: önden bak   ·   V: kuşbakışı   ·   M: harita (tıkla, sonra Buraya git)"),
+		TEXT("F: yürü / uç   ·   C: arkadan / gözden   ·   B: önden bak   ·   V: kuşbakışı   ·   M: harita (tıkla, sonra Buraya git; S: yer ara)"),
 		TEXT("N: gece / gündüz   ·   T / G: saat ileri / geri   ·   P: zaman aksın   ·   [ ]: fare hassasiyeti   ·   Esc iki kez: çık"),
 		TEXT("ELECTRO filosu: Boşluk oynat / durdur   ·   , . hız   ·   Tab: kamyonu izle   ·   K: kamyonu sür   ·   R: gün baştan"),
 		TEXT(""),
 		TEXT("Kaynaklar"),
 		TEXT("Şehir, yollar, binalar, tramvay hattı: © OpenStreetMap katkıcıları (ODbL 1.0)"),
 		TEXT("Arazi: AWS Terrain Tiles (SRTM, GMTED ve diğerleri)"),
-		TEXT("\"Galata Kulesi\": Bar0nline, Sketchfab (CC BY 4.0)"),
-		TEXT("\"Maiden's Tower, Istanbul (night lit)\": Dimiter, Sketchfab (CC BY 4.0)"),
+		TEXT("Galata Kulesi: proje sahibinin modeli (o yoksa \"Galata Kulesi\": Bar0nline, Sketchfab, CC BY 4.0)"),
+		TEXT("Kız Kulesi: proje sahibinin modeli (o yoksa \"Maiden's Tower, Istanbul (night lit)\": Dimiter, Sketchfab, CC BY 4.0)"),
 		TEXT("Oyuncunun bedeni: MetaHuman (Epic Games)   ·   Yayalar: Quaternius (CC0)"),
 		TEXT("Dokular: ambientCG (CC0)   ·   Yazı: Roboto (Apache 2.0)"),
 		TEXT("Bank, çöp kutusu, saksı, rögar kapakları, grafiti: Quixel Megascans (Fab)"),
@@ -687,6 +736,10 @@ void AElectroHUD::DrawHelp()
 
 void AElectroHUD::ToggleMap()
 {
+	if (SearchRoot.IsValid())
+	{
+		CloseSearch();
+	}
 	bMap = !bMap;
 	bPin = bClick = false;
 	GoAt = FadeAt = -1.f;
@@ -769,6 +822,8 @@ void AElectroHUD::TakeClick()
 	}
 	PinW = ToWorld(DragMouse);
 	bPin = true;
+	PinName.Empty();
+	PinSub.Empty();
 	const APlayerController* PC = GetOwningPlayerController();
 	const AElectroFlyPawn* P = PC ? Cast<AElectroFlyPawn>(PC->GetPawn()) : nullptr;
 	bPinWalk = P && P->StreetNear(PinW, PinStreet, &PinYaw);
@@ -1152,4 +1207,280 @@ void AElectroHUD::Disc(const FVector2D& At, float R, const FLinearColor& C)
 	FCanvasTriangleItem Item(Tris, GWhiteTexture);
 	Item.BlendMode = SE_BLEND_Translucent;
 	Canvas->DrawItem(Item);
+}
+
+// ---------------------------------------------------------------- U78: the map's search
+
+static FString SearchFold(const FString& In)  // as make_search.py's fold: Turkish letters to plain Latin, lower case, words
+{
+	FString O;
+	O.Reserve(In.Len());
+	for (TCHAR C : In)
+	{
+		switch (C)
+		{
+		case 0x0131: case 0x0130: case 0x00EE: case 0x00CE: C = 'i'; break;  // ı İ î Î
+		case 0x015F: case 0x015E: C = 's'; break;  // ş Ş
+		case 0x00E7: case 0x00C7: C = 'c'; break;  // ç Ç
+		case 0x011F: case 0x011E: C = 'g'; break;  // ğ Ğ
+		case 0x00FC: case 0x00DC: case 0x00FB: case 0x00DB: C = 'u'; break;  // ü Ü û Û
+		case 0x00F6: case 0x00D6: C = 'o'; break;  // ö Ö
+		case 0x00E2: case 0x00C2: C = 'a'; break;  // â Â
+		default: C = FChar::ToLower(C);
+		}
+		if ((C >= 'a' && C <= 'z') || (C >= '0' && C <= '9'))
+		{
+			O.AppendChar(C);
+		}
+		else if (O.Len() && O[O.Len() - 1] != ' ')
+		{
+			O.AppendChar(' ');
+		}
+	}
+	O.TrimEndInline();
+	return O;
+}
+
+void AElectroHUD::LoadSearch()
+{
+	if (SearchRows.Num())
+	{
+		return;
+	}
+	FString Text;
+	TSharedPtr<FJsonObject> J;
+	if (!FFileHelper::LoadFileToString(Text, *(FPaths::ProjectContentDir() / TEXT("Data/search.json"))) ||
+		!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), J) || !J.IsValid())
+	{
+		UE_LOG(LogElectro, Warning, TEXT("Search: no Content/Data/search.json (Tools/make_search.py)"));
+		return;
+	}
+	for (const TSharedPtr<FJsonValue>& K : J->GetArrayField(TEXT("kinds")))
+	{
+		SearchKinds.Add(K->AsString());
+	}
+	const TArray<TSharedPtr<FJsonValue>>& Rows = J->GetArrayField(TEXT("rows"));
+	SearchRows.Reserve(Rows.Num());
+	for (const TSharedPtr<FJsonValue>& V : Rows)
+	{
+		const TArray<TSharedPtr<FJsonValue>>& R = V->AsArray();
+		if (R.Num() < 6)
+		{
+			continue;
+		}
+		FSearchRow Row;
+		Row.Name = R[0]->AsString();
+		Row.Kind = uint8(R[1]->AsNumber());
+		Row.W = FVector2D(R[2]->AsNumber(), R[3]->AsNumber());
+		Row.Sub = R[4]->AsString();
+		Row.Key = R[5]->AsString();
+		SearchRows.Add(MoveTemp(Row));
+	}
+	UE_LOG(LogElectro, Display, TEXT("Search: %d names"), SearchRows.Num());
+}
+
+void AElectroHUD::OpenSearch()
+{
+	if (!bMap || SearchRoot.IsValid() || GoAt >= 0.f || !GEngine || !GEngine->GameViewport)
+	{
+		return;
+	}
+	LoadSearch();
+	bPin = false;
+	auto Font = [](const char* Face, int32 Size) { return FCoreStyle::GetDefaultFontStyle(Face, Size); };
+	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	TSharedRef<SEditableTextBox> Box = SNew(SEditableTextBox)
+		.HintText(FText::FromString(TEXT("Sokak, cadde, semt, yer ya da dükkân…")))
+		.Font(Font("Regular", 17))
+		.OnTextChanged_Lambda([this](const FText& T) { SearchFor(T.ToString()); })
+		.OnTextCommitted_Lambda([this](const FText&, ETextCommit::Type How) { if (How == ETextCommit::OnEnter && SearchHits.Num()) { PendingPick = 0; } })
+		.OnKeyDownHandler_Lambda([this](const FGeometry&, const FKeyEvent& E)
+		{
+			if (E.GetKey() == EKeys::Escape)
+			{
+				bSearchClose = true;
+				return FReply::Handled();
+			}
+			return FReply::Unhandled();
+		});
+	SearchList = List;
+	SearchBox = Box;
+	SearchRoot = SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Top).Padding(FMargin(0.f, 110.f, 0.f, 0.f))
+	[
+		SNew(SBox).WidthOverride(600.f)
+		[
+			SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.07f, .08f, .1f, .96f)).Padding(16.f)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("Haritada ara"))).Font(Font("Bold", 16)).ColorAndOpacity(FLinearColor(1.f, .85f, .3f))
+				]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 10.f, 0.f, 8.f)[Box]
+				+ SVerticalBox::Slot().AutoHeight()[List]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0.f, 8.f, 0.f, 0.f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("Tıkla ya da Enter: ilk sonuç   ·   Esc: kapat"))).Font(Font("Regular", 11)).ColorAndOpacity(FLinearColor(.6f, .65f, .72f))
+				]
+			]
+		]
+	];
+	GEngine->GameViewport->AddViewportWidgetContent(SearchRoot.ToSharedRef(), 50);
+	if (APlayerController* PC = GetOwningPlayerController())  // (the keys to the box only: typing "m" must not close the map)
+	{
+		FInputModeUIOnly Mode;
+		Mode.SetWidgetToFocus(Box);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		PC->SetInputMode(Mode);
+		PC->SetShowMouseCursor(true);
+	}
+	FSlateApplication::Get().SetKeyboardFocus(Box, EFocusCause::SetDirectly);
+	SearchFor(TEXT(""));
+}
+
+void AElectroHUD::SearchType(const FString& Text)
+{
+	if (SearchBox.IsValid())
+	{
+		SearchBox->SetText(FText::FromString(Text));
+		SearchFor(Text);
+	}
+}
+
+void AElectroHUD::SearchFor(const FString& Text)
+{
+	SearchHits.Reset();
+	const FString Q = SearchFold(Text);
+	if (!Q.IsEmpty())
+	{
+		TArray<FString> Words;
+		Q.ParseIntoArray(Words, TEXT(" "));
+		const FString SpQ = TEXT(" ") + Q;
+		// match: the name itself 0, its start 1, every word typed starting a word of it 2, anywhere in it 3; then the
+		// kind (semt, sight, station, street, place) and how far from the map's middle
+		TArray<TPair<double, int32>> Found;
+		for (int32 i = 0; i < SearchRows.Num(); ++i)
+		{
+			const FString& K = SearchRows[i].Key;
+			int32 Rank;
+			if (K == Q)
+			{
+				Rank = 0;
+			}
+			else if (K.StartsWith(Q))
+			{
+				Rank = 1;
+			}
+			else
+			{
+				const FString SpK = TEXT(" ") + K;
+				bool bAll = true;
+				for (const FString& Wd : Words)
+				{
+					bAll = bAll && SpK.Contains(TEXT(" ") + Wd);
+				}
+				Rank = bAll ? 2 : K.Contains(Q) ? 3 : -1;
+			}
+			if (Rank >= 0)
+			{
+				const double D = FVector2D::Distance(SearchRows[i].W, Centre) / 100.0;  // m
+				Found.Emplace(Rank * 1e9 + SearchRows[i].Kind * 1e8 + FMath::Min(D, 9e7), i);
+			}
+		}
+		Found.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		for (const TPair<double, int32>& F : Found)  // (the same name and kind within 300 m: once)
+		{
+			const FSearchRow& R = SearchRows[F.Value];
+			bool bDup = false;
+			for (int32 h : SearchHits)
+			{
+				bDup = bDup || (SearchRows[h].Kind == R.Kind && SearchRows[h].Key == R.Key && FVector2D::Distance(SearchRows[h].W, R.W) < 30000.f);
+			}
+			if (!bDup)
+			{
+				SearchHits.Add(F.Value);
+			}
+			if (SearchHits.Num() >= 8)
+			{
+				break;
+			}
+		}
+	}
+	if (!SearchList.IsValid())
+	{
+		return;
+	}
+	SearchList->ClearChildren();
+	static const FSlateColorBrush Plain(FLinearColor(1.f, 1.f, 1.f, .03f)), First(FLinearColor(1.f, .8f, .2f, .12f)),
+		Over(FLinearColor(1.f, .8f, .2f, .28f)), Down(FLinearColor(1.f, .8f, .2f, .4f));
+	static const FButtonStyle PlainStyle = FButtonStyle().SetNormal(Plain).SetHovered(Over).SetPressed(Down);
+	static const FButtonStyle FirstStyle = FButtonStyle().SetNormal(First).SetHovered(Over).SetPressed(Down);
+	if (!Q.IsEmpty() && SearchHits.Num() == 0)
+	{
+		SearchList->AddSlot().AutoHeight().Padding(4.f)
+		[
+			SNew(STextBlock).Text(FText::FromString(TEXT("Bulunamadı"))).Font(FCoreStyle::GetDefaultFontStyle("Regular", 13)).ColorAndOpacity(FLinearColor(.7f, .72f, .78f))
+		];
+	}
+	for (int32 n = 0; n < SearchHits.Num(); ++n)
+	{
+		const FSearchRow& R = SearchRows[SearchHits[n]];
+		const FString Kind = SearchKinds.IsValidIndex(R.Kind) ? SearchKinds[R.Kind] : FString();
+		const FString Line2 = R.Sub.IsEmpty() ? Kind : Kind + TEXT("  ·  ") + R.Sub;
+		SearchList->AddSlot().AutoHeight().Padding(0.f, 1.f)
+		[
+			SNew(SButton).ButtonStyle(n == 0 ? &FirstStyle : &PlainStyle).ContentPadding(FMargin(10.f, 5.f))
+			.OnClicked_Lambda([this, n]() { PendingPick = n; return FReply::Handled(); })
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(R.Name)).Font(FCoreStyle::GetDefaultFontStyle("Bold", 14)).ColorAndOpacity(FLinearColor::White)
+				]
+				+ SVerticalBox::Slot().AutoHeight()
+				[
+					SNew(STextBlock).Text(FText::FromString(Line2)).Font(FCoreStyle::GetDefaultFontStyle("Regular", 11)).ColorAndOpacity(FLinearColor(.62f, .7f, .8f))
+				]
+			]
+		];
+	}
+}
+
+void AElectroHUD::CloseSearch()
+{
+	if (SearchRoot.IsValid() && GEngine && GEngine->GameViewport)
+	{
+		GEngine->GameViewport->RemoveViewportWidgetContent(SearchRoot.ToSharedRef());
+	}
+	SearchRoot.Reset();
+	SearchBox.Reset();
+	SearchList.Reset();
+	if (APlayerController* PC = GetOwningPlayerController(); PC && bMap)  // back to the map's own input
+	{
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		PC->SetInputMode(Mode);
+		PC->SetShowMouseCursor(true);
+	}
+}
+
+void AElectroHUD::DoPick(int32 Hit)
+{
+	if (!SearchHits.IsValidIndex(Hit))
+	{
+		return;
+	}
+	const FSearchRow R = SearchRows[SearchHits[Hit]];
+	CloseSearch();
+	PinW = R.W;
+	Centre = R.W;
+	MapZoom = FMath::Clamp(R.Kind == 0 ? 10.f : 14.f, .8f, 40.f);  // (a semt: about 1.7 km of map; a street or a shop: 1.2 km, the map image still sharp)
+	bPin = true;
+	PinName = R.Name;
+	const FString Kind = SearchKinds.IsValidIndex(R.Kind) ? SearchKinds[R.Kind] : FString();
+	PinSub = R.Sub.IsEmpty() ? Kind : Kind + TEXT("  ·  ") + R.Sub;
+	const APlayerController* PC = GetOwningPlayerController();
+	const AElectroFlyPawn* P = PC ? Cast<AElectroFlyPawn>(PC->GetPawn()) : nullptr;
+	bPinWalk = P && P->StreetNear(PinW, PinStreet, &PinYaw);
+	UE_LOG(LogElectro, Display, TEXT("Search: %s (%s) at X=%.0f Y=%.0f"), *R.Name, *PinSub, PinW.X, PinW.Y);
 }

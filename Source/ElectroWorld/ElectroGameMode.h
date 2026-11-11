@@ -49,6 +49,7 @@ private:
 	void Faster();
 	void Slower();
 	void ToggleMap();
+	void MapSearch();  // U78: S with the map open: the search
 	void ToggleHelp();
 	void FleetPlay();
 	void FleetFaster();
@@ -124,6 +125,12 @@ private:
 	FVector LastGood = FVector::ZeroVector;  // walking: the last place with ground under it
 	bool bThird = true;  // walking: from behind
 	float FaceYaw = 0.f;  // the body's heading
+	void Ride();  // U81.7, E: on the tram beside one (walking), off again
+	int32 RideBoat = -1;  // the Boats actor's tram ridden, -1 none
+	FVector RideLocal = FVector::ZeroVector;  // the eyes in the tram's own frame (cm): walking along its aisle
+	FVector RideSet = FVector::ZeroVector;  // where the eyes were put last (this frame's walking is measured from it)
+	float RideYaw = 0.f;  // the tram's heading last frame (it turns round at each end of the line)
+	bool bRideThird = true;  // the camera before boarding (on board: through the eyes)
 	int32 Gait = -1;  // the animation playing: 0 idle, 1 walk, 2 run
 	UPROPERTY() TObjectPtr<class USpringArmComponent> Arm;
 	UPROPERTY() TObjectPtr<class UCameraComponent> Cam;

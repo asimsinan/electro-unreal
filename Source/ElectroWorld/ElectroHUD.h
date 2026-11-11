@@ -26,6 +26,13 @@ public:
 
 	bool IsMapOpen() const { return bMap; }
 	void ToggleMap();
+	// U78: the map's search (S with the map open): a box in the middle; as one types, the best 8 of the city's streets,
+	// semts, sights, stations and shops (Content/Data/search.json, make_search.py); one picked, the map zooms there and
+	// pins it with its name, its card's "Buraya git" as for a click. Esc closes it
+	void OpenSearch();
+	bool IsSearchOpen() const { return SearchRoot.IsValid(); }
+	void SearchType(const FString& Text);  // (the unattended shots: as if typed)
+	void SearchPickFirst() { PendingPick = 0; }
 	void Zoom(float Steps);
 	void Press();
 	void Release();
@@ -48,6 +55,25 @@ private:
 	// from the air) with "Buraya git" and "İptal"; going, the map zooms in on the place (1.1 s), then hands over to
 	// the 3D camera at the same scale (AElectroFlyPawn::ArriveAt) and fades out over it (0.8 s)
 	bool bPin = false;
+	FString PinName, PinSub;  // U78: the place picked from the search (empty for a click)
+	struct FSearchRow
+	{
+		FString Name, Sub, Key;
+		uint8 Kind = 0;
+		FVector2D W = FVector2D::ZeroVector;
+	};
+	TArray<FSearchRow> SearchRows;
+	TArray<FString> SearchKinds;
+	TArray<int32> SearchHits;
+	TSharedPtr<class SWidget> SearchRoot;
+	TSharedPtr<class SEditableTextBox> SearchBox;
+	TSharedPtr<class SVerticalBox> SearchList;
+	int32 PendingPick = -1;  // (picked or closed from inside Slate's own handlers: done on the next frame)
+	bool bSearchClose = false;
+	void LoadSearch();
+	void SearchFor(const FString& Text);
+	void CloseSearch();
+	void DoPick(int32 Hit);
 	FVector2D PinW = FVector2D::ZeroVector;  // the place clicked (cm)
 	FVector PinStreet = FVector::ZeroVector;  // the street the player will stand on, when bPinWalk
 	bool bPinWalk = false;
