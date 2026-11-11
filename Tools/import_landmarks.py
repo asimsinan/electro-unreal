@@ -150,6 +150,9 @@ PLACES = {"galata": (2030.4, -2709.3, 50.0, 0.0, 0.0), "kiz_kulesi": (4538.8, -3
           "dl_user_galata": (2030.4, -2709.3, 50.0, 0.0, 0.0),  # U80: on OSM's footprint as the others, its foot 0.6 m in the ground
           "ayasofya": (2513.4, -4610.5, 39.1, -33.0, 0.0), "sultanahmet": (2235.0, -4958.3, 37.4, -43.8, 27.0),
           "suleymaniye": (1159.3, -3753.9, 55.1, -47.8, 26.5), "yeni_cami": (1622.6, -3634.0, 9.4, -34.3, 0.0)}
+# U80: the executor's Galata Tower is 68.5 m to its finial, about 6 m over the real one: at 91 % (executor 2026-11-11,
+# "evet %91 e küçült"), scaled about its foot
+SCALE = {"dl_user_galata": 0.91}
 for name, (x, y, z, ang, shift) in PLACES.items():
     if name in DL or (name.startswith("dl_") and name not in DL.values()):
         continue  # our own model where a download stands in, and no download where there is none
@@ -157,6 +160,8 @@ for name, (x, y, z, ang, shift) in PLACES.items():
     a = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x * 100, -y * 100, z * 100), unreal.Rotator(0, 0, -ang))
     a.set_actor_label("LM_" + name)
     a.static_mesh_component.set_static_mesh(mesh(name))
+    if name in SCALE:
+        a.set_actor_scale3d(unreal.Vector(SCALE[name], SCALE[name], SCALE[name]))
     a.set_folder_path("Landmarks")
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
 say("bridge yaw %.1f, length scale %.3f; monument placed; level saved" % (yaw, scale))

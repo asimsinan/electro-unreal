@@ -715,6 +715,7 @@ void AElectroHUD::DrawHelp()
 		TEXT("Arazi: AWS Terrain Tiles (SRTM, GMTED ve diğerleri)"),
 		TEXT("Galata Kulesi: proje sahibinin modeli (o yoksa \"Galata Kulesi\": Bar0nline, Sketchfab, CC BY 4.0)"),
 		TEXT("Kız Kulesi: proje sahibinin modeli (o yoksa \"Maiden's Tower, Istanbul (night lit)\": Dimiter, Sketchfab, CC BY 4.0)"),
+		TEXT("Tramvay zili: Andy Mabbett, \"Sydney tram 18 - 2016-02-14-2.ogg\", Wikimedia Commons, CC BY-SA 4.0 (kırpıldı, süzüldü)"),
 		TEXT("Oyuncunun bedeni: MetaHuman (Epic Games)   ·   Yayalar: Quaternius (CC0)"),
 		TEXT("Dokular: ambientCG (CC0)   ·   Yazı: Roboto (Apache 2.0)"),
 		TEXT("Bank, çöp kutusu, saksı, rögar kapakları, grafiti: Quixel Megascans (Fab)"),

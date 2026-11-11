@@ -7,6 +7,7 @@
 #include "Components/AudioComponent.h"
 #include "Sound/AmbientSound.h"
 #include "Sound/SoundBase.h"
+#include "Sound/SoundAttenuation.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -2495,6 +2496,14 @@ AElectroBoats::AElectroBoats()
 void AElectroBoats::BeginPlay()
 {
 	Super::BeginPlay();
+	Bell = LoadObject<USoundBase>(nullptr, TEXT("/Game/Sound/tram_bell.tram_bell"));
+	BellFade = NewObject<USoundAttenuation>(this);
+	BellFade->Attenuation.bAttenuate = true;
+	BellFade->Attenuation.bSpatialize = true;
+	BellFade->Attenuation.AttenuationShape = EAttenuationShape::Sphere;
+	BellFade->Attenuation.AttenuationShapeExtents = FVector(400.f, 0.f, 0.f);  // full within 4 m, gone at 64 m
+	BellFade->Attenuation.FalloffDistance = 6000.f;
+	UE_LOG(LogElectro, Display, TEXT("Tram bell: %s"), Bell ? TEXT("found") : TEXT("missing"));
 	Cum.SetNum(Routes.Num());
 	for (int32 r = 0; r < Routes.Num(); ++r)
 	{
@@ -2585,6 +2594,16 @@ void AElectroBoats::Tick(float DeltaSeconds)
 			Pos.Z = R.Points[0].Z;
 		}
 		Pos.Z += FMath::Sin(W * .7f) * 18.f * Rock;
+		if (!R.bRock && Bell)  // the tram's bell: leaving a stop, and every 15-45 s on the way
+		{
+			B.BellIn -= DeltaSeconds;
+			if ((B.bWasMoored && !bMoored) || (!bMoored && B.BellIn <= 0.f))
+			{
+				UGameplayStatics::PlaySoundAtLocation(this, Bell, Pos + FVector(0, 0, 250.f), FRotator::ZeroRotator, 1.f, 1.f, 0.f, BellFade);
+				B.BellIn = BellRng.FRandRange(15.f, 45.f);
+				UE_LOG(LogElectro, Display, TEXT("Tram bell rung at %.0f s (%s)"), Time, B.bWasMoored ? TEXT("leaving a stop") : TEXT("on the way"));
+			}
+		}
 		B.Comp->SetWorldLocationAndRotation(Pos, FRotator(FMath::Sin(W * .45f) * .8f * Rock, FMath::RadiansToDegrees(FMath::Atan2(Dir.Y, Dir.X)), FMath::Sin(W * .55f) * 1.6f * Rock));
 		B.bWasMoored = bMoored;
 	}

@@ -31,6 +31,13 @@ for n in ["rails", "lamp"] + STOPS + LMS + TRAM:
     t.destination_path, t.automated, t.save, t.replace_existing = GAME, True, True, True
     tasks.append(t)
 at.import_asset_tasks(tasks)
+# U81.8: the tram's bell (Import/sound/tram_bell.wav: from Andy Mabbett's "Sydney tram 18 - 2016-02-14-2.ogg",
+# Wikimedia Commons, CC BY-SA 4.0; the station's noise before it cut, a high-pass at 300 Hz, faded out), as the city's sounds
+_bell = os.path.join(HERE, "Import", "sound", "tram_bell.wav")
+if os.path.exists(_bell):
+    t = unreal.AssetImportTask()
+    t.filename, t.destination_path, t.automated, t.save, t.replace_existing = _bell, "/Game/Sound", True, True, True
+    at.import_asset_tasks([t])
 
 
 def mesh(name):

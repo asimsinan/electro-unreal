@@ -306,7 +306,12 @@ public:
 	const UStaticMeshComponent* BoatComp(int32 i) const { return Boats.IsValidIndex(i) ? Boats[i].Comp.Get() : nullptr; }
 
 private:
-	struct FBoat { int32 Route = 0; float Phase = 0.f; bool bWasMoored = true; TObjectPtr<UStaticMeshComponent> Comp; };
+	struct FBoat { int32 Route = 0; float Phase = 0.f; bool bWasMoored = true; float BellIn = 0.f; TObjectPtr<UStaticMeshComponent> Comp; };
+	// U81.8: the tram's bell (Import/sound/tram_bell.wav): twice as it leaves a stop, and now and then on the way, for
+	// the people on the street; heard to about 60 m
+	UPROPERTY() TObjectPtr<USoundBase> Bell;
+	UPROPERTY() TObjectPtr<class USoundAttenuation> BellFade;
+	FRandomStream BellRng{1914};
 	TArray<FBoat> Boats;
 	TArray<TArray<float>> Cum;
 	float Time = 0.f;
