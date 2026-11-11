@@ -152,7 +152,7 @@ public:
 	// the van the player drives comes this way (From its rear, Dir the way it goes, Len and HalfWidth in cm): whoever is
 	// in that strip gets out of it, stepping aside off its line, or, crossing it, hurrying on (or back) across. Called
 	// every frame of the drive; it lapses a moment after the calls stop
-	void Clear(const FVector& From, const FVector& Dir, float Len, float HalfWidth);
+	void Clear(const FVector& From, const FVector& Dir, float Len, float HalfWidth, int32 Id = 0);  // Id: whose strip (0 the driven van, 100 + n tram n)
 
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<USkeletalMesh>> Bodies;
 	UPROPERTY(EditAnywhere, Category = "Electro") TArray<TObjectPtr<UAnimationAsset>> WalkAnims;  // one per body
@@ -237,8 +237,9 @@ private:
 		int32 Body = 0;  // which of Bodies (U57: which MetaHuman)
 		TArray<FLinearColor> Colours;  // U57: its clothes' two colours each, in PersonParts' order
 	};
-	FVector ClearFrom = FVector::ZeroVector, ClearDir = FVector::ForwardVector;
-	float ClearLen = 0.f, ClearHalf = 0.f, ClearFor = 0.f;
+	// the strips people get out of (U81.10: several at once: the driven van, each tram), each kept 0.2 s after its last Clear
+	struct FClearStrip { FVector From = FVector::ZeroVector, Dir = FVector::ForwardVector; float Len = 0.f, Half = 0.f, For = 0.f; int32 Id = 0; };
+	TArray<FClearStrip> Strips;
 	bool Respawn(FWalker& W, const FVector& Cam);
 	static void TurnBack(FWalker& W);  // the other way along its walk, where it stands (its right is now its left)
 	bool Wander(FWalker& W, const FVector& Cam);  // a walk of its own across an open paved place (a square, a forecourt)
@@ -314,6 +315,8 @@ private:
 	UPROPERTY() TObjectPtr<USoundBase> Bell;
 	UPROPERTY() TObjectPtr<class USoundAttenuation> BellFade;
 	FRandomStream BellRng{1914};
+	TWeakObjectPtr<class AElectroCrowd> CrowdRef;
+	void MeasureRails();  // U81.10, -RailGround: the street's surface under each rail sample (Import/istiklal/rail_samples.json)
 	TArray<FBoat> Boats;
 	TArray<TArray<float>> Cum;
 	float Time = 0.f;

@@ -246,20 +246,47 @@ class Mesh:
         json.dump(g, open(os.path.join(OUT, name + ".gltf"), "w"))
 
 
+# ---- the street's real surface under the track (U81.10): the heights computed here (the terrain grid plus the city
+# builder's lift) missed the paving in places (at Taksim and along the avenue the rails lay under it). The game traces
+# the surface at every metre of the track (rail_samples.json -> -RailGround -> rail_ground.json, the city's squares
+# only); when that is there, the rails, the tram's path and the stops stand on it
+GROUND = os.path.join(OUT, "rail_ground.json")
+_meas = np.asarray(json.load(open(GROUND)), float) if os.path.exists(GROUND) else None
+if _meas is not None:
+    _meas = _meas[_meas[:, 2] > -1e6]
+    _mxy = np.c_[_meas[:, 0] / 100 - OX, -_meas[:, 1] / 100 - OY]
+
+
+def surf(x, y):
+    if _meas is not None:
+        d = (_mxy[:, 0] - x) ** 2 + (_mxy[:, 1] - y) ** 2
+        k = int(np.argmin(d))
+        if d[k] < 3.0 ** 2:
+            return _meas[k, 2] / 100
+    return elev(x, y) + lift_at(x, y)
+
+
 # ---- the rails: the head on the outer side, the groove and the guard lip inside
 RAIL = [("rail_head", .500, .555, .025), ("rail_groove", .462, .500, .010), ("rail_guard", .447, .462, .022)]
 rails = Mesh()
 total = 0.0
+samples = []
 for wid, service, xy in tram:
     p = densify(chaikin(xy), 1.0)
+    samples += [[round((q[0] + OX) * 100), round(-(q[1] + OY) * 100), round((elev(*q) + lift_at(*q)) * 100)] for q in p]
     total += float(np.sum(np.linalg.norm(np.diff(p, axis=0), axis=1)))
     n = normals2(p)
-    z = np.array([elev(*q) + lift_at(*q) for q in p])
+    z = np.array([surf(*q) for q in p])
     for side in (1, -1):
         for mat, i0, i1, dz in RAIL:
             a0, a1 = (i0, i1) if side > 0 else (-i1, -i0)  # left of the direction: from the outer edge in, on the right mirrored
             rails.strip(mat, p + n * a1, p + n * a0, z + dz, z + dz)
 rails.write("rails")
+json.dump(samples, open(os.path.join(OUT, "rail_samples.json"), "w"))
+if _meas is not None:
+    _dz = [surf(x / 100 - OX, -y / 100 - OY) - z / 100 for x, y, z in samples]
+    print("rails on the measured surface: %d of %d samples measured; the surface over the old heights: median %.2f m, max %.2f m"
+          % (len(_meas), len(samples), float(np.median(_dz)), max(_dz)))
 print("rails: %.0f m of track, %d ways" % (total, len(tram)))
 
 # ---- the main line, Tünel to Taksim: the tram's path and where the lamps and signs stand
@@ -279,7 +306,7 @@ _off = [min(c.distance(Point(*q)) for c in _cl) for q in densify(main, .5)]
 print("tram path off the rails' centre: median %.3f m, max %.3f m" % (float(np.median(_off)), max(_off)))
 props = {"origin": [round((OX) * 100), round(-OY * 100)], "lamp": [], "stop": [], "bench": [], "bin": [], "tram": []}
 for q in densify(main, 4.0):
-    props["tram"].append([round((q[0] + OX) * 100), round(-(q[1] + OY) * 100), round((elev(*q) + lift_at(*q) + .025) * 100)])
+    props["tram"].append([round((q[0] + OX) * 100), round(-(q[1] + OY) * 100), round((surf(*q) + .025) * 100)])
 
 
 def clear(x, y, r):
@@ -297,7 +324,7 @@ def at_line(d, off):
 
 
 def ue(x, y, dz=0.0):
-    return [round((x + OX) * 100), round(-(y + OY) * 100), round((elev(x, y) + lift_at(x, y) + dz) * 100)]
+    return [round((x + OX) * 100), round(-(y + OY) * 100), round((surf(x, y) + dz) * 100)]
 
 
 # the lamps: every 30 m, sides in turn, 2.6 m from the track's middle (the tram is 2.2 m wide), where the buildings leave

@@ -1995,7 +1995,11 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 			Shown, People.Num(), Shown ? Far / Shown / 100. : 0., Parts, Lods[0], Lods[1], Lods[2], Lods[3], Lods[4],
 			Bodies.Num() && Bodies[0] ? Bodies[0]->GetLODNum() : 0);
 	}
-	ClearFor = FMath::Max(ClearFor - Dt, 0.f);
+	for (FClearStrip& St : Strips)
+	{
+		St.For -= Dt;
+	}
+	Strips.RemoveAll([](const FClearStrip& St) { return St.For <= 0.f; });
 	// people do not walk through each other or the player: whoever comes near pushes them aside up to 1 m (to their
 	// chosen side, kept while it lasts, so nobody flips from side to side; never into a wall, Place), eased in and out;
 	// the one behind slows to the pace ahead, one crossing the way lets the other by, and nobody walks into the player
@@ -2142,13 +2146,15 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 		Walks[W.Walk].At(W.S, WP, WD);
 		const FVector2D WF = FVector2D(WD.X, WD.Y).GetSafeNormal() * W.Dir, WR(-WF.Y, WF.X);  // the walk's way and its right
 		bool bNear = false;
-		if (ClearFor > 0.f)
+		for (const FClearStrip& St : Strips)
 		{
+			const FVector ClearFrom = St.From, ClearDir = St.Dir;
+			const float ClearLen = St.Len, ClearHalf = St.Half;
 			const FVector G = L - ClearFrom;
 			const FVector2D Perp(-ClearDir.Y, ClearDir.X);
 			const float Along = FVector::DotProduct(G, ClearDir), Across = G.X * Perp.X + G.Y * Perp.Y;
 			const bool bInStrip = Along > 0.f && Along < ClearLen && FMath::Abs(Across) < ClearHalf + 60.f && FMath::Abs(G.Z) < 250.f;
-			bNear = Along > -300.f && Along < ClearLen + 200.f && FMath::Abs(Across) < ClearHalf + 250.f && FMath::Abs(G.Z) < 250.f;
+			bNear |= Along > -300.f && Along < ClearLen + 200.f && FMath::Abs(Across) < ClearHalf + 250.f && FMath::Abs(G.Z) < 250.f;
 			if (bInStrip && W.EscT <= 0.f)
 			{
 				// the room each way across the walk (Place's traces: to a wall or the kerb), what each side needs
@@ -2216,7 +2222,7 @@ void AElectroCrowd::Tick(float DeltaSeconds)
 	}
 	static float EscLogAt = 0.f;  // (for checking: how many are getting out of the van's way, how many wait, every 5 s)
 	EscLogAt += Dt;
-	if (EscLogAt > 5.f && ClearFor > 0.f)
+	if (EscLogAt > 5.f && Strips.Num())
 	{
 		EscLogAt = 0.f;
 		int32 Esc = 0, Wait = 0;
@@ -2546,10 +2552,59 @@ void AElectroBoats::BeginPlay()
 	}
 }
 
+void AElectroBoats::MeasureRails()
+{
+	// each sample [x, y, z guess] (cm): down from 3 m over the guess to 3 m under, the highest of the city's squares'
+	// surfaces there (actors "sq_*": not a lamp, a sign, a car or a person); none: -1e9
+	const FString In = FPaths::ProjectDir() / TEXT("Import/istiklal/rail_samples.json"), Out = FPaths::ProjectDir() / TEXT("Import/istiklal/rail_ground.json");
+	FString Text;
+	TArray<TSharedPtr<FJsonValue>> Arr;
+	if (!FFileHelper::LoadFileToString(Text, *In) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Arr))
+	{
+		UE_LOG(LogElectro, Warning, TEXT("RailGround: no %s"), *In);
+		return;
+	}
+	FString Res = TEXT("[");
+	int32 Hit = 0;
+	for (int32 k = 0; k < Arr.Num(); ++k)
+	{
+		const TArray<TSharedPtr<FJsonValue>>& P = Arr[k]->AsArray();
+		const FVector G(P[0]->AsNumber(), P[1]->AsNumber(), P[2]->AsNumber());
+		TArray<FHitResult> Hits;
+		FCollisionQueryParams Q(TEXT("ElectroRailGround"), true);
+		GetWorld()->LineTraceMultiByObjectType(Hits, G + FVector(0, 0, 300.f), G - FVector(0, 0, 300.f), FCollisionObjectQueryParams(ECC_WorldStatic), Q);
+		double Z = -1e9;
+		for (const FHitResult& H : Hits)
+		{
+#if WITH_EDITOR
+			const bool bSquare = H.GetActor() && H.GetActor()->GetActorLabel().StartsWith(TEXT("sq_"));
+#else
+			const bool bSquare = H.GetActor() != nullptr;
+#endif
+			if (bSquare)
+			{
+				Z = FMath::Max(Z, H.ImpactPoint.Z);
+			}
+		}
+		Hit += Z > -1e8;
+		Res += FString::Printf(TEXT("%s[%.0f,%.0f,%.1f]"), k ? TEXT(",") : TEXT(""), G.X, G.Y, Z);
+	}
+	Res += TEXT("]");
+	FFileHelper::SaveStringToFile(Res, *Out);
+	UE_LOG(LogElectro, Display, TEXT("RailGround: %d of %d samples on a square's surface -> %s"), Hit, Arr.Num(), *Out);
+}
+
 void AElectroBoats::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	Time += DeltaSeconds;
+	static bool bMeasure = FParse::Param(FCommandLine::Get(), TEXT("RailGround"));
+	if (bMeasure && Time > 12.f)
+	{
+		bMeasure = false;
+		MeasureRails();
+		FPlatformMisc::RequestExit(false);
+	}
 	for (FBoat& B : Boats)
 	{
 		const FElectroBoatRoute& R = Routes[B.Route];
@@ -2610,6 +2665,19 @@ void AElectroBoats::Tick(float DeltaSeconds)
 			Pos.Z = R.Points[0].Z;
 		}
 		Pos.Z += FMath::Sin(W * .7f) * 18.f * Rock;
+		if (!R.bRock && !bMoored)  // U81.10: people get out of the tram's way: its body and the next 4 s ahead, 0.6 m each side
+		{
+			if (!CrowdRef.IsValid())
+			{
+				TActorIterator<AElectroCrowd> It(GetWorld());
+				CrowdRef = It ? *It : nullptr;
+			}
+			if (AElectroCrowd* Cr = CrowdRef.Get())
+			{
+				const FBox Bx = R.Mesh ? R.Mesh->GetBoundingBox() : FBox(FVector(-400.f), FVector(400.f));
+				Cr->Clear(Pos - Dir * Bx.GetExtent().X, Dir, 2.f * Bx.GetExtent().X + R.Speed * 4.f, Bx.GetExtent().Y + 60.f, 100 + int32(&B - Boats.GetData()));
+			}
+		}
 		if (!R.bRock && Bell)  // the tram's bell: leaving a stop, and every 15-45 s on the way
 		{
 			B.BellIn -= DeltaSeconds;
@@ -2859,13 +2927,19 @@ bool AElectroCrowd::Blocking(const FVector& From, const FVector& Dir, float Len,
 	return false;
 }
 
-void AElectroCrowd::Clear(const FVector& From, const FVector& Dir, float Len, float HalfWidth)
+void AElectroCrowd::Clear(const FVector& From, const FVector& Dir, float Len, float HalfWidth, int32 Id)
 {
-	ClearFrom = From;
-	ClearDir = FVector(Dir.X, Dir.Y, 0.f).GetSafeNormal();
-	ClearLen = Len;
-	ClearHalf = HalfWidth;
-	ClearFor = .2f;
+	FClearStrip* St = Strips.FindByPredicate([Id](const FClearStrip& S) { return S.Id == Id; });
+	if (!St)
+	{
+		St = &Strips.AddDefaulted_GetRef();
+		St->Id = Id;
+	}
+	St->From = From;
+	St->Dir = FVector(Dir.X, Dir.Y, 0.f).GetSafeNormal();
+	St->Len = Len;
+	St->Half = HalfWidth;
+	St->For = .2f;
 }
 
 void AElectroCrowd::PutAhead(const FVector& At, const FVector& Dir, int32 N)
