@@ -506,6 +506,9 @@
 "shop": false,
 "colour": "#d8d8d0"
 },
+"110311552": {
+"shop": true
+},
 "110311563": {
 "type": "apt",
 "shop": false,
@@ -632,6 +635,10 @@
 "type": "apt",
 "shop": true,
 "colour": "#d8d4cc"
+},
+"111142333": {
+"shop": true,
+"colour": "#c98a80"
 },
 "111142347": {
 "type": "apt",
@@ -2797,6 +2804,10 @@
 "shop": false,
 "colour": "#e8e4d6"
 },
+"1323118022": {
+"shop": false,
+"colour": "#d89040"
+},
 "1323145713": {
 "type": "apt",
 "shop": true,
@@ -2823,6 +2834,16 @@
 "type": "apt",
 "shop": false,
 "colour": "#d9c7a0"
+},
+"1332155138": {
+"type": "lev",
+"shop": false,
+"colour": "#d8d0c8"
+},
+"1332155139": {
+"type": "lev",
+"shop": true,
+"colour": "#8a7a68"
 },
 "1332441094": {
 "colour": "#ecebe8",
@@ -3049,6 +3070,10 @@
 "shop": true,
 "colour": "#b07858"
 },
+"1364303429": {
+"type": "lev",
+"colour": "#d07040"
+},
 "1364722191": {
 "shop": false,
 "colour": "#a89880"
@@ -3181,6 +3206,30 @@
 "type": "apt",
 "shop": true,
 "colour": "#c8a898"
+},
+"1417546885": {
+"type": "lev",
+"shop": false,
+"colour": "#b04838"
+},
+"1417546886": {
+"type": "lev",
+"shop": false,
+"colour": "#c88078"
+},
+"1417546887": {
+"type": "lev",
+"colour": "#d8b8b0"
+},
+"1417546888": {
+"type": "lev",
+"shop": false,
+"colour": "#e0d8d0"
+},
+"1417546889": {
+"type": "lev",
+"shop": false,
+"colour": "#c86058"
 },
 "1436199791": {
 "n": 1,
@@ -3980,6 +4029,14 @@
 "203119824": {
 "shop": false,
 "colour": "#e8e4dc"
+},
+"203280255": {
+"shop": false,
+"colour": "#9e8c78"
+},
+"203286412": {
+"shop": false,
+"colour": "#7d776c"
 },
 "206855034": {
 "shop": false,
@@ -8058,6 +8115,20 @@
 "shop": false,
 "colour": "#a89c88"
 },
+"309046219": {
+"colour": "#c9bba3"
+},
+"309046224": {
+"shop": false,
+"colour": "#c8c0ae"
+},
+"309046233": {
+"shop": false,
+"colour": "#e6eaec"
+},
+"309052087": {
+"colour": "#e0ddd5"
+},
 "309052099": {
 "type": "modern",
 "shop": false,
@@ -8110,6 +8181,9 @@
 },
 "312541867": {
 "shop": false,
+"colour": "#c8bca8"
+},
+"315742598": {
 "colour": "#c8bca8"
 },
 "316903984": {
@@ -8191,10 +8265,27 @@
 "shop": false,
 "colour": "#b08a6a"
 },
+"330352317": {
+"shop": false,
+"colour": "#a5503a"
+},
 "330501049": {
 "n": 1,
 "shop": false,
 "colour": "#6e7462"
+},
+"330645373": {
+"shop": false,
+"colour": "#7a6a58"
+},
+"330646707": {
+"type": "apt",
+"shop": true,
+"colour": "#d4b14a"
+},
+"330785753": {
+"type": "apt",
+"colour": "#cfc3ad"
 },
 "331199246": {
 "type": "lev",
@@ -8205,6 +8296,11 @@
 "type": "lev",
 "shop": false,
 "colour": "#b8b2a6"
+},
+"331401901": {
+"type": "apt",
+"shop": true,
+"colour": "#8a6f5e"
 },
 "331670096": {
 "shop": false,
@@ -8274,6 +8370,11 @@
 "type": "lev",
 "colour": "#8a7a6a"
 },
+"342973792": {
+"type": "apt",
+"shop": true,
+"colour": "#b9bcc0"
+},
 "342991252": {
 "type": "apt",
 "shop": true,
@@ -8288,6 +8389,10 @@
 "type": "apt",
 "shop": true,
 "colour": "#c2b49c"
+},
+"358293476": {
+"type": "apt",
+"colour": "#e2e0dc"
 },
 "377698104": {
 "type": "lev",
@@ -10816,6 +10921,371 @@
 "shop": true,
 "colour": "#b49a8a"
 },
+"519572471": {
+"shop": true
+},
+"519572472": {
+"type": "apt",
+"shop": true,
+"colour": "#d8cdb8"
+},
+"519572473": {
+"type": "apt",
+"shop": true,
+"colour": "#e6e2dc"
+},
+"519572476": {
+"shop": true
+},
+"519572484": {
+"type": "modern",
+"shop": true,
+"colour": "#9a5a3e"
+},
+"519572485": {
+"type": "modern",
+"shop": true,
+"colour": "#9a5a3e"
+},
+"519572486": {
+"type": "modern",
+"colour": "#ddd3c3"
+},
+"519572488": {
+"type": "apt",
+"colour": "#e4e0d8"
+},
+"519572490": {
+"type": "modern",
+"shop": true,
+"colour": "#3a5a80"
+},
+"519572491": {
+"type": "modern",
+"shop": true,
+"colour": "#3a5a80"
+},
+"519572542": {
+"type": "lev",
+"shop": true,
+"colour": "#ecebe8"
+},
+"519572543": {
+"type": "apt",
+"shop": true,
+"colour": "#ddd5c6"
+},
+"519572544": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e6e2"
+},
+"519572545": {
+"shop": true
+},
+"519572549": {
+"type": "apt",
+"shop": true,
+"colour": "#e2ddd2"
+},
+"519572550": {
+"type": "modern",
+"shop": true,
+"colour": "#b86a3c"
+},
+"519572551": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c4"
+},
+"519572552": {
+"type": "modern",
+"shop": true,
+"colour": "#d9d2c4"
+},
+"519572553": {
+"type": "modern",
+"shop": true,
+"colour": "#d9d2c4"
+},
+"519572637": {
+"type": "apt",
+"shop": true,
+"colour": "#e6e0d6"
+},
+"519572638": {
+"type": "apt",
+"shop": true,
+"colour": "#d8cbb8"
+},
+"519572654": {
+"type": "apt",
+"shop": true,
+"colour": "#c49a88"
+},
+"519572655": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a594"
+},
+"519572656": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b29e"
+},
+"519572658": {
+"type": "apt",
+"shop": true,
+"colour": "#c4a594"
+},
+"519572671": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a594"
+},
+"519572678": {
+"type": "apt",
+"shop": true,
+"colour": "#e3d6c2"
+},
+"519572680": {
+"type": "apt",
+"shop": true,
+"colour": "#9e9b96"
+},
+"519572681": {
+"type": "apt",
+"shop": true,
+"colour": "#d6cfc4"
+},
+"519572685": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e6e2"
+},
+"519572686": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b4c4"
+},
+"519572690": {
+"type": "apt",
+"shop": true,
+"colour": "#e0b88a"
+},
+"519572692": {
+"type": "apt",
+"shop": true,
+"colour": "#e6d8bc"
+},
+"519572693": {
+"type": "apt",
+"shop": true,
+"colour": "#d8cfc0"
+},
+"519572696": {
+"shop": true
+},
+"519572700": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e8e2"
+},
+"519572701": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c08c"
+},
+"519572706": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c08c"
+},
+"519572710": {
+"type": "apt",
+"shop": true,
+"colour": "#8c8680"
+},
+"519572724": {
+"type": "apt",
+"shop": true,
+"colour": "#a08a7c"
+},
+"519572727": {
+"type": "apt",
+"shop": true,
+"colour": "#cfc5b8"
+},
+"519572728": {
+"type": "apt",
+"shop": true,
+"colour": "#b03a3a"
+},
+"519572733": {
+"type": "apt",
+"shop": true,
+"colour": "#d9c48a"
+},
+"519572736": {
+"type": "apt",
+"shop": true,
+"colour": "#c49880"
+},
+"519572737": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c4"
+},
+"519572739": {
+"type": "apt",
+"shop": true,
+"colour": "#a8323a"
+},
+"519572741": {
+"type": "apt",
+"shop": true,
+"colour": "#a8323a"
+},
+"519572745": {
+"type": "apt",
+"shop": true,
+"colour": "#c8bfb4"
+},
+"519572751": {
+"type": "apt",
+"shop": true,
+"colour": "#d8cbb8"
+},
+"519572783": {
+"type": "apt",
+"shop": true,
+"colour": "#d4c8b4"
+},
+"519572784": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c0b6"
+},
+"519572785": {
+"type": "apt",
+"shop": true,
+"colour": "#d6c4a6"
+},
+"519572786": {
+"type": "apt",
+"shop": true,
+"colour": "#d6c4a6"
+},
+"519572787": {
+"type": "apt",
+"shop": true,
+"colour": "#d8e2dc"
+},
+"519572788": {
+"type": "apt",
+"shop": true,
+"colour": "#c26a6a"
+},
+"519572789": {
+"type": "apt",
+"shop": true,
+"colour": "#c98a88"
+},
+"519572795": {
+"type": "apt",
+"shop": true,
+"colour": "#e0cba8"
+},
+"519572797": {
+"type": "apt",
+"colour": "#ece4d4"
+},
+"519572799": {
+"type": "apt",
+"shop": true,
+"colour": "#bcd0dc"
+},
+"519572806": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b0"
+},
+"519572807": {
+"type": "apt",
+"shop": true,
+"colour": "#d0c4b4"
+},
+"519572808": {
+"type": "apt",
+"shop": true,
+"colour": "#d4c4ae"
+},
+"519572828": {
+"type": "apt",
+"colour": "#b4b2ae"
+},
+"519572830": {
+"type": "apt",
+"shop": true,
+"colour": "#c8423a"
+},
+"519572831": {
+"type": "apt",
+"colour": "#d8c890"
+},
+"519572832": {
+"type": "apt",
+"colour": "#e0d0a0"
+},
+"519572838": {
+"type": "apt",
+"colour": "#d8c0a8"
+},
+"519572839": {
+"type": "apt",
+"colour": "#c8a890"
+},
+"519572840": {
+"type": "apt",
+"colour": "#a8aab0"
+},
+"519572841": {
+"type": "apt",
+"colour": "#d4b8a4"
+},
+"519572844": {
+"type": "apt",
+"colour": "#d8d4cc"
+},
+"519572958": {
+"type": "apt",
+"colour": "#c8b49c"
+},
+"519572965": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b4b0"
+},
+"519572971": {
+"type": "apt",
+"shop": true,
+"colour": "#bcaea0"
+},
+"519572974": {
+"type": "apt",
+"shop": true,
+"colour": "#b8a8a0"
+},
+"519572975": {
+"type": "apt",
+"shop": true,
+"colour": "#a89888"
+},
+"519572994": {
+"type": "apt",
+"shop": true,
+"colour": "#a86a50"
+},
 "519711896": {
 "n": 2,
 "type": "wood",
@@ -11396,6 +11866,9 @@
 "shop": true,
 "colour": "#c8c4b8"
 },
+"520568812": {
+"colour": "#b4b4b0"
+},
 "520568814": {
 "n": 3,
 "shop": false,
@@ -11410,6 +11883,30 @@
 "type": "wood",
 "shop": false,
 "colour": "#e4e4e6"
+},
+"520568903": {
+"type": "wood",
+"shop": false,
+"colour": "#5e4c42"
+},
+"520568906": {
+"type": "apt",
+"shop": false,
+"colour": "#8a9aa8"
+},
+"520568907": {
+"type": "apt",
+"colour": "#9aa4ac"
+},
+"520568921": {
+"type": "apt",
+"shop": false,
+"colour": "#b0603a"
+},
+"520568923": {
+"type": "apt",
+"shop": false,
+"colour": "#8c8e8c"
 },
 "520568938": {
 "type": "apt",
@@ -11441,10 +11938,39 @@
 "shop": true,
 "colour": "#c8c08a"
 },
+"520569011": {
+"type": "apt",
+"colour": "#e0dcd4"
+},
+"520569012": {
+"type": "apt",
+"colour": "#d8d0b8"
+},
+"520569015": {
+"type": "apt",
+"colour": "#d8a070"
+},
+"520569017": {
+"type": "apt",
+"colour": "#c8a080"
+},
+"520569018": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c8c4"
+},
 "520569024": {
 "type": "wood",
 "shop": true,
 "colour": "#e8e0c8"
+},
+"520569042": {
+"type": "apt",
+"colour": "#b8603c"
+},
+"520569089": {
+"type": "apt",
+"colour": "#b84a48"
 },
 "520569101": {
 "type": "apt",
@@ -11480,6 +12006,75 @@
 "type": "apt",
 "shop": true,
 "colour": "#8c8884"
+},
+"520569125": {
+"type": "apt",
+"shop": true,
+"colour": "#a89484"
+},
+"520569177": {
+"type": "apt",
+"colour": "#a8aab0"
+},
+"520569181": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c49c"
+},
+"520569182": {
+"type": "apt",
+"colour": "#b86048"
+},
+"520569183": {
+"type": "apt",
+"colour": "#a8b4c0"
+},
+"520569184": {
+"type": "apt",
+"colour": "#8cb89a"
+},
+"520569210": {
+"type": "apt",
+"shop": true,
+"colour": "#c8bcb0"
+},
+"520569212": {
+"type": "apt",
+"shop": true,
+"colour": "#c4b8ac"
+},
+"520569225": {
+"type": "apt",
+"colour": "#a8584a"
+},
+"520569226": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a8"
+},
+"520569227": {
+"type": "apt",
+"colour": "#b89a88"
+},
+"520569229": {
+"type": "apt",
+"colour": "#c48870"
+},
+"520569311": {
+"type": "apt",
+"colour": "#c8b49c"
+},
+"520569329": {
+"type": "apt",
+"colour": "#c8c4bc"
+},
+"520569375": {
+"type": "apt",
+"colour": "#6a5a7a"
+},
+"520569376": {
+"type": "apt",
+"colour": "#6a5a7a"
 },
 "520596507": {
 "type": "apt",
@@ -11740,10 +12335,78 @@
 "shop": true,
 "colour": "#c9c2b5"
 },
+"520775785": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7a78"
+},
+"520775789": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8b0"
+},
+"520775806": {
+"type": "apt",
+"colour": "#b07868"
+},
+"520775828": {
+"type": "apt",
+"shop": true,
+"colour": "#a8aaa8"
+},
+"520775830": {
+"type": "apt",
+"shop": true,
+"colour": "#a8aaa8"
+},
+"520775831": {
+"type": "apt",
+"shop": true,
+"colour": "#b8887a"
+},
+"520775832": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d8d4"
+},
+"520775833": {
+"type": "apt",
+"shop": true,
+"colour": "#e0ddd8"
+},
+"520775834": {
+"type": "apt",
+"shop": true,
+"colour": "#dcdad6"
+},
+"520775835": {
+"type": "apt",
+"colour": "#c8b0a8"
+},
+"520775836": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d8d4"
+},
 "520877097": {
 "type": "apt",
 "shop": true,
 "colour": "#c8c0b2"
+},
+"521185100": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b4ac"
+},
+"521185101": {
+"type": "apt",
+"shop": true,
+"colour": "#a8a49c"
+},
+"521185102": {
+"type": "apt",
+"shop": true,
+"colour": "#b0a8a0"
 },
 "521231995": {
 "type": "apt",
@@ -12333,6 +12996,11 @@
 "shop": true,
 "colour": "#d88a3c"
 },
+"522388752": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e4dc"
+},
 "522393050": {
 "type": "modern",
 "colour": "#e8e4dc"
@@ -12412,6 +13080,36 @@
 "type": "apt",
 "shop": true,
 "colour": "#a8aca8"
+},
+"522436771": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
+},
+"522436774": {
+"type": "apt",
+"shop": true,
+"colour": "#8a5a4a"
+},
+"522436775": {
+"n": 5,
+"type": "modern",
+"shop": true,
+"colour": "#e6dccb"
+},
+"522436776": {
+"type": "apt",
+"shop": true,
+"colour": "#e0d4c0"
+},
+"522436779": {
+"type": "apt",
+"shop": true,
+"colour": "#8a5a48"
+},
+"522436780": {
+"type": "apt",
+"colour": "#b0aaa0"
 },
 "522436781": {
 "type": "apt",
@@ -12675,8 +13373,64 @@
 "shop": true,
 "colour": "#e08a4a"
 },
+"523263980": {
+"type": "apt",
+"shop": true,
+"colour": "#4a8ab0"
+},
+"523263981": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a8a8"
+},
+"523263982": {
+"type": "apt",
+"colour": "#c0b8a8"
+},
+"523266742": {
+"shop": false,
+"colour": "#ecd2c2"
+},
+"523266749": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c8c0"
+},
+"523266751": {
+"type": "apt",
+"shop": false,
+"colour": "#e8e0d0"
+},
+"523266752": {
+"type": "apt",
+"shop": true,
+"colour": "#a08870"
+},
+"523266754": {
+"type": "apt",
+"shop": true,
+"colour": "#b89488"
+},
+"523266755": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
+},
 "523269573": {
 "shop": true
+},
+"523269574": {
+"type": "apt",
+"colour": "#b8b0a8"
+},
+"523269575": {
+"type": "apt",
+"colour": "#c8b0a0"
+},
+"523269577": {
+"type": "apt",
+"shop": true,
+"colour": "#b8a898"
 },
 "523269578": {
 "shop": true
@@ -12710,9 +13464,98 @@
 "shop": false,
 "colour": "#6f8a6a"
 },
+"523275749": {
+"type": "apt",
+"colour": "#c89c8c"
+},
+"523280044": {
+"type": "apt",
+"shop": true,
+"colour": "#c0aaa8"
+},
+"523280051": {
+"type": "apt",
+"colour": "#3a8aa8"
+},
+"523280052": {
+"type": "apt",
+"colour": "#3a8aa8"
+},
+"523292668": {
+"type": "apt",
+"shop": true,
+"colour": "#e8dcc8"
+},
+"523292669": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a8a0"
+},
 "523292675": {
 "type": "apt",
 "colour": "#e2dccc"
+},
+"523292684": {
+"type": "apt",
+"shop": true,
+"colour": "#d0ccc4"
+},
+"523292685": {
+"type": "apt",
+"colour": "#c09090"
+},
+"523292686": {
+"type": "apt",
+"shop": true,
+"colour": "#e8dcc8"
+},
+"523292687": {
+"type": "apt",
+"shop": true,
+"colour": "#b88878"
+},
+"523292694": {
+"type": "apt",
+"shop": true,
+"colour": "#4a8a98"
+},
+"523297380": {
+"type": "apt",
+"shop": true,
+"colour": "#a87868"
+},
+"523297383": {
+"type": "apt",
+"shop": true,
+"colour": "#b89c88"
+},
+"523297384": {
+"shop": false,
+"colour": "#d8bcb0"
+},
+"523297391": {
+"type": "apt",
+"shop": true,
+"colour": "#c87840"
+},
+"523297392": {
+"type": "apt",
+"shop": true,
+"colour": "#a87870"
+},
+"523297403": {
+"type": "apt",
+"shop": true,
+"colour": "#d8b878"
+},
+"523312496": {
+"type": "apt",
+"colour": "#d87888"
+},
+"523312509": {
+"type": "apt",
+"shop": true,
+"colour": "#d87888"
 },
 "523327669": {
 "type": "modern",
@@ -12976,6 +13819,60 @@
 "shop": false,
 "colour": "#b8807a"
 },
+"523790953": {
+"n": 1,
+"shop": true,
+"colour": "#e4e0d8"
+},
+"523790957": {
+"n": 1,
+"shop": true,
+"colour": "#e4e0d8"
+},
+"523790965": {
+"type": "apt",
+"colour": "#a8a49c"
+},
+"523790976": {
+"type": "apt",
+"shop": true,
+"colour": "#a87068"
+},
+"523790978": {
+"type": "apt",
+"shop": true,
+"colour": "#9a5a58"
+},
+"523790979": {
+"type": "modern",
+"shop": true,
+"colour": "#4a4a48"
+},
+"523790981": {
+"type": "apt",
+"shop": true,
+"colour": "#5a5452"
+},
+"523790986": {
+"type": "modern",
+"shop": true,
+"colour": "#e0e0dc"
+},
+"523790989": {
+"type": "apt",
+"shop": true,
+"colour": "#a86848"
+},
+"523790990": {
+"type": "apt",
+"shop": true,
+"colour": "#7a6a60"
+},
+"523790993": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c4c0"
+},
 "523879794": {
 "type": "apt",
 "shop": true,
@@ -13058,6 +13955,33 @@
 "shop": true,
 "colour": "#c9944a"
 },
+"523880056": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a090"
+},
+"523880057": {
+"n": 6,
+"type": "apt",
+"shop": true,
+"colour": "#c8a090"
+},
+"523880058": {
+"n": 6,
+"type": "apt",
+"shop": true,
+"colour": "#c8a090"
+},
+"523880059": {
+"type": "apt",
+"shop": true,
+"colour": "#8a4a50"
+},
+"523880060": {
+"type": "apt",
+"shop": true,
+"colour": "#b06068"
+},
 "523880083": {
 "type": "lev",
 "shop": false,
@@ -13117,6 +14041,15 @@
 "type": "apt",
 "shop": false,
 "colour": "#d9988a"
+},
+"523880166": {
+"type": "apt",
+"shop": false,
+"colour": "#d89c78"
+},
+"523880168": {
+"type": "apt",
+"colour": "#d8b860"
 },
 "523880208": {
 "type": "apt",
@@ -13375,6 +14308,16 @@
 "shop": true,
 "colour": "#b0a898"
 },
+"523880498": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b4b0"
+},
+"523880499": {
+"type": "apt",
+"shop": true,
+"colour": "#c8bcb0"
+},
 "523880500": {
 "type": "apt",
 "shop": true,
@@ -13392,6 +14335,10 @@
 "type": "apt",
 "shop": true,
 "colour": "#9a7a6a"
+},
+"523880524": {
+"shop": false,
+"colour": "#c08870"
 },
 "523880537": {
 "type": "modern",
@@ -13456,6 +14403,11 @@
 "type": "apt",
 "shop": true,
 "colour": "#dfdfdb"
+},
+"523880598": {
+"type": "apt",
+"shop": true,
+"colour": "#d0ccc4"
 },
 "523880599": {
 "type": "apt",
@@ -13881,6 +14833,57 @@
 "shop": false,
 "colour": "#d8ccb0"
 },
+"524317035": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c0b4"
+},
+"524317037": {
+"type": "apt",
+"shop": false,
+"colour": "#3aa8a8"
+},
+"524317039": {
+"shop": false,
+"colour": "#d8d0c0"
+},
+"524317040": {
+"shop": false,
+"colour": "#d8d0c0"
+},
+"524317041": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b0"
+},
+"524317042": {
+"type": "apt",
+"shop": false,
+"colour": "#c8bcb0"
+},
+"524317044": {
+"type": "apt",
+"shop": true,
+"colour": "#8898d0"
+},
+"524317045": {
+"type": "apt",
+"shop": true,
+"colour": "#b89c90"
+},
+"524317046": {
+"type": "apt",
+"colour": "#a8b8e0"
+},
+"524317049": {
+"type": "apt",
+"shop": false,
+"colour": "#a89c8c"
+},
+"524317052": {
+"type": "apt",
+"colour": "#c8c8c4"
+},
 "524345578": {
 "type": "apt",
 "shop": true,
@@ -13919,6 +14922,11 @@
 "type": "apt",
 "shop": true,
 "colour": "#d8b878"
+},
+"524417869": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b8b0"
 },
 "524417874": {
 "type": "apt",
@@ -14179,6 +15187,133 @@
 "524539557": {
 "shop": true
 },
+"524584915": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c0b8"
+},
+"524584924": {
+"type": "apt",
+"shop": false,
+"colour": "#8a5a48"
+},
+"524584926": {
+"type": "lev",
+"shop": false,
+"colour": "#8a7868"
+},
+"524584927": {
+"type": "lev",
+"shop": false,
+"colour": "#8a7868"
+},
+"524584928": {
+"type": "wood",
+"shop": false,
+"colour": "#6a5448"
+},
+"524584929": {
+"type": "wood",
+"shop": false,
+"colour": "#6a5448"
+},
+"524584930": {
+"type": "apt",
+"shop": false,
+"colour": "#a87060"
+},
+"524584931": {
+"type": "apt",
+"colour": "#c8907a"
+},
+"524584932": {
+"type": "apt",
+"shop": false,
+"colour": "#9aa0a0"
+},
+"524584933": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c0b0"
+},
+"524584934": {
+"type": "apt",
+"shop": false,
+"colour": "#8a8a90"
+},
+"524584936": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a8a0"
+},
+"524584937": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c0b0"
+},
+"524584940": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c49a"
+},
+"524584941": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a8a0"
+},
+"524584942": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b048"
+},
+"524584943": {
+"type": "apt",
+"colour": "#b8b8b0"
+},
+"524584944": {
+"type": "apt",
+"colour": "#a8a8a0"
+},
+"524584945": {
+"type": "apt",
+"shop": false,
+"colour": "#a0a8a0"
+},
+"524584952": {
+"type": "wood",
+"shop": false,
+"colour": "#4a3430"
+},
+"524584954": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a090"
+},
+"524584955": {
+"type": "apt",
+"shop": false,
+"colour": "#c89890"
+},
+"524584956": {
+"type": "apt",
+"shop": false,
+"colour": "#a84040"
+},
+"524584957": {
+"type": "apt",
+"shop": false,
+"colour": "#d0a898"
+},
+"524584958": {
+"type": "apt",
+"shop": false,
+"colour": "#8a3a30"
+},
+"524584960": {
+"type": "modern",
+"shop": false,
+"colour": "#e8e0cc"
+},
 "524612995": {
 "shop": true
 },
@@ -14245,6 +15380,324 @@
 "524613142": {
 "type": "wood",
 "colour": "#6a5444"
+},
+"524639799": {
+"type": "apt",
+"shop": false,
+"colour": "#a87858"
+},
+"524742622": {
+"type": "apt",
+"colour": "#d0a8a8"
+},
+"524742627": {
+"type": "apt",
+"shop": true,
+"colour": "#a89888"
+},
+"524742644": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a8a8"
+},
+"524742646": {
+"type": "apt",
+"colour": "#c8a090"
+},
+"524742647": {
+"type": "apt",
+"shop": true,
+"colour": "#8a9a88"
+},
+"524742648": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c4bc"
+},
+"524742651": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c4bc"
+},
+"524742654": {
+"type": "apt",
+"shop": true,
+"colour": "#8a9a88"
+},
+"524742655": {
+"type": "apt",
+"shop": true,
+"colour": "#8a9a88"
+},
+"524742667": {
+"type": "apt",
+"shop": true,
+"colour": "#a08070"
+},
+"524742668": {
+"type": "apt",
+"shop": true,
+"colour": "#8a4038"
+},
+"524742672": {
+"type": "apt",
+"shop": true,
+"colour": "#b0a898"
+},
+"524742675": {
+"type": "apt",
+"shop": true,
+"colour": "#b8c0b8"
+},
+"524742676": {
+"type": "apt",
+"shop": true,
+"colour": "#c0bcb4"
+},
+"524742677": {
+"type": "apt",
+"shop": true,
+"colour": "#c85848"
+},
+"524742681": {
+"type": "apt",
+"shop": true,
+"colour": "#a89080"
+},
+"524742696": {
+"type": "apt",
+"shop": true,
+"colour": "#b8a898"
+},
+"524742699": {
+"type": "apt",
+"shop": true,
+"colour": "#a89080"
+},
+"524742730": {
+"type": "apt",
+"colour": "#b8a090"
+},
+"524742744": {
+"type": "apt",
+"shop": true,
+"colour": "#a89080"
+},
+"524742746": {
+"type": "apt",
+"colour": "#b8a088"
+},
+"524742776": {
+"type": "apt",
+"colour": "#48b0c8"
+},
+"524742780": {
+"type": "apt",
+"shop": false,
+"colour": "#a87058"
+},
+"524742785": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a8a0"
+},
+"524742788": {
+"type": "apt",
+"shop": false,
+"colour": "#d07058"
+},
+"524742791": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a8a0"
+},
+"524742810": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a080"
+},
+"524742812": {
+"type": "apt",
+"shop": false,
+"colour": "#b8a890"
+},
+"524742814": {
+"type": "apt",
+"shop": false,
+"colour": "#d07058"
+},
+"524742816": {
+"type": "apt",
+"colour": "#c8c8c0"
+},
+"524753467": {
+"type": "apt",
+"shop": true,
+"colour": "#8a3a48"
+},
+"524753468": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a8a0"
+},
+"524753469": {
+"type": "apt",
+"shop": true,
+"colour": "#e0dcd4"
+},
+"524753471": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e4dc"
+},
+"524753481": {
+"type": "apt",
+"shop": true,
+"colour": "#d9b8a8"
+},
+"524753484": {
+"type": "apt",
+"shop": true,
+"colour": "#a8484a"
+},
+"524753488": {
+"type": "apt",
+"shop": true,
+"colour": "#a8484a"
+},
+"524753490": {
+"type": "apt",
+"shop": true,
+"colour": "#e0dcd4"
+},
+"524753492": {
+"type": "apt",
+"colour": "#7d9ad0"
+},
+"524753494": {
+"type": "apt",
+"shop": true,
+"colour": "#d8cfc0"
+},
+"524753496": {
+"shop": true
+},
+"524753499": {
+"shop": true
+},
+"524753501": {
+"shop": true
+},
+"524753503": {
+"shop": true
+},
+"524753505": {
+"type": "apt",
+"shop": true,
+"colour": "#d9c2b0"
+},
+"524753509": {
+"shop": true
+},
+"524753526": {
+"type": "apt",
+"colour": "#8a8a88"
+},
+"524753537": {
+"shop": true
+},
+"524753538": {
+"shop": true
+},
+"524753539": {
+"shop": true
+},
+"524753541": {
+"shop": true
+},
+"524753548": {
+"type": "apt",
+"shop": false,
+"colour": "#e8e6e0"
+},
+"524753556": {
+"type": "apt",
+"shop": false,
+"colour": "#b8b4ae"
+},
+"524753558": {
+"type": "apt",
+"shop": false,
+"colour": "#8fa078"
+},
+"524753560": {
+"type": "apt",
+"shop": false,
+"colour": "#e0ddd8"
+},
+"524753561": {
+"type": "apt",
+"shop": false,
+"colour": "#3aa6b0"
+},
+"524753562": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c0b4"
+},
+"524753563": {
+"type": "apt",
+"shop": false,
+"colour": "#d6cdbf"
+},
+"524753564": {
+"type": "apt",
+"shop": false,
+"colour": "#d4ccc0"
+},
+"524753565": {
+"type": "wood",
+"colour": "#6e5a48"
+},
+"524753566": {
+"type": "wood",
+"colour": "#6e5a48"
+},
+"524753567": {
+"type": "apt",
+"shop": true,
+"colour": "#e2dcd0"
+},
+"524753568": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d4cc"
+},
+"524753569": {
+"type": "apt",
+"shop": true,
+"colour": "#d8b8b4"
+},
+"524753576": {
+"type": "apt",
+"colour": "#8fa8b8"
+},
+"524753577": {
+"type": "apt",
+"shop": true,
+"colour": "#a89c90"
+},
+"524753579": {
+"type": "apt",
+"colour": "#a8a8a4"
+},
+"524753583": {
+"type": "apt",
+"colour": "#d0c8bc"
+},
+"524753586": {
+"type": "apt",
+"colour": "#c8b0a8"
 },
 "524865899": {
 "shop": true
@@ -14465,11 +15918,98 @@
 "shop": false,
 "colour": "#4a6a58"
 },
+"525083468": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c070"
+},
+"525083469": {
+"shop": false,
+"colour": "#7a6a5a"
+},
+"525083471": {
+"shop": false,
+"colour": "#6a5a4c"
+},
+"525083472": {
+"shop": false,
+"colour": "#6a5a4c"
+},
+"525083477": {
+"shop": true
+},
+"525083478": {
+"type": "lev",
+"shop": true,
+"colour": "#b8a890"
+},
+"525083479": {
+"type": "lev",
+"shop": true,
+"colour": "#d8b058"
+},
+"525083481": {
+"type": "lev",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"525083483": {
+"shop": true
+},
+"525083484": {
+"type": "lev",
+"shop": true,
+"colour": "#a89480"
+},
+"525083485": {
+"type": "lev",
+"colour": "#b84848"
+},
+"525083489": {
+"shop": true
+},
+"525083490": {
+"shop": true
+},
+"525083491": {
+"shop": false
+},
+"525083492": {
+"shop": true
+},
+"525083509": {
+"type": "apt",
+"shop": false,
+"colour": "#9a968e"
+},
+"525083510": {
+"type": "apt",
+"shop": false,
+"colour": "#9a968e"
+},
+"525083511": {
+"type": "apt",
+"colour": "#b03838"
+},
+"525083512": {
+"type": "apt",
+"shop": false,
+"colour": "#c8902e"
+},
+"525083514": {
+"type": "apt",
+"shop": false,
+"colour": "#8a7468"
+},
 "525399176": {
 "shop": true
 },
 "525399179": {
 "shop": true
+},
+"525446038": {
+"type": "apt",
+"colour": "#d8a8a0"
 },
 "525474784": {
 "type": "apt",
@@ -14480,6 +16020,173 @@
 "type": "apt",
 "shop": true,
 "colour": "#c8b89a"
+},
+"525496334": {
+"type": "lev",
+"shop": false,
+"colour": "#c89080"
+},
+"525496336": {
+"type": "lev",
+"shop": false,
+"colour": "#c89080"
+},
+"525496339": {
+"type": "lev",
+"shop": false,
+"colour": "#5a9a78"
+},
+"525496341": {
+"type": "lev",
+"shop": false,
+"colour": "#5a9a78"
+},
+"525496345": {
+"type": "apt",
+"colour": "#d8cc60"
+},
+"525496374": {
+"type": "apt",
+"colour": "#3aa0b8"
+},
+"525496377": {
+"type": "lev",
+"shop": true,
+"colour": "#6a9a70"
+},
+"525496378": {
+"shop": true
+},
+"525496381": {
+"type": "lev",
+"shop": true,
+"colour": "#8a8a84"
+},
+"525496382": {
+"type": "lev",
+"shop": true,
+"colour": "#a88a68"
+},
+"525496387": {
+"type": "wood",
+"colour": "#5a4a40"
+},
+"525496389": {
+"shop": true
+},
+"525496390": {
+"shop": true
+},
+"525496391": {
+"type": "lev",
+"shop": true,
+"colour": "#5a7a5a"
+},
+"525496393": {
+"type": "lev",
+"colour": "#b07068"
+},
+"525496395": {
+"type": "lev",
+"shop": false,
+"colour": "#a04838"
+},
+"525496396": {
+"type": "lev",
+"shop": false,
+"colour": "#c8b070"
+},
+"525496397": {
+"n": 3,
+"type": "lev",
+"shop": true,
+"colour": "#d0b890"
+},
+"525496398": {
+"type": "lev",
+"shop": false,
+"colour": "#d8b048"
+},
+"525496400": {
+"shop": true
+},
+"525496401": {
+"type": "lev",
+"colour": "#9a7a68"
+},
+"525496402": {
+"shop": true
+},
+"525496404": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8a8"
+},
+"525496405": {
+"type": "apt",
+"shop": true,
+"colour": "#a84848"
+},
+"525496407": {
+"shop": true
+},
+"525496411": {
+"type": "lev",
+"shop": false,
+"colour": "#e0c0b8"
+},
+"525496412": {
+"type": "lev",
+"shop": true,
+"colour": "#d8a8a0"
+},
+"525496416": {
+"type": "lev",
+"shop": true,
+"colour": "#3a5a8a"
+},
+"525496420": {
+"shop": true
+},
+"525496424": {
+"type": "apt",
+"shop": true,
+"colour": "#d0d0cc"
+},
+"525496426": {
+"type": "lev",
+"shop": true,
+"colour": "#c8b08a"
+},
+"525496437": {
+"shop": true
+},
+"525496441": {
+"shop": false
+},
+"525496448": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a8a8"
+},
+"525496449": {
+"shop": true
+},
+"525496454": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e4dc"
+},
+"525496457": {
+"type": "lev",
+"shop": true,
+"colour": "#a83838"
+},
+"525496458": {
+"shop": true
+},
+"525496459": {
+"shop": true
 },
 "525653274": {
 "type": "apt",
@@ -14515,6 +16222,335 @@
 "type": "apt",
 "shop": false,
 "colour": "#6a6a6a"
+},
+"525654125": {
+"shop": true
+},
+"525654126": {
+"n": 3,
+"type": "modern",
+"shop": true,
+"colour": "#e0d8c8"
+},
+"525654134": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b498"
+},
+"525654135": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b498"
+},
+"525654136": {
+"type": "apt",
+"shop": false,
+"colour": "#8a4a40"
+},
+"525654137": {
+"type": "apt",
+"shop": false,
+"colour": "#b8b8b0"
+},
+"525654138": {
+"type": "apt",
+"shop": false,
+"colour": "#c89a50"
+},
+"525654140": {
+"type": "apt",
+"shop": false,
+"colour": "#9a8a7a"
+},
+"525654141": {
+"type": "apt",
+"shop": false,
+"colour": "#a8b8b0"
+},
+"525654142": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7080"
+},
+"525654329": {
+"type": "apt",
+"shop": true,
+"colour": "#a89070"
+},
+"525654330": {
+"type": "lev",
+"colour": "#e8e8e8"
+},
+"525654331": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b0"
+},
+"525654333": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a8"
+},
+"525654340": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b8"
+},
+"525654341": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e4dc"
+},
+"525654343": {
+"type": "apt",
+"shop": true,
+"colour": "#a89070"
+},
+"525654345": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
+"525654346": {
+"shop": true
+},
+"525654350": {
+"shop": true
+},
+"525654352": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c0b8"
+},
+"525654353": {
+"shop": true
+},
+"525654357": {
+"shop": true
+},
+"525654402": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e8e4"
+},
+"525654403": {
+"type": "apt",
+"shop": true,
+"colour": "#8a8e98"
+},
+"525654404": {
+"type": "apt",
+"shop": true,
+"colour": "#8a8e98"
+},
+"525654416": {
+"type": "modern",
+"shop": true,
+"colour": "#8a6a50"
+},
+"525654417": {
+"type": "modern",
+"shop": true,
+"colour": "#8a6a50"
+},
+"525654426": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
+"525654427": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b0"
+},
+"525654607": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a878"
+},
+"525654609": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
+"525654611": {
+"type": "apt",
+"shop": true,
+"colour": "#d8b8b0"
+},
+"525654613": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c0b8"
+},
+"525654614": {
+"type": "apt",
+"shop": true,
+"colour": "#d8b8b0"
+},
+"525654795": {
+"n": 3,
+"type": "apt",
+"shop": true,
+"colour": "#a8a89c"
+},
+"525654804": {
+"n": 2,
+"type": "wood",
+"shop": true,
+"colour": "#6a4a38"
+},
+"525654806": {
+"shop": true
+},
+"525654826": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7a80"
+},
+"525654827": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7a80"
+},
+"525654828": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7a80"
+},
+"525654829": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7a80"
+},
+"525654830": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7a80"
+},
+"525654831": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7a80"
+},
+"525654832": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7a78"
+},
+"525654833": {
+"type": "apt",
+"colour": "#a0a0a0"
+},
+"525654834": {
+"type": "apt",
+"shop": true,
+"colour": "#8a8a8a"
+},
+"525654835": {
+"type": "apt",
+"shop": true,
+"colour": "#8a8a8a"
+},
+"525654838": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7a80"
+},
+"525654842": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7068"
+},
+"525654843": {
+"type": "apt",
+"colour": "#9a6a60"
+},
+"525654853": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7070"
+},
+"525654864": {
+"type": "apt",
+"colour": "#b89090"
+},
+"525654865": {
+"type": "apt",
+"shop": true,
+"colour": "#a89080"
+},
+"525654866": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b0a8"
+},
+"525654867": {
+"type": "apt",
+"shop": true,
+"colour": "#b09898"
+},
+"525654868": {
+"type": "apt",
+"shop": true,
+"colour": "#a05858"
+},
+"525654869": {
+"type": "apt",
+"shop": true,
+"colour": "#6a5a58"
+},
+"525654870": {
+"shop": true
+},
+"525654872": {
+"type": "modern",
+"shop": true,
+"colour": "#6a6a6a"
+},
+"525654873": {
+"type": "apt",
+"shop": true,
+"colour": "#b07050"
+},
+"525654874": {
+"type": "apt",
+"shop": true,
+"colour": "#b07050"
+},
+"525654876": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
+"525654877": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a8"
+},
+"525654883": {
+"type": "apt",
+"shop": true,
+"colour": "#a87870"
+},
+"525654884": {
+"type": "apt",
+"colour": "#8a7060"
+},
+"525654885": {
+"type": "apt",
+"shop": true,
+"colour": "#b08070"
+},
+"525654886": {
+"type": "apt",
+"shop": true,
+"colour": "#a08070"
+},
+"525654887": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
 },
 "525658982": {
 "type": "modern",
@@ -14827,6 +16863,167 @@
 "shop": true,
 "colour": "#e05a28"
 },
+"525963907": {
+"type": "apt",
+"colour": "#b89a78"
+},
+"525963911": {
+"n": 3,
+"type": "lev",
+"shop": false,
+"colour": "#a08d78"
+},
+"525963925": {
+"type": "apt",
+"shop": false,
+"colour": "#c9b39a"
+},
+"525963927": {
+"type": "lev",
+"shop": false,
+"colour": "#d9a85a"
+},
+"525963928": {
+"type": "apt",
+"shop": false,
+"colour": "#8a9a9a"
+},
+"525963929": {
+"type": "apt",
+"colour": "#e8e4dc"
+},
+"525963932": {
+"n": 3,
+"type": "wood",
+"shop": true,
+"colour": "#e0a8c0"
+},
+"525963942": {
+"type": "apt",
+"shop": false,
+"colour": "#e0905a"
+},
+"525963964": {
+"type": "apt",
+"shop": true,
+"colour": "#c8ccc0"
+},
+"525963972": {
+"type": "apt",
+"shop": true,
+"colour": "#c8ccc0"
+},
+"525963985": {
+"type": "wood",
+"shop": true,
+"colour": "#a8a8d0"
+},
+"525963988": {
+"type": "wood",
+"shop": true,
+"colour": "#a8a8d0"
+},
+"525963993": {
+"n": 4,
+"type": "apt",
+"shop": true,
+"colour": "#e0b0a8"
+},
+"525964023": {
+"type": "apt",
+"shop": true,
+"colour": "#b08a60"
+},
+"525964056": {
+"n": 1,
+"shop": false,
+"colour": "#8a5a4a"
+},
+"525964057": {
+"n": 1,
+"shop": false,
+"colour": "#8a5a4a"
+},
+"525964061": {
+"n": 3,
+"type": "apt",
+"shop": false,
+"colour": "#b08060"
+},
+"525964063": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c0b0"
+},
+"525964064": {
+"n": 3,
+"type": "apt",
+"shop": false,
+"colour": "#b08060"
+},
+"525964074": {
+"shop": false,
+"colour": "#9a7a68"
+},
+"525964076": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d4cc"
+},
+"525964078": {
+"type": "apt",
+"shop": false,
+"colour": "#6aa8c8"
+},
+"525964131": {
+"type": "apt",
+"shop": true,
+"colour": "#4a9a6a"
+},
+"525964151": {
+"type": "wood",
+"shop": false,
+"colour": "#4a4a48"
+},
+"525964159": {
+"type": "apt",
+"shop": false,
+"colour": "#8a9070"
+},
+"525964162": {
+"type": "wood",
+"shop": false,
+"colour": "#e0c080"
+},
+"525964164": {
+"type": "apt",
+"colour": "#9aa0a8"
+},
+"525964181": {
+"type": "apt",
+"shop": false,
+"colour": "#a8aca0"
+},
+"525964182": {
+"type": "wood",
+"shop": false,
+"colour": "#8aa070"
+},
+"525964183": {
+"type": "wood",
+"shop": false,
+"colour": "#5a4a3a"
+},
+"525964185": {
+"type": "apt",
+"shop": false,
+"colour": "#c8603a"
+},
+"525964191": {
+"type": "apt",
+"shop": false,
+"colour": "#6a5a50"
+},
 "525964194": {
 "type": "modern",
 "colour": "#8a7076"
@@ -14886,6 +17083,46 @@
 "shop": false,
 "colour": "#b8aaa0"
 },
+"525964245": {
+"type": "apt",
+"shop": false,
+"colour": "#e0c0a8"
+},
+"525964246": {
+"type": "apt",
+"shop": false,
+"colour": "#a05a48"
+},
+"525964249": {
+"type": "apt",
+"shop": false,
+"colour": "#e0d8d0"
+},
+"525964251": {
+"shop": false,
+"colour": "#d8d8cc"
+},
+"525964252": {
+"shop": false,
+"colour": "#d8d8cc"
+},
+"525964254": {
+"shop": false,
+"colour": "#d8d8cc"
+},
+"525964255": {
+"type": "apt",
+"shop": false,
+"colour": "#e0dcd4"
+},
+"525964257": {
+"shop": false,
+"colour": "#d0704a"
+},
+"525964270": {
+"type": "apt",
+"colour": "#c8c8c8"
+},
 "525987488": {
 "type": "apt",
 "shop": true,
@@ -14893,6 +17130,110 @@
 },
 "525987492": {
 "colour": "#9a9a98"
+},
+"526084852": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c8c4"
+},
+"526084853": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b8b4"
+},
+"526084854": {
+"type": "modern",
+"shop": true,
+"colour": "#2a2a2a"
+},
+"526084855": {
+"type": "modern",
+"shop": true,
+"colour": "#d8d4cc"
+},
+"526084856": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d4d0"
+},
+"526084857": {
+"type": "modern",
+"shop": true,
+"colour": "#3a3a3a"
+},
+"526084858": {
+"type": "modern",
+"shop": true,
+"colour": "#9a9690"
+},
+"526084859": {
+"type": "modern",
+"shop": true,
+"colour": "#3a3a3a"
+},
+"526084861": {
+"type": "modern",
+"shop": true,
+"colour": "#c0b8a8"
+},
+"526084862": {
+"type": "modern",
+"shop": true,
+"colour": "#c0b8a8"
+},
+"526084863": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
+"526084865": {
+"type": "modern",
+"shop": true,
+"colour": "#3a3a3a"
+},
+"526084867": {
+"type": "modern",
+"shop": true,
+"colour": "#d8d8d4"
+},
+"526084869": {
+"type": "modern",
+"shop": true,
+"colour": "#d0ccc8"
+},
+"526084871": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b8b4"
+},
+"526084873": {
+"type": "modern",
+"shop": true,
+"colour": "#c8c4c0"
+},
+"526088508": {
+"type": "modern",
+"shop": true,
+"colour": "#d8d4d0"
+},
+"526088509": {
+"type": "modern",
+"shop": true,
+"colour": "#d8d4d0"
+},
+"526088512": {
+"type": "modern",
+"shop": true,
+"colour": "#d8d4d0"
+},
+"526088518": {
+"type": "modern",
+"shop": true,
+"colour": "#d8d4d0"
+},
+"526088522": {
+"type": "apt",
+"colour": "#6a6a68"
 },
 "526099040": {
 "type": "apt",
@@ -15161,6 +17502,10 @@
 "shop": true,
 "colour": "#c4a864"
 },
+"526149386": {
+"shop": false,
+"colour": "#e8e8e4"
+},
 "526149388": {
 "n": 2,
 "shop": false,
@@ -15240,11 +17585,21 @@
 "shop": true,
 "colour": "#c8b8a0"
 },
+"526154511": {
+"type": "apt",
+"shop": false,
+"colour": "#b8b4ac"
+},
 "526154534": {
 "shop": true
 },
 "526158029": {
 "shop": true
+},
+"526163264": {
+"type": "apt",
+"shop": false,
+"colour": "#b8a890"
 },
 "526163265": {
 "type": "wood",
@@ -15256,6 +17611,11 @@
 "shop": false,
 "colour": "#d6d2cc"
 },
+"526163300": {
+"type": "apt",
+"shop": false,
+"colour": "#a89c8c"
+},
 "526163305": {
 "type": "wood",
 "shop": false,
@@ -15266,15 +17626,124 @@
 "shop": false,
 "colour": "#5a4438"
 },
+"526163315": {
+"type": "wood",
+"shop": true,
+"colour": "#e0905a"
+},
+"526163326": {
+"type": "apt",
+"shop": false,
+"colour": "#e8b080"
+},
+"526163327": {
+"type": "wood",
+"shop": false,
+"colour": "#5a3a2a"
+},
+"526163331": {
+"n": 3,
+"type": "wood",
+"shop": false,
+"colour": "#c06a30"
+},
+"526163342": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a890"
+},
+"526163345": {
+"type": "lev",
+"shop": false,
+"colour": "#b8c860"
+},
+"526163346": {
+"type": "lev",
+"shop": false,
+"colour": "#e09a80"
+},
 "526163353": {
 "type": "apt",
 "shop": false,
 "colour": "#d8d8d4"
 },
+"526163361": {
+"type": "apt",
+"shop": false,
+"colour": "#a83a3a"
+},
+"526163389": {
+"type": "wood",
+"shop": false,
+"colour": "#8a3a30"
+},
+"526163391": {
+"type": "lev",
+"shop": false,
+"colour": "#8a5a48"
+},
+"526163393": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b878"
+},
+"526163415": {
+"type": "wood",
+"shop": false,
+"colour": "#5a3a30"
+},
+"526163423": {
+"type": "apt",
+"shop": false,
+"colour": "#9a9a98"
+},
 "526163424": {
 "type": "apt",
 "shop": false,
 "colour": "#a9acb0"
+},
+"526163429": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b878"
+},
+"526163445": {
+"type": "wood",
+"shop": false,
+"colour": "#a0c8b0"
+},
+"526163447": {
+"type": "wood",
+"colour": "#d07080"
+},
+"526163450": {
+"type": "wood",
+"colour": "#4a3a30"
+},
+"526163451": {
+"type": "wood",
+"shop": true,
+"colour": "#5a4030"
+},
+"526163463": {
+"type": "apt",
+"shop": true,
+"colour": "#d8a860"
+},
+"526163466": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b878"
+},
+"526163471": {
+"type": "apt",
+"shop": false,
+"colour": "#a08078"
+},
+"526163478": {
+"type": "wood",
+"shop": false,
+"colour": "#4a3a30"
 },
 "526163489": {
 "n": 6,
@@ -15287,6 +17756,71 @@
 "type": "modern",
 "shop": true,
 "colour": "#d8d8d8"
+},
+"526163585": {
+"type": "apt",
+"shop": false,
+"colour": "#8a7068"
+},
+"526163590": {
+"type": "apt",
+"shop": false,
+"colour": "#e0d4b0"
+},
+"526163591": {
+"type": "wood",
+"shop": false,
+"colour": "#6a2a28"
+},
+"526163596": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a070"
+},
+"526163599": {
+"type": "apt",
+"shop": true,
+"colour": "#e09080"
+},
+"526163623": {
+"type": "wood",
+"shop": false,
+"colour": "#6a4a38"
+},
+"526163624": {
+"type": "lev",
+"shop": true,
+"colour": "#8a3a2a"
+},
+"526163625": {
+"type": "apt",
+"shop": true,
+"colour": "#d88a80"
+},
+"526163627": {
+"type": "wood",
+"shop": true,
+"colour": "#6a5040"
+},
+"526166458": {
+"type": "apt",
+"shop": false,
+"colour": "#a8b098"
+},
+"526166459": {
+"type": "apt",
+"shop": false,
+"colour": "#d0c8b8"
+},
+"526166460": {
+"type": "wood",
+"shop": false,
+"colour": "#6a5a48"
+},
+"526166461": {
+"type": "wood",
+"shop": false,
+"colour": "#e0c890"
 },
 "526169901": {
 "type": "apt",
@@ -15326,6 +17860,11 @@
 "526169923": {
 "shop": true
 },
+"526169924": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
 "526169926": {
 "n": 4,
 "type": "apt",
@@ -15334,6 +17873,16 @@
 },
 "526169927": {
 "shop": true
+},
+"526169929": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a8"
+},
+"526169930": {
+"type": "apt",
+"shop": true,
+"colour": "#a85a48"
 },
 "526169931": {
 "type": "apt",
@@ -15344,6 +17893,11 @@
 "type": "apt",
 "shop": true,
 "colour": "#d8ccb6"
+},
+"526169937": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c0b8"
 },
 "526169941": {
 "shop": true
@@ -15424,6 +17978,25 @@
 "type": "apt",
 "colour": "#b0aca0"
 },
+"526191239": {
+"type": "apt",
+"colour": "#e0dcd4"
+},
+"526191242": {
+"type": "apt",
+"shop": true,
+"colour": "#b08070"
+},
+"526191248": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d4cc"
+},
+"526191251": {
+"type": "apt",
+"shop": false,
+"colour": "#b05040"
+},
 "526191252": {
 "shop": true
 },
@@ -15435,6 +18008,15 @@
 },
 "526198397": {
 "shop": true
+},
+"526198401": {
+"type": "apt",
+"colour": "#e8e4dc"
+},
+"526198405": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a878"
 },
 "526198407": {
 "shop": true
@@ -15461,6 +18043,16 @@
 "526204190": {
 "type": "apt",
 "colour": "#d4b468"
+},
+"526208176": {
+"type": "apt",
+"shop": true,
+"colour": "#a85a40"
+},
+"526208177": {
+"type": "apt",
+"shop": true,
+"colour": "#a85a40"
 },
 "526210199": {
 "type": "apt",
@@ -15495,15 +18087,34 @@
 "shop": true,
 "colour": "#e2ddd3"
 },
+"526218917": {
+"type": "modern",
+"shop": true,
+"colour": "#6a6a6a"
+},
 "526218921": {
 "type": "apt",
 "shop": true,
 "colour": "#b84c3c"
 },
+"526218922": {
+"type": "apt",
+"colour": "#d8d0c0"
+},
 "526218926": {
 "type": "apt",
 "shop": true,
 "colour": "#a8a090"
+},
+"526588187": {
+"type": "apt",
+"shop": true,
+"colour": "#a8b8c8"
+},
+"526588188": {
+"type": "apt",
+"shop": true,
+"colour": "#b85a40"
 },
 "526692477": {
 "shop": true
@@ -15890,6 +18501,624 @@
 "526729167": {
 "shop": true
 },
+"526875376": {
+"type": "lev",
+"shop": false,
+"colour": "#e0e8e0"
+},
+"526875389": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b8a8"
+},
+"526875393": {
+"shop": false,
+"colour": "#8a8070"
+},
+"526875404": {
+"type": "apt",
+"colour": "#c0a8a0"
+},
+"526875407": {
+"type": "apt",
+"colour": "#d0c0a8"
+},
+"526875414": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b0a8"
+},
+"526875415": {
+"type": "wood",
+"shop": false,
+"colour": "#4a3a30"
+},
+"526875417": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8b0"
+},
+"526875418": {
+"type": "apt",
+"shop": false,
+"colour": "#8a6a5a"
+},
+"526875422": {
+"type": "apt",
+"shop": false,
+"colour": "#b87a60"
+},
+"526875433": {
+"type": "apt",
+"colour": "#a85a50"
+},
+"526875437": {
+"type": "modern",
+"shop": true,
+"colour": "#4a4a48"
+},
+"526875440": {
+"type": "lev",
+"colour": "#8a5a48"
+},
+"526875452": {
+"type": "apt",
+"colour": "#d8d4cc"
+},
+"526875480": {
+"type": "apt",
+"shop": false,
+"colour": "#e0d8b0"
+},
+"526875496": {
+"type": "lev",
+"colour": "#5a5a50"
+},
+"526875500": {
+"type": "lev",
+"shop": false,
+"colour": "#a8d070"
+},
+"526875506": {
+"n": 2,
+"type": "lev",
+"shop": false,
+"colour": "#6a5a50"
+},
+"526875519": {
+"type": "apt",
+"shop": true,
+"colour": "#d8dce0"
+},
+"526875520": {
+"type": "apt",
+"colour": "#6a9a98"
+},
+"526875521": {
+"type": "apt",
+"shop": false,
+"colour": "#b8b4ac"
+},
+"526875523": {
+"type": "lev",
+"shop": false,
+"colour": "#8a7060"
+},
+"526875532": {
+"type": "apt",
+"shop": false,
+"colour": "#8a5a48"
+},
+"526875538": {
+"type": "apt",
+"colour": "#e8e8e4"
+},
+"526875539": {
+"type": "apt",
+"colour": "#d8c8b8"
+},
+"526875545": {
+"type": "apt",
+"shop": true,
+"colour": "#d8b888"
+},
+"526875547": {
+"type": "lev",
+"shop": false,
+"colour": "#8a7a68"
+},
+"526875552": {
+"n": 4,
+"type": "wood",
+"shop": true,
+"colour": "#c8c8c0"
+},
+"526875592": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c8"
+},
+"526875594": {
+"type": "lev",
+"shop": false,
+"colour": "#7a5a48"
+},
+"526875597": {
+"type": "apt",
+"colour": "#9a8a98"
+},
+"526875601": {
+"type": "apt",
+"colour": "#b8b0a0"
+},
+"526875602": {
+"type": "apt",
+"shop": true,
+"colour": "#a86858"
+},
+"526875609": {
+"type": "apt",
+"shop": false,
+"colour": "#a8b890"
+},
+"526875610": {
+"type": "modern",
+"colour": "#8a8c88"
+},
+"526875611": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b860"
+},
+"526875614": {
+"type": "apt",
+"colour": "#c84a48"
+},
+"526875621": {
+"type": "apt",
+"shop": false,
+"colour": "#9a958c"
+},
+"526875639": {
+"type": "apt",
+"shop": true,
+"colour": "#c8cdd2"
+},
+"526875653": {
+"type": "lev",
+"shop": false,
+"colour": "#d9a3a0"
+},
+"526875661": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7f78"
+},
+"526875670": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e6df"
+},
+"526875679": {
+"type": "lev",
+"shop": false,
+"colour": "#c9b98f"
+},
+"526875686": {
+"type": "apt",
+"shop": true,
+"colour": "#9c8f86"
+},
+"526875727": {
+"type": "lev",
+"shop": false,
+"colour": "#b58a7f"
+},
+"526875730": {
+"colour": "#5a4b45"
+},
+"526875752": {
+"type": "modern",
+"colour": "#4a4e57"
+},
+"526875773": {
+"type": "lev",
+"shop": false,
+"colour": "#8fbfb5"
+},
+"526875794": {
+"type": "apt",
+"shop": false,
+"colour": "#9b6b55"
+},
+"526875798": {
+"n": 1,
+"shop": true,
+"colour": "#6d6a66"
+},
+"526875815": {
+"type": "apt",
+"shop": false,
+"colour": "#c99b8c"
+},
+"526875849": {
+"type": "apt",
+"colour": "#9e9282"
+},
+"526875871": {
+"type": "apt",
+"colour": "#b59a85"
+},
+"526875878": {
+"type": "apt",
+"colour": "#c98a68"
+},
+"526875881": {
+"type": "apt",
+"shop": false,
+"colour": "#c9a59a"
+},
+"526875901": {
+"shop": false,
+"colour": "#9a9488"
+},
+"526875910": {
+"type": "apt",
+"shop": false,
+"colour": "#a5745a"
+},
+"526875920": {
+"type": "lev",
+"shop": true,
+"colour": "#6f6a62"
+},
+"526875932": {
+"type": "apt",
+"shop": true,
+"colour": "#a59b8c"
+},
+"526875936": {
+"type": "wood",
+"shop": true,
+"colour": "#c4573c"
+},
+"526875952": {
+"type": "apt",
+"shop": true,
+"colour": "#8f7d80"
+},
+"526875955": {
+"type": "lev",
+"shop": true,
+"colour": "#b8b6ae"
+},
+"526875963": {
+"n": 2,
+"type": "lev",
+"colour": "#b673b8"
+},
+"526875976": {
+"type": "lev",
+"shop": true,
+"colour": "#2f5fa8"
+},
+"526875993": {
+"type": "apt",
+"colour": "#9a9590"
+},
+"526875997": {
+"type": "lev",
+"shop": false,
+"colour": "#e2dac6"
+},
+"526876007": {
+"type": "apt",
+"shop": false,
+"colour": "#e8e8e6"
+},
+"526876014": {
+"type": "apt",
+"shop": false,
+"colour": "#ddd8d0"
+},
+"526876054": {
+"type": "apt",
+"shop": false,
+"colour": "#a8553f"
+},
+"526876066": {
+"type": "modern",
+"colour": "#9fb3c0"
+},
+"526876088": {
+"type": "wood",
+"shop": false,
+"colour": "#d8d6d2"
+},
+"526876110": {
+"type": "lev",
+"shop": false,
+"colour": "#b5aca2"
+},
+"526876134": {
+"type": "apt",
+"shop": false,
+"colour": "#8a8986"
+},
+"526876182": {
+"type": "apt",
+"colour": "#4e423f"
+},
+"526876206": {
+"type": "apt",
+"shop": false,
+"colour": "#8e8a88"
+},
+"526876210": {
+"type": "apt",
+"shop": false,
+"colour": "#7d5c55"
+},
+"526876228": {
+"n": 4,
+"type": "apt",
+"shop": true,
+"colour": "#6f8296"
+},
+"526876229": {
+"type": "modern",
+"shop": true,
+"colour": "#b9c3c8"
+},
+"526876235": {
+"type": "lev",
+"shop": false,
+"colour": "#c47a6e"
+},
+"526876296": {
+"n": 3,
+"type": "wood",
+"shop": true,
+"colour": "#e6e4dc"
+},
+"526876344": {
+"type": "apt",
+"shop": false,
+"colour": "#8f8c86"
+},
+"526876349": {
+"type": "apt",
+"shop": false,
+"colour": "#c9bfa8"
+},
+"526876358": {
+"type": "apt",
+"shop": false,
+"colour": "#d0503a"
+},
+"526876359": {
+"type": "lev",
+"shop": true,
+"colour": "#c9a35a"
+},
+"526876370": {
+"type": "apt",
+"shop": false,
+"colour": "#8e9a88"
+},
+"526876384": {
+"type": "wood",
+"shop": false,
+"colour": "#5e5650"
+},
+"526876401": {
+"type": "apt",
+"colour": "#b8343a"
+},
+"526876413": {
+"type": "apt",
+"shop": false,
+"colour": "#a8553f"
+},
+"526876450": {
+"type": "apt",
+"shop": true,
+"colour": "#8d8a85"
+},
+"526876451": {
+"type": "lev",
+"shop": true,
+"colour": "#c95a3a"
+},
+"526876458": {
+"type": "apt",
+"shop": false,
+"colour": "#8f8d8a"
+},
+"526876490": {
+"type": "wood",
+"shop": false,
+"colour": "#b0503e"
+},
+"526876513": {
+"type": "wood",
+"shop": false,
+"colour": "#8c6a5a"
+},
+"526876563": {
+"type": "apt",
+"shop": false,
+"colour": "#c98a80"
+},
+"526876567": {
+"type": "apt",
+"shop": true,
+"colour": "#c0504a"
+},
+"526876570": {
+"type": "apt",
+"shop": true,
+"colour": "#9a9590"
+},
+"526876578": {
+"type": "apt",
+"shop": false,
+"colour": "#8f8c86"
+},
+"526876609": {
+"type": "apt",
+"shop": true,
+"colour": "#a29e98"
+},
+"526876621": {
+"shop": false,
+"colour": "#7c766c"
+},
+"526876635": {
+"type": "lev",
+"shop": false,
+"colour": "#e2dccb"
+},
+"526876691": {
+"type": "wood",
+"shop": false,
+"colour": "#8fb4c8"
+},
+"526876692": {
+"colour": "#a0603f"
+},
+"526876748": {
+"type": "apt",
+"shop": false,
+"colour": "#a19c96"
+},
+"526876749": {
+"type": "apt",
+"colour": "#a29a9c"
+},
+"526876750": {
+"type": "apt",
+"colour": "#d4b5a5"
+},
+"526876761": {
+"type": "apt",
+"shop": false,
+"colour": "#d9d9d4"
+},
+"526876767": {
+"type": "lev",
+"shop": false,
+"colour": "#dfe3df"
+},
+"526876784": {
+"n": 3,
+"type": "modern",
+"shop": true,
+"colour": "#b9b5ad"
+},
+"526876794": {
+"type": "lev",
+"shop": true,
+"colour": "#c9b8a0"
+},
+"526876798": {
+"n": 1,
+"shop": true,
+"colour": "#6d6a66"
+},
+"526876804": {
+"type": "apt",
+"shop": true,
+"colour": "#f0e3d8"
+},
+"526876808": {
+"n": 2,
+"type": "lev",
+"shop": true,
+"colour": "#6e6a66"
+},
+"526876809": {
+"type": "lev",
+"shop": false,
+"colour": "#6b5a52"
+},
+"526876821": {
+"type": "apt",
+"shop": true,
+"colour": "#e8e6df"
+},
+"526876828": {
+"type": "apt",
+"shop": false,
+"colour": "#6e4a44"
+},
+"526876834": {
+"type": "apt",
+"shop": false,
+"colour": "#c99878"
+},
+"526876838": {
+"type": "apt",
+"colour": "#8e8a4e"
+},
+"526876842": {
+"type": "apt",
+"colour": "#8a4a42"
+},
+"526876845": {
+"type": "apt",
+"shop": true,
+"colour": "#d9a888"
+},
+"526876853": {
+"type": "apt",
+"shop": false,
+"colour": "#a39a8e"
+},
+"526876856": {
+"type": "apt",
+"shop": true,
+"colour": "#d2774a"
+},
+"526876858": {
+"type": "apt",
+"shop": false,
+"colour": "#b8ab9a"
+},
+"526876866": {
+"type": "apt",
+"shop": true,
+"colour": "#b04a40"
+},
+"526876870": {
+"type": "apt",
+"shop": true,
+"colour": "#a8705a"
+},
+"526876872": {
+"type": "wood",
+"shop": false,
+"colour": "#5e5650"
+},
+"526876890": {
+"type": "apt",
+"shop": true,
+"colour": "#b85a50"
+},
+"526876896": {
+"type": "apt",
+"shop": false,
+"colour": "#c9b9a0"
+},
+"526877232": {
+"shop": true,
+"colour": "#6b3a2a"
+},
+"526877235": {
+"type": "apt",
+"shop": false,
+"colour": "#a9aca3"
+},
 "527158896": {
 "n": 3,
 "type": "apt",
@@ -15948,6 +19177,100 @@
 "type": "apt",
 "shop": true,
 "colour": "#b9b3a5"
+},
+"527365772": {
+"type": "apt",
+"shop": true,
+"colour": "#c07070"
+},
+"527365773": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b89a"
+},
+"527365823": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
+"527365825": {
+"type": "apt",
+"shop": true,
+"colour": "#b0b0a8"
+},
+"527404933": {
+"type": "wood",
+"shop": false,
+"colour": "#8e2a2a"
+},
+"527404935": {
+"type": "wood",
+"shop": false,
+"colour": "#a8303a"
+},
+"527404936": {
+"type": "wood",
+"colour": "#2a9a8e"
+},
+"527404945": {
+"n": 3,
+"type": "lev",
+"shop": false,
+"colour": "#8a8178"
+},
+"527404946": {
+"shop": true,
+"colour": "#8a3e2a"
+},
+"527404949": {
+"shop": false,
+"colour": "#c9c2b8"
+},
+"527404950": {
+"type": "apt",
+"shop": true,
+"colour": "#8f8a88"
+},
+"527404951": {
+"colour": "#9b4a3a"
+},
+"527404955": {
+"shop": false,
+"colour": "#d77a86"
+},
+"527404958": {
+"type": "apt",
+"colour": "#c99aa0"
+},
+"527404959": {
+"shop": false,
+"colour": "#d79a80"
+},
+"527404960": {
+"n": 4,
+"type": "lev",
+"shop": true,
+"colour": "#e0a8a8"
+},
+"527404962": {
+"shop": true,
+"colour": "#d8c070"
+},
+"527404964": {
+"colour": "#8a6a58"
+},
+"527404965": {
+"shop": false,
+"colour": "#c8c0b0"
+},
+"527404985": {
+"shop": true,
+"colour": "#d8c48a"
+},
+"527404996": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b8b8"
 },
 "527579385": {
 "shop": true
@@ -16250,6 +19573,792 @@
 "shop": true,
 "colour": "#e2ddd4"
 },
+"528265636": {
+"type": "lev",
+"shop": false,
+"colour": "#9a5a48"
+},
+"528553718": {
+"type": "apt",
+"colour": "#c0403a"
+},
+"528553728": {
+"shop": true,
+"colour": "#b09080"
+},
+"528553734": {
+"shop": false,
+"colour": "#8a8070"
+},
+"528553758": {
+"type": "apt",
+"shop": false,
+"colour": "#e0d6c0"
+},
+"528553771": {
+"type": "apt",
+"shop": false,
+"colour": "#e3d8bf"
+},
+"528553779": {
+"type": "apt",
+"colour": "#e0a040"
+},
+"528553783": {
+"colour": "#b04040"
+},
+"528553794": {
+"type": "apt",
+"shop": false,
+"colour": "#b8b880"
+},
+"528553803": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d8d8"
+},
+"528553823": {
+"type": "apt",
+"shop": false,
+"colour": "#b89a98"
+},
+"528553828": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
+},
+"528553829": {
+"type": "apt",
+"shop": false,
+"colour": "#d0d0cc"
+},
+"528553836": {
+"type": "apt",
+"shop": false,
+"colour": "#c88a80"
+},
+"528553837": {
+"colour": "#c8c4b8"
+},
+"528553841": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d0a0"
+},
+"528553867": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b090"
+},
+"528553874": {
+"type": "apt",
+"shop": false,
+"colour": "#b8b4b0"
+},
+"528553902": {
+"n": 1,
+"shop": false,
+"colour": "#b08070"
+},
+"528553906": {
+"type": "apt",
+"colour": "#c8c8c8"
+},
+"528553909": {
+"shop": false,
+"colour": "#b0a490"
+},
+"528553910": {
+"type": "wood",
+"colour": "#5a4030"
+},
+"528553914": {
+"type": "apt",
+"shop": true,
+"colour": "#d8b8a8"
+},
+"528553920": {
+"type": "wood",
+"shop": false,
+"colour": "#5a3a30"
+},
+"528553928": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b0"
+},
+"528553941": {
+"shop": false,
+"colour": "#b8bca8"
+},
+"528553946": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a890"
+},
+"528553950": {
+"type": "apt",
+"shop": false,
+"colour": "#b07850"
+},
+"528553954": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a8a0"
+},
+"528553955": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8a8"
+},
+"528553956": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a098"
+},
+"528553968": {
+"type": "apt",
+"colour": "#d0a8a8"
+},
+"528553994": {
+"type": "apt",
+"shop": true,
+"colour": "#a8a49c"
+},
+"528554026": {
+"type": "apt",
+"shop": true,
+"colour": "#e0d8c8"
+},
+"528554039": {
+"type": "apt",
+"shop": false,
+"colour": "#b89a80"
+},
+"528554057": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d4d0"
+},
+"528554081": {
+"type": "apt",
+"shop": false,
+"colour": "#d08868"
+},
+"528554103": {
+"type": "apt",
+"colour": "#8a6a60"
+},
+"528554106": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"528554109": {
+"type": "apt",
+"shop": false,
+"colour": "#d0d0d0"
+},
+"528554114": {
+"type": "apt",
+"shop": false,
+"colour": "#d0b890"
+},
+"528554116": {
+"type": "apt",
+"shop": false,
+"colour": "#a85a40"
+},
+"528554124": {
+"type": "apt",
+"colour": "#9c9890"
+},
+"528554188": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b0a8"
+},
+"528554213": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c8c4"
+},
+"528554216": {
+"type": "apt",
+"shop": false,
+"colour": "#d09a80"
+},
+"528554237": {
+"type": "apt",
+"colour": "#b0aca8"
+},
+"528554254": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d8d0"
+},
+"528554263": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a8a0"
+},
+"528554267": {
+"type": "wood",
+"shop": false,
+"colour": "#4a3a30"
+},
+"528554273": {
+"shop": false,
+"colour": "#e0dcd4"
+},
+"528554274": {
+"type": "apt",
+"colour": "#d0b0a8"
+},
+"528554298": {
+"type": "apt",
+"shop": false,
+"colour": "#7a9ab0"
+},
+"528554328": {
+"type": "apt",
+"colour": "#d8c8a8"
+},
+"528554348": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a868"
+},
+"528554353": {
+"type": "apt",
+"shop": true,
+"colour": "#a8a4a0"
+},
+"528554368": {
+"type": "apt",
+"shop": false,
+"colour": "#b8a898"
+},
+"528554392": {
+"type": "apt",
+"colour": "#b8b8b8"
+},
+"528554408": {
+"type": "apt",
+"shop": false,
+"colour": "#c89878"
+},
+"528554435": {
+"type": "apt",
+"shop": true,
+"colour": "#a8a098"
+},
+"528554449": {
+"type": "apt",
+"shop": true,
+"colour": "#a09a90"
+},
+"528554532": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"528554613": {
+"shop": false,
+"colour": "#d8d4cc"
+},
+"528554623": {
+"type": "apt",
+"shop": false,
+"colour": "#b88888"
+},
+"528554649": {
+"type": "apt",
+"colour": "#e0b040"
+},
+"528554673": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c0b0"
+},
+"528554689": {
+"type": "apt",
+"shop": false,
+"colour": "#d0a8b0"
+},
+"528554708": {
+"type": "lev",
+"shop": true,
+"colour": "#d8ccb8"
+},
+"528554709": {
+"type": "apt",
+"colour": "#c8bcb0"
+},
+"528554719": {
+"type": "apt",
+"shop": false,
+"colour": "#b09080"
+},
+"528554723": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d4cc"
+},
+"528554746": {
+"type": "apt",
+"shop": true,
+"colour": "#8ab8a8"
+},
+"528554751": {
+"type": "apt",
+"colour": "#e0e0dc"
+},
+"528554754": {
+"type": "apt",
+"shop": true,
+"colour": "#c0b8a8"
+},
+"528554774": {
+"type": "apt",
+"colour": "#b8a090"
+},
+"528554815": {
+"type": "apt",
+"shop": false,
+"colour": "#a07868"
+},
+"528554830": {
+"type": "apt",
+"shop": false,
+"colour": "#707068"
+},
+"528554836": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a098"
+},
+"528554850": {
+"type": "apt",
+"shop": false,
+"colour": "#c89890"
+},
+"528554851": {
+"type": "apt",
+"shop": false,
+"colour": "#c8ccc8"
+},
+"528554901": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
+},
+"528554929": {
+"type": "apt",
+"shop": true,
+"colour": "#b0aca8"
+},
+"528554933": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a8"
+},
+"528554939": {
+"type": "apt",
+"shop": true,
+"colour": "#d8a860"
+},
+"528554950": {
+"type": "apt",
+"shop": false,
+"colour": "#e0dcd0"
+},
+"528554951": {
+"type": "apt",
+"shop": false,
+"colour": "#c08868"
+},
+"528554955": {
+"type": "apt",
+"shop": false,
+"colour": "#d0a060"
+},
+"528554960": {
+"type": "apt",
+"shop": false,
+"colour": "#d8c8a8"
+},
+"528554964": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c4b0"
+},
+"528554999": {
+"type": "wood",
+"shop": false,
+"colour": "#6a2020"
+},
+"528555007": {
+"type": "apt",
+"colour": "#d8b860"
+},
+"528555026": {
+"type": "apt",
+"colour": "#d8c890"
+},
+"528555041": {
+"type": "apt",
+"shop": false,
+"colour": "#b09078"
+},
+"528555081": {
+"type": "wood",
+"colour": "#8a2a2a"
+},
+"528555096": {
+"type": "apt",
+"shop": true,
+"colour": "#a8c8b0"
+},
+"528555121": {
+"shop": false,
+"colour": "#9a4a3a"
+},
+"528555157": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d8d0"
+},
+"528555161": {
+"type": "apt",
+"shop": true,
+"colour": "#a8a8a0"
+},
+"528555200": {
+"type": "apt",
+"shop": true,
+"colour": "#d0ccc8"
+},
+"528555216": {
+"shop": false,
+"colour": "#c89888"
+},
+"528555227": {
+"type": "apt",
+"shop": false,
+"colour": "#606870"
+},
+"528555244": {
+"type": "apt",
+"shop": true,
+"colour": "#a8a8a0"
+},
+"528555269": {
+"type": "apt",
+"colour": "#8a5a48"
+},
+"528555293": {
+"type": "apt",
+"shop": false,
+"colour": "#d09050"
+},
+"528555300": {
+"type": "apt",
+"shop": true,
+"colour": "#b8a098"
+},
+"528555305": {
+"type": "apt",
+"shop": true,
+"colour": "#a07860"
+},
+"528555319": {
+"type": "apt",
+"shop": false,
+"colour": "#d8c8c0"
+},
+"528555330": {
+"type": "apt",
+"shop": false,
+"colour": "#c8a088"
+},
+"528555343": {
+"type": "apt",
+"shop": false,
+"colour": "#c89888"
+},
+"528555372": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a49c"
+},
+"528555396": {
+"shop": true,
+"colour": "#b8a8a0"
+},
+"528555402": {
+"type": "apt",
+"shop": true,
+"colour": "#d0c0a8"
+},
+"528555405": {
+"type": "apt",
+"shop": false,
+"colour": "#c89070"
+},
+"528555426": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c0a0"
+},
+"528555433": {
+"type": "apt",
+"shop": false,
+"colour": "#d89050"
+},
+"528555448": {
+"type": "apt",
+"shop": false,
+"colour": "#b0a090"
+},
+"528555450": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b090"
+},
+"528555453": {
+"type": "apt",
+"shop": false,
+"colour": "#a8a098"
+},
+"528555461": {
+"type": "apt",
+"shop": false,
+"colour": "#a06048"
+},
+"528555485": {
+"type": "apt",
+"shop": false,
+"colour": "#c0b098"
+},
+"528555506": {
+"type": "apt",
+"shop": false,
+"colour": "#9a5a50"
+},
+"528555511": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b090"
+},
+"528555532": {
+"type": "apt",
+"shop": true,
+"colour": "#d08030"
+},
+"528555542": {
+"type": "apt",
+"shop": false,
+"colour": "#c0b090"
+},
+"528555550": {
+"type": "apt",
+"colour": "#e8e4dc"
+},
+"528555577": {
+"type": "apt",
+"colour": "#c9a6a0"
+},
+"528555578": {
+"type": "apt",
+"shop": true,
+"colour": "#e0d2bf"
+},
+"528633141": {
+"type": "apt",
+"shop": false,
+"colour": "#b8743f"
+},
+"528633144": {
+"type": "apt",
+"shop": false,
+"colour": "#8a8378"
+},
+"528633161": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8b4"
+},
+"528633167": {
+"type": "apt",
+"shop": true,
+"colour": "#9a9590"
+},
+"528633177": {
+"type": "apt",
+"shop": true,
+"colour": "#b8645a"
+},
+"528633179": {
+"type": "apt",
+"colour": "#e8e6e2"
+},
+"528633190": {
+"type": "apt",
+"shop": true,
+"colour": "#8a3a2e"
+},
+"528633194": {
+"type": "apt",
+"colour": "#d8c8c0"
+},
+"528633197": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a898"
+},
+"528633199": {
+"type": "apt",
+"shop": true,
+"colour": "#7a8a72"
+},
+"528633205": {
+"type": "apt",
+"shop": true,
+"colour": "#e0dcd4"
+},
+"528633207": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b0"
+},
+"528633209": {
+"type": "apt",
+"shop": true,
+"colour": "#b89a8a"
+},
+"528633211": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c0b0"
+},
+"528633213": {
+"type": "apt",
+"colour": "#c8c8c8"
+},
+"528633215": {
+"type": "apt",
+"shop": false,
+"colour": "#8a98a8"
+},
+"528633217": {
+"type": "apt",
+"shop": true,
+"colour": "#9a9a98"
+},
+"528633222": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7a6a"
+},
+"528633228": {
+"type": "apt",
+"shop": true,
+"colour": "#b8a890"
+},
+"528633236": {
+"type": "apt",
+"shop": true,
+"colour": "#9a7a6a"
+},
+"528633238": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a8"
+},
+"528633351": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d4cc"
+},
+"528633358": {
+"colour": "#d89a40"
+},
+"528633367": {
+"type": "apt",
+"shop": true,
+"colour": "#c89a90"
+},
+"528633371": {
+"type": "apt",
+"shop": true,
+"colour": "#b89a90"
+},
+"528633374": {
+"type": "apt",
+"shop": true,
+"colour": "#6a7a78"
+},
+"528633377": {
+"type": "apt",
+"shop": true,
+"colour": "#6a5a50"
+},
+"528633390": {
+"type": "apt",
+"colour": "#b8a0a0"
+},
+"529251989": {
+"type": "apt",
+"shop": true,
+"colour": "#5a4a48"
+},
+"529251997": {
+"type": "apt",
+"shop": true,
+"colour": "#c8d8c0"
+},
+"529252001": {
+"type": "apt",
+"shop": true,
+"colour": "#e0dcd0"
+},
+"529320276": {
+"type": "lev",
+"shop": false,
+"colour": "#b0503a"
+},
+"529320277": {
+"type": "lev",
+"shop": true,
+"colour": "#7a7a72"
+},
+"529320279": {
+"type": "lev",
+"shop": true,
+"colour": "#d8a8a8"
+},
+"529320281": {
+"type": "lev",
+"colour": "#c8502a"
+},
+"529320282": {
+"type": "lev",
+"shop": true,
+"colour": "#d89088"
+},
+"529320317": {
+"shop": false,
+"colour": "#b88a70"
+},
+"529320349": {
+"type": "apt",
+"colour": "#e0c8a8"
+},
+"529320378": {
+"type": "lev",
+"colour": "#9a6a50"
+},
 "529361639": {
 "type": "modern",
 "shop": true,
@@ -16274,6 +20383,159 @@
 "type": "apt",
 "shop": true,
 "colour": "#70b8b0"
+},
+"530075772": {
+"type": "apt",
+"shop": false,
+"colour": "#a8b0c8"
+},
+"530075796": {
+"type": "wood",
+"shop": false,
+"colour": "#8a4a30"
+},
+"530149475": {
+"type": "apt",
+"shop": false,
+"colour": "#b8b0a8"
+},
+"530149476": {
+"type": "apt",
+"shop": true,
+"colour": "#a89a90"
+},
+"530149477": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
+},
+"530149478": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c0b8"
+},
+"530149479": {
+"type": "apt",
+"shop": true,
+"colour": "#b8a898"
+},
+"530149480": {
+"type": "apt",
+"shop": true,
+"colour": "#b8a898"
+},
+"530149484": {
+"n": 1,
+"shop": false,
+"colour": "#e8e4e0"
+},
+"530149549": {
+"type": "apt",
+"shop": true,
+"colour": "#8a8a80"
+},
+"530149561": {
+"type": "wood",
+"shop": false,
+"colour": "#7a4a3a"
+},
+"530149562": {
+"type": "wood",
+"shop": false,
+"colour": "#6a2a22"
+},
+"530149563": {
+"type": "wood",
+"shop": false,
+"colour": "#6a2a22"
+},
+"530149564": {
+"type": "wood",
+"shop": false,
+"colour": "#6a2a22"
+},
+"530149565": {
+"type": "lev",
+"shop": false,
+"colour": "#e0dcd4"
+},
+"530149566": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d8d0"
+},
+"530149568": {
+"type": "apt",
+"shop": false,
+"colour": "#d0d0c8"
+},
+"530149571": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c8c0"
+},
+"530149572": {
+"type": "apt",
+"shop": false,
+"colour": "#e8e4dc"
+},
+"530149573": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d0c0"
+},
+"530149574": {
+"type": "apt",
+"shop": false,
+"colour": "#c8bca8"
+},
+"530149575": {
+"type": "apt",
+"colour": "#e0dcd4"
+},
+"530149576": {
+"type": "apt",
+"shop": false,
+"colour": "#c8bca8"
+},
+"530149624": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a888"
+},
+"530149627": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a888"
+},
+"530149645": {
+"type": "apt",
+"shop": true,
+"colour": "#8a2a30"
+},
+"530149646": {
+"type": "apt",
+"shop": true,
+"colour": "#8a2a30"
+},
+"530149663": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b0a0"
+},
+"530149664": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b0a0"
+},
+"530159588": {
+"type": "apt",
+"colour": "#b86860"
+},
+"530159602": {
+"type": "apt",
+"shop": true,
+"colour": "#b87070"
 },
 "530217012": {
 "type": "apt",
@@ -16939,6 +21201,146 @@
 "shop": false,
 "colour": "#c8342c"
 },
+"530624031": {
+"type": "lev",
+"colour": "#8a5a40"
+},
+"530624047": {
+"type": "lev",
+"colour": "#8a7a68"
+},
+"530624111": {
+"colour": "#c8b070"
+},
+"530624113": {
+"type": "apt",
+"colour": "#4a6a9a"
+},
+"530624116": {
+"type": "apt",
+"shop": true,
+"colour": "#7a3a30"
+},
+"530624159": {
+"type": "apt",
+"shop": false,
+"colour": "#9a9488"
+},
+"530624219": {
+"type": "wood",
+"shop": false,
+"colour": "#b8c0c0"
+},
+"530624221": {
+"type": "wood",
+"colour": "#6a4a3a"
+},
+"530624252": {
+"type": "lev",
+"colour": "#9a5a48"
+},
+"530624259": {
+"type": "apt",
+"shop": false,
+"colour": "#d8c0a8"
+},
+"530624260": {
+"colour": "#a89a80"
+},
+"530624263": {
+"colour": "#a89a80"
+},
+"530624309": {
+"type": "lev",
+"shop": true,
+"colour": "#a85a40"
+},
+"530624310": {
+"type": "wood",
+"colour": "#5a4a40"
+},
+"530624314": {
+"type": "wood",
+"shop": true,
+"colour": "#6a5048"
+},
+"530624315": {
+"type": "apt",
+"shop": false,
+"colour": "#c8bca8"
+},
+"530624316": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7a70"
+},
+"530624319": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b0a8"
+},
+"530624320": {
+"n": 3,
+"type": "wood",
+"shop": true,
+"colour": "#d8c08a"
+},
+"530624321": {
+"n": 3,
+"type": "wood",
+"shop": true,
+"colour": "#d8c08a"
+},
+"530892282": {
+"type": "lev",
+"shop": true,
+"colour": "#a89878"
+},
+"530892283": {
+"type": "lev",
+"shop": true,
+"colour": "#8a8a88"
+},
+"530892286": {
+"type": "lev",
+"shop": true,
+"colour": "#c8a888"
+},
+"530892290": {
+"colour": "#9a7a58"
+},
+"530892295": {
+"type": "lev",
+"shop": true,
+"colour": "#c89080"
+},
+"530892296": {
+"type": "lev",
+"shop": true,
+"colour": "#c8704a"
+},
+"530892299": {
+"type": "lev",
+"colour": "#d8d8d8"
+},
+"530892300": {
+"type": "lev",
+"shop": false,
+"colour": "#d8b860"
+},
+"530892305": {
+"type": "lev",
+"shop": true,
+"colour": "#c8704a"
+},
+"530892328": {
+"type": "lev",
+"colour": "#a89070"
+},
+"530892329": {
+"type": "lev",
+"colour": "#d8d0c0"
+},
 "531236026": {
 "type": "lev",
 "shop": true,
@@ -17023,6 +21425,28 @@
 "shop": false,
 "colour": "#e8e0c8"
 },
+"531720847": {
+"type": "modern",
+"colour": "#4a4a4a"
+},
+"531720852": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
+},
+"531720853": {
+"type": "lev",
+"colour": "#d8c8a8"
+},
+"531720855": {
+"type": "apt",
+"colour": "#e0dcd4"
+},
+"531720862": {
+"type": "modern",
+"shop": true,
+"colour": "#d8c8a0"
+},
 "531720905": {
 "type": "apt",
 "shop": true,
@@ -17066,6 +21490,713 @@
 "type": "lev",
 "shop": true,
 "colour": "#deb08e"
+},
+"533527182": {
+"shop": true,
+"colour": "#b82a2a"
+},
+"534075291": {
+"type": "apt",
+"shop": false,
+"colour": "#e0dcdc"
+},
+"534075292": {
+"type": "apt",
+"shop": false,
+"colour": "#7a4a40"
+},
+"534075320": {
+"type": "apt",
+"colour": "#8a3a2a"
+},
+"534075322": {
+"type": "apt",
+"shop": true,
+"colour": "#c87a6a"
+},
+"534075328": {
+"type": "apt",
+"shop": false,
+"colour": "#e0d090"
+},
+"534075331": {
+"type": "apt",
+"shop": true,
+"colour": "#4a7a78"
+},
+"534075338": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c0b0"
+},
+"534076911": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c890"
+},
+"534076921": {
+"type": "modern",
+"shop": false,
+"colour": "#3a3a3a"
+},
+"534076922": {
+"type": "modern",
+"shop": false,
+"colour": "#2a2a2a"
+},
+"534076935": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c8"
+},
+"534076985": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8a8"
+},
+"534076986": {
+"type": "apt",
+"colour": "#d8c870"
+},
+"534077165": {
+"type": "apt",
+"shop": true,
+"colour": "#9a4a3a"
+},
+"534077185": {
+"type": "apt",
+"shop": true,
+"colour": "#c8a0a8"
+},
+"534077393": {
+"type": "apt",
+"shop": true,
+"colour": "#d89080"
+},
+"534077399": {
+"shop": true,
+"colour": "#2a5a8a"
+},
+"534077450": {
+"n": 2,
+"type": "lev",
+"shop": true,
+"colour": "#b86a5a"
+},
+"534077460": {
+"type": "wood",
+"shop": false,
+"colour": "#c8a050"
+},
+"534077496": {
+"type": "lev",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"534077716": {
+"type": "lev",
+"shop": true,
+"colour": "#4a6a50"
+},
+"534077842": {
+"type": "lev",
+"colour": "#8a8078"
+},
+"534077844": {
+"shop": true,
+"colour": "#2a2a2a"
+},
+"534077899": {
+"n": 1,
+"shop": true,
+"colour": "#e8b830"
+},
+"534077916": {
+"type": "apt",
+"shop": true,
+"colour": "#b8b0a8"
+},
+"534077918": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c8c0"
+},
+"534077920": {
+"shop": true,
+"colour": "#c8c8c8"
+},
+"534077922": {
+"type": "lev",
+"shop": true,
+"colour": "#6a4a3a"
+},
+"534077940": {
+"type": "apt",
+"shop": true,
+"colour": "#6aa050"
+},
+"534077943": {
+"type": "lev",
+"colour": "#6a5a50"
+},
+"534077987": {
+"colour": "#a8a8a8"
+},
+"534078005": {
+"colour": "#a8a8a8"
+},
+"534078006": {
+"colour": "#a89a88"
+},
+"534079844": {
+"colour": "#9a8a70"
+},
+"534080333": {
+"type": "lev",
+"shop": false,
+"colour": "#c8a888"
+},
+"534080344": {
+"type": "lev",
+"shop": false,
+"colour": "#b04a3a"
+},
+"534080354": {
+"type": "lev",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"534080369": {
+"type": "lev",
+"shop": false,
+"colour": "#b8a070"
+},
+"534080370": {
+"type": "lev",
+"shop": false,
+"colour": "#b04a3a"
+},
+"534080371": {
+"type": "apt",
+"colour": "#d8b8b0"
+},
+"534080425": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b070"
+},
+"534080427": {
+"type": "lev",
+"shop": false,
+"colour": "#b8a070"
+},
+"534080430": {
+"type": "lev",
+"colour": "#c8b8a0"
+},
+"534080441": {
+"type": "lev",
+"shop": false,
+"colour": "#d89060"
+},
+"534080474": {
+"type": "wood",
+"shop": false,
+"colour": "#c8b898"
+},
+"534080477": {
+"type": "wood",
+"shop": false,
+"colour": "#b8a888"
+},
+"534080478": {
+"type": "wood",
+"shop": false,
+"colour": "#c8b898"
+},
+"534080479": {
+"type": "apt",
+"shop": false,
+"colour": "#b87070"
+},
+"534080497": {
+"type": "apt",
+"colour": "#c89088"
+},
+"534080527": {
+"n": 5,
+"type": "apt",
+"shop": true,
+"colour": "#d8c070"
+},
+"534080529": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c070"
+},
+"534080531": {
+"type": "apt",
+"shop": false,
+"colour": "#a85a5a"
+},
+"534080545": {
+"colour": "#c8a098"
+},
+"534080547": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c070"
+},
+"534080548": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b8a0"
+},
+"534080549": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b8a8"
+},
+"534080550": {
+"type": "apt",
+"colour": "#8a7060"
+},
+"534080551": {
+"type": "apt",
+"colour": "#a84438"
+},
+"534080563": {
+"type": "wood",
+"shop": false,
+"colour": "#6a4030"
+},
+"534080566": {
+"n": 4,
+"type": "apt",
+"shop": false,
+"colour": "#d0a060"
+},
+"534080569": {
+"type": "apt",
+"shop": false,
+"colour": "#b8a890"
+},
+"534080577": {
+"type": "apt",
+"shop": false,
+"colour": "#b8a890"
+},
+"534081560": {
+"type": "apt",
+"shop": true,
+"colour": "#d0c0b0"
+},
+"534081562": {
+"type": "apt",
+"colour": "#e8e8e8"
+},
+"534081600": {
+"type": "lev",
+"shop": false,
+"colour": "#9a6a70"
+},
+"534081603": {
+"type": "apt",
+"shop": false,
+"colour": "#c86070"
+},
+"534081606": {
+"type": "apt",
+"shop": true,
+"colour": "#a89488"
+},
+"534081613": {
+"colour": "#8a4030"
+},
+"534081620": {
+"type": "lev",
+"shop": true,
+"colour": "#d8b060"
+},
+"534081763": {
+"type": "lev",
+"shop": false,
+"colour": "#b05a58"
+},
+"534081924": {
+"type": "apt",
+"shop": true,
+"colour": "#5a5a5a"
+},
+"534081925": {
+"type": "apt",
+"shop": true,
+"colour": "#5a5a5a"
+},
+"534081927": {
+"type": "apt",
+"shop": false,
+"colour": "#5a6a5a"
+},
+"534081928": {
+"type": "apt",
+"colour": "#c8c4be"
+},
+"534081930": {
+"type": "apt",
+"colour": "#6a5e58"
+},
+"534081931": {
+"type": "lev",
+"shop": false,
+"colour": "#7a6a60"
+},
+"534081933": {
+"type": "lev",
+"shop": true,
+"colour": "#c8b898"
+},
+"534081938": {
+"type": "lev",
+"shop": false,
+"colour": "#c06058"
+},
+"534081939": {
+"colour": "#c8c0b0"
+},
+"534081940": {
+"colour": "#e0c8a0"
+},
+"534081962": {
+"type": "lev",
+"shop": true,
+"colour": "#c8b8a8"
+},
+"534082007": {
+"type": "apt",
+"shop": true,
+"colour": "#c87888"
+},
+"534082021": {
+"type": "apt",
+"shop": true,
+"colour": "#d8a8a8"
+},
+"534082022": {
+"type": "apt",
+"shop": true,
+"colour": "#d8c8b0"
+},
+"534082026": {
+"type": "lev",
+"shop": true,
+"colour": "#d8b040"
+},
+"534082028": {
+"type": "apt",
+"shop": true,
+"colour": "#e0e0e0"
+},
+"534082037": {
+"type": "lev",
+"shop": false,
+"colour": "#a84030"
+},
+"534082043": {
+"type": "lev",
+"shop": true,
+"colour": "#2a2a2a"
+},
+"534082045": {
+"type": "lev",
+"shop": true,
+"colour": "#8a5a40"
+},
+"534082060": {
+"type": "lev",
+"shop": true,
+"colour": "#c8b8a0"
+},
+"534082075": {
+"type": "apt",
+"shop": false,
+"colour": "#6a8aa0"
+},
+"534082084": {
+"type": "apt",
+"shop": false,
+"colour": "#8a9aa8"
+},
+"534082091": {
+"type": "modern",
+"shop": true,
+"colour": "#b88a5a"
+},
+"534082096": {
+"type": "lev",
+"shop": true,
+"colour": "#e8c8c8"
+},
+"534082101": {
+"type": "lev",
+"shop": true,
+"colour": "#2a3a3a"
+},
+"534082133": {
+"colour": "#8a8070"
+},
+"534082240": {
+"type": "lev",
+"shop": true,
+"colour": "#c85870"
+},
+"534082252": {
+"type": "apt",
+"shop": true,
+"colour": "#c8c0b0"
+},
+"534082254": {
+"type": "apt",
+"shop": true,
+"colour": "#a83030"
+},
+"534082255": {
+"type": "lev",
+"colour": "#a86a50"
+},
+"534082258": {
+"type": "apt",
+"shop": true,
+"colour": "#2a7a6a"
+},
+"534082266": {
+"type": "apt",
+"shop": true,
+"colour": "#d8b048"
+},
+"534082286": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"534082306": {
+"type": "apt",
+"shop": false,
+"colour": "#a88a80"
+},
+"534082335": {
+"type": "apt",
+"shop": false,
+"colour": "#d0d0d0"
+},
+"534082379": {
+"type": "apt",
+"shop": true,
+"colour": "#c04838"
+},
+"534082395": {
+"n": 6,
+"type": "apt",
+"shop": true,
+"colour": "#c04838"
+},
+"534082912": {
+"type": "apt",
+"shop": false,
+"colour": "#4a7a8a"
+},
+"534082939": {
+"type": "apt",
+"shop": false,
+"colour": "#4a7a8a"
+},
+"534083192": {
+"n": 3,
+"type": "wood",
+"shop": false,
+"colour": "#c05050"
+},
+"534083234": {
+"n": 3,
+"type": "wood",
+"shop": false,
+"colour": "#c05050"
+},
+"534083627": {
+"type": "apt",
+"colour": "#b87060"
+},
+"534084764": {
+"type": "apt",
+"shop": false,
+"colour": "#d8b0a0"
+},
+"534084822": {
+"type": "apt",
+"shop": false,
+"colour": "#6a6a68"
+},
+"534086790": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7a70"
+},
+"534086808": {
+"type": "apt",
+"shop": true,
+"colour": "#8a7a70"
+},
+"534086824": {
+"type": "apt",
+"shop": false,
+"colour": "#b89088"
+},
+"534086828": {
+"type": "apt",
+"shop": false,
+"colour": "#e0d0d0"
+},
+"534086951": {
+"type": "wood",
+"colour": "#5a5a5a"
+},
+"534087274": {
+"type": "apt",
+"shop": false,
+"colour": "#e0dcd8"
+},
+"534087284": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d8d8"
+},
+"534087298": {
+"type": "apt",
+"shop": false,
+"colour": "#e0dcd0"
+},
+"534087314": {
+"type": "apt",
+"shop": false,
+"colour": "#8a2a28"
+},
+"534087320": {
+"type": "wood",
+"shop": false,
+"colour": "#a8b0a0"
+},
+"534087321": {
+"type": "apt",
+"shop": true,
+"colour": "#c8b8a0"
+},
+"534087322": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c8c0"
+},
+"534087323": {
+"type": "apt",
+"shop": false,
+"colour": "#d8d8d0"
+},
+"534087389": {
+"type": "wood",
+"shop": false,
+"colour": "#5a3a28"
+},
+"534087435": {
+"type": "apt",
+"shop": false,
+"colour": "#b88078"
+},
+"534087493": {
+"type": "apt",
+"shop": false,
+"colour": "#b0a8a0"
+},
+"534087520": {
+"type": "lev",
+"colour": "#8a5040"
+},
+"534087562": {
+"type": "apt",
+"colour": "#d0a040"
+},
+"534088532": {
+"type": "apt",
+"shop": true,
+"colour": "#a89890"
+},
+"534088536": {
+"type": "apt",
+"shop": false,
+"colour": "#c8c8c0"
+},
+"534088542": {
+"type": "wood",
+"shop": false,
+"colour": "#5a4030"
+},
+"534088613": {
+"type": "apt",
+"colour": "#b89090"
+},
+"534088642": {
+"type": "apt",
+"shop": true,
+"colour": "#d8a8b0"
+},
+"534088647": {
+"type": "apt",
+"shop": true,
+"colour": "#d8a8b8"
+},
+"534088707": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"534088838": {
+"colour": "#6a7a80"
+},
+"534088840": {
+"type": "apt",
+"shop": true,
+"colour": "#8a8a88"
+},
+"534088903": {
+"type": "apt",
+"shop": false,
+"colour": "#d0a088"
+},
+"534088908": {
+"type": "apt",
+"shop": true,
+"colour": "#d8d0c0"
+},
+"534088911": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b8a0"
+},
+"534088914": {
+"type": "apt",
+"colour": "#d8d4cc"
+},
+"534088915": {
+"type": "apt",
+"shop": false,
+"colour": "#c8b8a8"
+},
+"534088916": {
+"type": "apt",
+"shop": false,
+"colour": "#b86858"
+},
+"534088917": {
+"type": "apt",
+"colour": "#b86858"
 },
 "536932335": {
 "shop": true
@@ -29502,6 +34633,15 @@
 "shop": false,
 "colour": "#e8e4dc"
 },
+"763975288": {
+"type": "lev",
+"colour": "#d8b8b0"
+},
+"763975289": {
+"type": "lev",
+"shop": false,
+"colour": "#2a7a5a"
+},
 "776287483": {
 "shop": false,
 "colour": "#c8a878"
@@ -29519,6 +34659,11 @@
 "type": "apt",
 "shop": true,
 "colour": "#e4cc7a"
+},
+"793457773": {
+"type": "apt",
+"shop": false,
+"colour": "#e8e8e8"
 },
 "805349710": {
 "n": 3,

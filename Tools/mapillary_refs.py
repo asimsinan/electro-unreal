@@ -29,6 +29,7 @@ AREAS = {"besiktas": (28.998, 41.040, 29.012, 41.048), "taksim": (28.976, 41.031
          "laleli": (28.940, 41.000, 28.958, 41.020),  # U55.2: Laleli, Aksaray and Kumkapı's west (Kumkapı itself is in U55.1's box)
          "kadikoy": (29.016, 40.976, 29.037, 40.998),  # U55.3: Kadıköy's market and Moda (U55_BOXES 3)
          "galata": (28.964, 41.019, 28.988, 41.032),  # U55.4: Galata and Karaköy (U55_BOXES 4)
+         "balat": (28.940, 41.012, 28.959, 41.036),  # U55.5: Fatih Camii, Çarşamba, Balat and Fener (U55_BOXES 5)
          "kumkapi": (28.955, 41.000, 28.974, 41.011)}  # U55.2: Kumkapı again, in 8 x 8 tiles (MLY_TILES=8): 5,909 daylight
 # photos, yet only 75 buildings with a photo not read before; the rest are not seen from a street. MLY_SKIP_FIXED=1: the
 # buildings an earlier area already corrected, or whose photo it already read, are left out
