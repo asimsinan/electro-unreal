@@ -35,7 +35,7 @@ public:
 	// the arrow keys turn the camera (ADefaultPawn's turn and look-up rates): driving, they steer and throttle instead
 	virtual void TurnAtRate(float Rate) override { if (DriveVi < 0) Super::TurnAtRate(Rate); }
 	virtual void LookUpAtRate(float Rate) override { if (DriveVi < 0) Super::LookUpAtRate(Rate); }
-	virtual void AddControllerYawInput(float Val) override { Super::AddControllerYawInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
+	virtual void AddControllerYawInput(float Val) override { Super::AddControllerYawInput(Val * Look * (bWalk || DriveVi >= 0 ? 1.f : FlyYaw)); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
 	virtual void AddControllerPitchInput(float Val) override { Super::AddControllerPitchInput(Val * Look); if (Val != 0.f) LookedAt = GetWorld()->GetTimeSeconds(); }
 	// the map's "Buraya git" (AElectroHUD): the street nearest a place within 500 m, its surface under the eyes (as F
 	// walks down to); and the arrival there: on foot on that street (else flying 200 m over the place), turning from north to along the street,
@@ -142,6 +142,7 @@ private:
 	bool bShown = false;
 	void Show(bool bOn);
 	float Look = .35f;  // the mouse's turn rate against the engine's
+	float FlyYaw = .5f;  // flying, the mouse turns left and right at half the rate (the engine's yaw scale is 2.5 against the pitch's 1.75, and from the air the whole city sweeps by)
 	float ArriveT0 = -1.f;  // the arrival from the map: when it began (real seconds), -1 none
 	float ArriveFrom = 0.f, ArriveTo = 0.f;  // its camera's distance from the player at the start and at the end (cm)
 	float ArriveYaw = -90.f;  // the heading it ends on (it starts north up, as the map)
