@@ -27,7 +27,10 @@ KX = KY * math.cos(math.radians(LAT0))
 W, S, E, N = 28.30, 40.73, 29.62, 41.38  # about 110 x 72 km
 Z = 10
 CELL, TILE = 200.0, 20000.0  # m
-HOLE = (-19200.0, 11200.0, -6400.0, 8000.0)  # the far tiles' rectangle (x0, x1, y0, y1 m): their own ground there
+# the far tiles' rectangle (x0, x1, y0, y1 m): their own ground there. Their terrain grid's box (dem.json) in their
+# 1.6 km tiles; U55.7: its south edge from 40.99 to 40.95 (Yeşilköy, Bakırköy), else this coarse ground (120 m a pixel)
+# lay over the shore's sea there
+HOLE = (-19200.0, 11200.0, -11200.0, 8000.0)
 
 
 def tile_xy(lon, lat):
