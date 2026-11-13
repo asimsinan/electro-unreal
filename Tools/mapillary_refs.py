@@ -9,6 +9,7 @@
 #   set -a; . ~/.config/electro/keys.env; set +a
 #   uv run --with osmium --with shapely --with pillow python ../electro-unreal/Tools/mapillary_refs.py data/istanbul/raw/Istanbul.osm.pbf
 import glob
+import http.client
 import io
 import json
 import math
@@ -34,6 +35,13 @@ AREAS = {"besiktas": (28.998, 41.040, 29.012, 41.048), "taksim": (28.976, 41.031
          "zeytinburnu": (28.8965, 40.9828, 28.9155, 40.9972),  # U55.6: Zeytinburnu (U55_BOXES 7)
          "yesilkoy": (28.8155, 40.9548, 28.8345, 40.9692),  # U55.7: Yeşilköy (U55_BOXES 8)
          "bakirkoy": (28.8635, 40.9728, 28.8825, 40.9872),  # U55.7: Bakırköy (U55_BOXES 9)
+         "caddebostan": (29.0534, 40.9598, 29.0724, 40.9742),  # U55.8: Caddebostan (U55_BOXES 10)
+         "uskudar": (29.0056, 41.0193, 29.0246, 41.0337),  # U55.9: Üsküdar (U55_BOXES 11)
+         "beylerbeyi": (29.0370, 41.0346, 29.0633, 41.0581),  # U55.9: Beylerbeyi and Çengelköy (U55_BOXES 12)
+         "eyup": (28.9232, 41.0406, 28.9422, 41.0550),  # U55.10: Eyüp Sultan (U55_BOXES 13)
+         "haskoy": (28.9444, 41.0359, 28.9634, 41.0503),  # U55.10: Hasköy (U55_BOXES 14)
+         "kasimpasa": (28.9556, 41.0278, 28.9746, 41.0422),  # U55.10: Kasımpaşa (U55_BOXES 15)
+         "rumelihisari": (29.0470, 41.0810, 29.0660, 41.1223),  # U55.11: Rumelihisarı, Emirgan and İstinye (U55_BOXES 16)
          "kumkapi": (28.955, 41.000, 28.974, 41.011)}  # U55.2: Kumkapı again, in 8 x 8 tiles (MLY_TILES=8): 5,909 daylight
 # photos, yet only 75 buildings with a photo not read before; the rest are not seen from a street. MLY_SKIP_FIXED=1: the
 # buildings an earlier area already corrected, or whose photo it already read, are left out
@@ -145,7 +153,7 @@ def main():
                 try:
                     data = urllib.request.urlopen(url, timeout=90).read()
                     break
-                except OSError as e:
+                except (OSError, http.client.HTTPException) as e:  # (U55.8: a body cut short, IncompleteRead, too)
                     print("retry", im["id"], e)
             if data is None:
                 continue

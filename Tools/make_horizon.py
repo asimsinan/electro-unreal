@@ -6,11 +6,12 @@
 # land's colour, meadow to wood green, darker on steep slopes, and in alpha how built-up it is: much near the city,
 # little far off and high up, a 3 km patchwork between (the material draws roofs and streets by it). The world's frame is build_offline_city.py's (LON0, LAT0; x east, y north, metres);
 # glTF tiles of 20 km (x east, y up, z south, metres from the tile's centre) for import_horizon.py.
-# Run: uv run --with numpy --with pillow python Tools/make_horizon.py
+# Run: uv run --with numpy --with pillow python Tools/make_horizon.py [the terrain grid's folder]
 import io
 import json
 import math
 import struct
+import sys
 import time
 import urllib.request
 from pathlib import Path
@@ -28,9 +29,16 @@ W, S, E, N = 28.30, 40.73, 29.62, 41.38  # about 110 x 72 km
 Z = 10
 CELL, TILE = 200.0, 20000.0  # m
 # the far tiles' rectangle (x0, x1, y0, y1 m): their own ground there. Their terrain grid's box (dem.json) in their
-# 1.6 km tiles; U55.7: its south edge from 40.99 to 40.95 (Yeşilköy, Bakırköy), else this coarse ground (120 m a pixel)
-# lay over the shore's sea there
+# 1.6 km tiles (build_offline_city.py's FT), else this coarse ground (120 m a pixel) lies over the shore's sea and a metre
+# over the streets where the grid has grown (U55.7: Yeşilköy, Bakırköy). The grid's folder as the argument (the one the
+# city was built with); without it the box of U55.7
 HOLE = (-19200.0, 11200.0, -11200.0, 8000.0)
+if len(sys.argv) > 1:
+    _d = json.loads((Path(sys.argv[1]) / "dem.json").read_text())
+    _e, _s = _d["w"] + _d["step"] * (_d["cols"] - 1), _d["n"] - _d["step"] * (_d["rows"] - 1)
+    _x0, _x1 = (_d["w"] - 28.95) * KX, (_e - 28.95) * KX
+    _y0, _y1 = (_s - 41.05) * KY, (_d["n"] - 41.05) * KY
+    HOLE = (math.floor(_x0 / 1600) * 1600.0, math.ceil(_x1 / 1600) * 1600.0, math.floor(_y0 / 1600) * 1600.0, math.ceil(_y1 / 1600) * 1600.0)
 
 
 def tile_xy(lon, lat):
