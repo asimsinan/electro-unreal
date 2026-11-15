@@ -36,7 +36,14 @@ VIEWS = {
     "ist_antuan": (28.976348, 41.032502, 1.7, 10, 19.4, "Sent Antuan Kilisesi, İstiklal'deki kapısından (U81.4)"),
     "ist_gs_kapi": (28.977573, 41.033663, 1.7, 8, 55.3, "Galatasaray Lisesi'nin kapısı, İstiklal'den (U81.4)"),
     "cadde": (29.011422, 41.062175, 1.7, -2, 102, "Barbaros Bulvarı (cadde)"),
+    "anit_gb": (28.9849079, 41.036839, 1.7, 9, -45, "Cumhuriyet Anıtı, güneybatıdan 24 m (U84)"),
+    "ist_1016_tepe": (28.9757670, 41.030857, 35.0, -60, 105.9, "İstiklal, Taksim'den 1.016 m, 35 m'den aşağı (U83.4: sağdaki çim)"),
+    "anit_kuzey": (28.9851179, 41.037249, 1.7, 9, 90, "Cumhuriyet Anıtı, kuzeyden 28 m (U84)"),
+    "taksim_cami_kus": (28.9852, 41.0360, 70.0, -26, -130, "Taksim Camii, Cumhuriyet Anıtı'nın güneydoğusundan 70 m'den"),
+    "taksim_cami_tepe": (28.9842, 41.0371, 160.0, -89, -90, "Taksim Camii, tepeden (kuzey yukarıda)"),
     "meydan": (28.98582, 41.03700, 6.0, -3, 180, "Taksim Meydanı"),
+    "dolmabahce_cadde": (28.99947, 41.04042, 2.0, -3, -19, "Dolmabahçe Caddesi, sarayın kuzeyi: araç güzergâhı (U60.2)"),
+    "dolmabahce_kus": (28.9985, 41.0398, 60.0, -35, -19, "Dolmabahçe Caddesi, 60 m'den güzergâh boyunca (U60.2)"),
     "osmanbey": (28.98735, 41.05150, 2.0, -3, -96, "Halaskargazi Caddesi, Osmanbey: metro istasyonu artık yolda bina değil (U60)"),
     "dolma": (28.99930, 41.04040, 2.5, -4, -10, "Dolmabahçe Caddesi, sarayın kuzeyi (U60)"),
     "dolma_top": (29.00060, 41.04075, 90.0, -89, -90, "Dolmabahçe Caddesi tepeden (U60)"),
@@ -99,6 +106,11 @@ VIEWS = {
     "plaka": (29.0028077, 41.0424517, 1.1, -10, -147, "Akaretler, park eden bir arabanın arkası (plaka)"),
     "plaka2": (29.0027567, 41.0424364, 1.1, -10, -76, "Akaretler, park eden bir arabanın arkası (plaka, öbür yan)"),
 }
+# U83.2: the points of the yürütücü's walk from Taksim to Tünel (data/istiklal_video.json, from Tools/video_compare.py's
+# notes: the video's time, its place along the avenue from the landmarks, the avenue's heading there), eyes 1.6 m up
+_vid = os.path.join(HERE, "data", "istiklal_video.json")
+for _v in json.load(open(_vid)) if os.path.exists(_vid) else []:
+    VIEWS[_v["name"]] = (_v["lon"], _v["lat"], 1.6, -2, _v["yaw"], "İstiklal, yürüyüş videosunun bir noktası (Taksim'den %d m) (U83)" % _v["s"])
 SEA_Z = {"kiyi": 3.0, "bogaz": 15.0, "kiz": 4.0}
 
 
@@ -122,7 +134,7 @@ def shoot(name, view):
     os.makedirs(d, exist_ok=True)
     png = os.path.join(d, view + ".png")
     cmd = [UE, os.path.join(HERE, "ElectroWorld.uproject"), "/Game/Maps/Istanbul", "-game", "-windowed", "-ResX=1600",
-           "-ResY=900", "-nosound", "-AutoShot=" + png, "-AutoShotDelay=45", "-AutoShotNoHUD", "-Hour=" + os.environ.get("SHOT_HOUR", "10.5"),
+           "-ResY=900", "-nosound", "-AutoShot=" + png, "-AutoShotDelay=" + os.environ.get("SHOT_DELAY", "45"), "-AutoShotNoHUD", "-Hour=" + os.environ.get("SHOT_HOUR", "10.5"),
            f"-AutoShotCam={x:.0f},{y:.0f},{z * 100:.0f},{pitch},{yaw}"] + os.environ.get("SHOT_ARGS", "").split()
     # (to a file: the trace server Unreal forks keeps a pipe open after the game has quit)
     logf = os.path.join(d, view + ".log")

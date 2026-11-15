@@ -5,6 +5,9 @@
 # The one board mesh (make_street.py sign_board) picks its cell by the instance's custom value (make_kit_materials.py
 # M_ShopSign; import_balconies.py sets it).
 #   -> Import/street/signs.png, signs.json (the atlas' layout)
+# U82.3: İstiklal's signs read from street photos carry [name, kind, panel, ink, style, width / height]: their own colours,
+# "letters" (on the wall: no border), "board" or "screen" (an LED screen: bright blocks); the text drawn on a cell of their
+# proportion and squeezed into the atlas' cell, as the board is stretched to their size.
 # Run: uv run --with pillow python Tools/make_signs.py
 import json
 import math
@@ -60,20 +63,41 @@ while True:
     k *= .9
 H = 1 << max(9, math.ceil(math.log2(rows * CH)))
 atlas = Image.new("RGB", (W, H), (52, 54, 60))
-for i, (name, kind) in enumerate(names):
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (1, 3, 5))
+
+
+for i, e in enumerate(names):
+    name, kind = e[0], e[1]
     panel, ink = COLOURS.get(kind, DEFAULT)
-    cell = Image.new("RGB", (CW0, CH0), panel)
+    style, CWi = "board", CW0
+    if len(e) >= 6:  # U82.3
+        panel, ink, style = rgb(e[2]), rgb(e[3]), e[4]
+        CWi = max(CW0 // 4, min(CW0 * 8, int(CW0 * e[5] / (3.6 / .68))))  # the cell at the sign's own proportion
+    cell = Image.new("RGB", (CWi, CH0), panel)
     d = ImageDraw.Draw(cell)
-    d.rectangle([2, 2, CW0 - 3, CH0 - 3], outline=tuple(max(0, c - 45) for c in panel), width=4)
+    if style == "screen":
+        import random
+        rr = random.Random(i)
+        cell.paste((8, 10, 16), [0, 0, CWi, CH0])
+        for _ in range(12):
+            x0, y0 = rr.randrange(CWi), rr.randrange(CH0)
+            d.rectangle([x0, y0, x0 + rr.randrange(20, 160), y0 + rr.randrange(10, 60)],
+                        fill=rr.choice([(230, 40, 60), (250, 210, 40), (40, 160, 240), (250, 250, 250), (230, 90, 200)]))
+    elif style != "letters":
+        d.rectangle([2, 2, CWi - 3, CH0 - 3], outline=tuple(max(0, c - 45) for c in panel), width=4)
     left = 0
     if kind == "pharmacy":
         d.rectangle([10, 12, 82, 84], fill=(204, 20, 30))
         fe, we, he, ye = fit(d, "E", 60, 62)
         d.text((46 - we / 2, 48 - he / 2 - ye), "E", font=fe, fill=(255, 255, 255))
         left = 90
-    text = tr_upper(name)
-    f, w, h, y0 = fit(d, text, CW0 - 36 - left, CH0 - 26)
-    d.text((left + (CW0 - left - w) / 2, (CH0 - h) / 2 - y0), text, font=f, fill=ink)
+    text = name if len(e) >= 6 else tr_upper(name)  # read signs as written (their own casing)
+    if text:
+        f, w, h, y0 = fit(d, text, CWi - 36 - left, CH0 - 26)
+        d.text((left + (CWi - left - w) / 2, (CH0 - h) / 2 - y0), text, font=f, fill=ink)
+    if CWi != CW0:
+        cell = cell.resize((CW0, CH0), Image.LANCZOS)
     if (CW, CH) != (CW0, CH0):
         cell = cell.resize((CW, CH), Image.LANCZOS)
     atlas.paste(cell, ((i % COLS) * CW, (i // COLS) * CH))

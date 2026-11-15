@@ -7,7 +7,7 @@
 # with Mapillary's camera rotation (its positions are metres off, its rotations are not), photos of a sequence registered
 # to each other (SIFT, scale and shift), a group placed by the façades' edges read on a ruler, per building the photos
 # ranked by sharpness and agreement with the other sequences, the best one first and the rest filling its gaps.
-# Run: uv run --with numpy python Tools/make_istiklal_facades.py
+# Run: [FACADES=facades_median] uv run --with numpy python Tools/make_istiklal_facades.py
 import base64
 import json
 import math
@@ -16,7 +16,7 @@ import os
 import numpy as np
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(HERE, "Import", "istiklal", "facades")
+SRC = os.path.join(HERE, "Import", "istiklal", os.environ.get("FACADES", "facades"))  # (U85.2: FACADES=facades_median)
 LON0, LAT0 = 28.95, 41.05
 KY = 6371000 * math.pi / 180
 KX = KY * math.cos(math.radians(LAT0))

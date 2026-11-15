@@ -41,8 +41,9 @@ def import_files(files, dest):
 
 # ---- textures
 tex_dir = os.path.join(ROOT, "tex")
-if not eal.does_asset_exist(GAME + "/Tex/asphalt_color"):
-    import_files([os.path.join(tex_dir, f) for f in sorted(os.listdir(tex_dir)) if f.endswith(".jpg")], GAME + "/Tex")
+_missing = [f for f in sorted(os.listdir(tex_dir)) if f.endswith(".jpg") and not eal.does_asset_exist(f"{GAME}/Tex/{f[:-4]}")]
+if _missing:  # (all on the first run; later only new surfaces, U83.3's granite)
+    import_files([os.path.join(tex_dir, f) for f in _missing], GAME + "/Tex")
 for f in sorted(os.listdir(tex_dir)):
     name = f[:-4]
     t = unreal.load_asset(f"{GAME}/Tex/{name}")
@@ -237,6 +238,7 @@ say("materials built" if REMAT else "materials kept")
 TEX = lambda n: unreal.load_asset(f"{GAME}/Tex/{n}")  # noqa: E731
 SURF = {  # colour, normal, roughness, roughness scale, brightness (the photographs are lighter than the surfaces seen from afar)
     "asphalt": ("asphalt_color", "asphalt_normal", "asphalt_rough", 1.0, .3), "paving": ("paving_color", "paving_normal", "paving_rough", 1.0, .8),
+    "granite": ("granite_color", "granite_normal", "granite_rough", 1.0, 1.0),  # U83.3: İstiklal's (not import_megascans' MI_paving)
     "cobble": ("cobble_color", "cobble_normal", "cobble_rough", 1.0, .85), "grass": ("grass_color", "grass_normal", "grass_rough", 1.0, 1.0),
     "terrain": ("terrain_color", "terrain_normal", "terrain_rough", 1.0, .8), "roof_tile": ("roof_tile_color", "roof_tile_normal", "roof_tile_rough", 1.0, .9),
     "roof_flat": ("roof_flat_color", "roof_flat_normal", "roof_flat_rough", 1.0, .75), "kerb": ("kerb_color", "kerb_normal", "kerb_rough", 1.0, .85),

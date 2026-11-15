@@ -76,9 +76,11 @@ street = json.load(open(os.path.join(HERE, "Import", "istanbul", "street.json"))
 ts = {n: [] for n in KINDS}
 custom = []  # the signs' atlas cells (make_signs.py), one per sign_board transform
 for x, y, z, yaw, kind in street["wall"]:
-    if kind.startswith("sign:"):
-        ts["sign_board"].append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)))
-        custom.append(float(kind[5:]))
+    if kind.startswith("sign:"):  # "sign:<cell>" or (U82.3, read from photos) "sign:<cell>:<width m>:<height m>"
+        f = kind[5:].split(":")
+        sc = unreal.Vector(1, float(f[1]) / 3.6, float(f[2]) / .68) if len(f) == 3 else unreal.Vector(1, 1, 1)
+        ts["sign_board"].append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw), sc))
+        custom.append(float(f[0]))
     elif kind in ts:
         ts[kind].append(unreal.Transform(unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw), unreal.Vector(1, 1, 1)))
 

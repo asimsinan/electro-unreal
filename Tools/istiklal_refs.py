@@ -9,6 +9,9 @@
 # off, so the façade's edges, drawn in red, may be a few metres out and its scale some 15 % off), with a ruler in metres;
 # the two side by side, labelled with the building's number, OSM id, length and OSM's shops: Import/istiklal/refs/
 # b_<k>.jpg, index.json (git-ignored, like the photos).
+# U85.1: MIN_YEAR=<year> (see OUT).
+# U82.3: ISTIKLAL_GROUND=1 writes the ground floors instead (g_<k>.jpg, 0.5 m under the foot to 7 m up, 2 cm a pixel,
+# the photos one above the other), for reading the shops' signs.
 # Run inside electro-v2:
 #   set -a; . ~/.config/electro/keys.env; set +a
 #   uv run --with osmium --with shapely --with numpy --with opencv-python-headless python \
@@ -30,6 +33,12 @@ from shapely.ops import unary_union
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(HERE, "Import", "istiklal", "refs")
+# U85.1: MIN_YEAR=2024 takes only photos from that year on (today's shops) and writes into refs_<year>/ (the photos'
+# metadata shared with refs/; the façades' numbers k are the same, from OSM)
+MIN_YEAR = int(os.environ.get("MIN_YEAR", "0"))
+META = os.path.join(OUT, "meta.json")
+if MIN_YEAR:
+    OUT = OUT + "_%d" % MIN_YEAR
 os.makedirs(os.path.join(OUT, "img"), exist_ok=True)
 LON0, LAT0 = 28.95, 41.05
 KY = 6371000 * math.pi / 180
@@ -118,7 +127,7 @@ facs.sort(key=lambda f: f["s"])
 print("façades:", len(facs), flush=True)
 
 # the photos' metadata, in tiles over the avenue (cached)
-mf = os.path.join(OUT, "meta.json")
+mf = META
 if os.path.exists(mf):
     meta = json.load(open(mf))
 else:
@@ -152,7 +161,7 @@ def by_day(m):
     return 7 <= t.hour < (20 if 4 <= t.month <= 9 else 17)
 
 
-meta = [m for m in meta if by_day(m)]
+meta = [m for m in meta if by_day(m) and datetime.fromtimestamp(m["captured_at"] / 1000, timezone.utc).year >= MIN_YEAR]
 print("photos: %d flat, by day, on the avenue" % len(meta), flush=True)
 
 
@@ -226,6 +235,9 @@ def fetch(i):
     return f
 
 
+GROUND = os.environ.get("ISTIKLAL_GROUND") == "1"
+
+
 def rectify(m, fc):
     """The photo on the façade's plane: u from 3 m left of its left edge to 3 m past its right, height from 0.5 m under
     its foot to 4 m over OSM's height (or 30 m), at most 1,100 px wide; with a ruler and the edges in red."""
@@ -233,9 +245,9 @@ def rectify(m, fc):
     Hi, Wi = im.shape[:2]
     A, B = np.array(fc["A"]), np.array(fc["B"])
     e = (B - A) / fc["L"]
-    top = max(fc["H"] + 4, 14.0)
+    top = 7.0 if GROUND else max(fc["H"] + 4, 14.0)
     u0, u1, v0, v1 = -3.0, fc["L"] + 3, -.5, top
-    px = max(.04, (u1 - u0) / 1100)
+    px = max(.02, (u1 - u0) / 1400) if GROUND else max(.04, (u1 - u0) / 1100)
     U, V = np.meshgrid(np.arange(u0, u1, px), np.arange(v1, v0, -px))
     X = np.stack([A[0] + U * e[0], A[1] + U * e[1], V], -1)
     x, y, ok = project(m, X)
@@ -270,14 +282,19 @@ for fc, pick in chosen:
     if not pick:
         continue
     ims = [rectify(m, fc) for m in pick]
-    Hm = max(i.shape[0] for i in ims)
-    ims = [cv2.copyMakeBorder(i, 0, Hm - i.shape[0], 0, 12, cv2.BORDER_CONSTANT, value=(0, 0, 0)) for i in ims]
-    body = np.hstack(ims)
+    if GROUND:  # one above the other
+        Wm = max(i.shape[1] for i in ims)
+        body = np.vstack([cv2.copyMakeBorder(i, 0, 12, 0, Wm - i.shape[1], cv2.BORDER_CONSTANT, value=(0, 0, 0)) for i in ims])
+    else:
+        Hm = max(i.shape[0] for i in ims)
+        ims = [cv2.copyMakeBorder(i, 0, Hm - i.shape[0], 0, 12, cv2.BORDER_CONSTANT, value=(0, 0, 0)) for i in ims]
+        body = np.hstack(ims)
     shops = ", ".join(s.get("name") or s.get("shop") or s.get("amenity") or "" for s in fc["shops"]) or "-"
     label = "B%d  OSM %d  %.1f m long  OSM levels %s  shops: %s" % (fc["k"], fc["osm"], fc["L"], fc["tags"].get("building:levels", "-"), shops)
     head = np.zeros((40, body.shape[1], 3), np.uint8)
     cv2.putText(head, label[:140], (8, 28), cv2.FONT_HERSHEY_SIMPLEX, .75, (255, 255, 255), 2)
-    cv2.imwrite(os.path.join(OUT, "b_%d.jpg" % fc["k"]), np.vstack([head, body]), [cv2.IMWRITE_JPEG_QUALITY, 85])
+    cv2.imwrite(os.path.join(OUT, ("g_%d.jpg" if GROUND else "b_%d.jpg") % fc["k"]), np.vstack([head, body]), [cv2.IMWRITE_JPEG_QUALITY, 85])
     index.append({k_: fc[k_] for k_ in ("k", "osm", "L", "H", "s", "A", "B", "n", "tags", "shops", "photos")})
-json.dump(index, open(os.path.join(OUT, "index.json"), "w"), ensure_ascii=False, indent=0)
+if not GROUND or MIN_YEAR:
+    json.dump(index, open(os.path.join(OUT, "index.json"), "w"), ensure_ascii=False, indent=0)
 print("written: %d façades, %d photos" % (len(index), sum(len(i["photos"]) for i in index)), flush=True)

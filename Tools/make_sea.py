@@ -1,5 +1,6 @@
 # U53.2: the sea's material, M_SeaWaves, on the wave grid round the camera (AElectroSea, "Sea", out to 512 m) and on
-# the level's flat Water plane under it (60 cm lower: past the grid, and in any crack between its rings).
+# the level's flat Water plane under it (1.4 m lower: past the grid, and in any crack between its rings; U55.7: at 60 cm
+# the long waves' troughs, down to 1.16 m all together, showed it through as light patches near the camera).
 # The waves: fourteen Gerstner waves, 0.35 to 65 m long, travelling south-west before the poyraz, each turned its own
 # way (the short ones up to 80 degrees, the long ones within 30): short-crested, no repeating pattern, no normal map.
 # Their steepness k A from 0.10 (the short wind ripples) to 0.03 (the long swell). The grid's vertices are lifted and
@@ -161,7 +162,7 @@ if not water:
     raise SystemExit("no Water actor (import_city.py)")
 water.static_mesh_component.set_material(0, m)
 loc = water.get_actor_location()
-water.set_actor_location(unreal.Vector(loc.x, loc.y, 8.0 - 60.0), False, False)
+water.set_actor_location(unreal.Vector(loc.x, loc.y, 8.0 - 140.0), False, False)
 for a in eas.get_all_level_actors():
     if a.get_actor_label() == "Sea":
         eas.destroy_actor(a)

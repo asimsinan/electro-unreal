@@ -5,6 +5,9 @@
 # stands at OSM's lighthouse corner.
 # U80: the same for the executor's Galata Tower (~/Desktop/galata/deliver/galata_kulesi.glb, 2026-11-11):
 #   -- <glb> dl_user_galata
+# U84: the executor's Republic Monument (~/Desktop/anıt/teslim/taksim_cumhuriyet_aniti.glb, 2026-11-14: 15 parts, 550,644
+# triangles, 15 textures, metres, 11.0 m high, its foot at z = 0, the north soldier towards +y):
+#   -- <glb> dl_user_anit
 # Run: /Applications/Blender.app/Contents/MacOS/Blender -b -P Tools/prep_user_kiz.py [-- <glb> [<name>]]
 import os
 import sys

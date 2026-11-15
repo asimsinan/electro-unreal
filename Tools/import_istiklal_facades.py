@@ -2,7 +2,7 @@
 # import_istiklal.py: one mesh, its materials the glTF's own (the importer makes them from the embedded textures), no
 # collision (the city's walls behind keep theirs). Run again after make_istiklal_facades.py: the actor ISF_Facades is
 # replaced (not IST_, so import_istiklal.py leaves it alone).
-# Run: UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_istiklal_facades.py
+# Run: [REMOVE=1] UnrealEditor ElectroWorld.uproject -run=pythonscript -script=Tools/import_istiklal_facades.py
 import json
 import os
 
@@ -47,6 +47,10 @@ eas = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 for a in eas.get_all_level_actors():
     if a.get_actor_label().startswith("ISF_"):
         eas.destroy_actor(a)
+if os.environ.get("REMOVE") == "1":  # (U85.2: the skins out again after a measurement)
+    unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
+    say("level saved: ISF_Facades removed")
+    raise SystemExit
 ox, oy = P["origin"]
 f = eas.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(ox, oy, 0), unreal.Rotator(0, 0, 0))
 f.set_actor_label("ISF_Facades")

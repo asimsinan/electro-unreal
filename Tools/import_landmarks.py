@@ -94,6 +94,10 @@ if os.path.exists(os.path.join(LM, "dl_user_galata.gltf")):  # U80: and the exec
     DL["galata"] = "dl_user_galata"
 DL = {k: v for k, v in DL.items() if os.path.exists(os.path.join(LM, v + ".gltf"))}
 NEW = NEW + tuple(DL.values())
+# U84: the executor's Republic Monument (prep_user_kiz.py) in place of ours, where present
+MONUMENT = "dl_user_anit" if os.path.exists(os.path.join(LM, "dl_user_anit.gltf")) else "republic_monument"
+if MONUMENT != "republic_monument":
+    NEW = NEW + (MONUMENT,)
 import_files([os.path.join(LM, f + ".gltf") for f in ("bosphorus_bridge", "republic_monument") + NEW], GAME)
 
 
@@ -136,7 +140,7 @@ br.set_actor_scale3d(unreal.Vector(scale, 1, 1))
 # the monument on its OSM node in Taksim Square, on the square's paving (ground 79.3 m + .48 m)
 mo = eas.spawn_actor_from_class(unreal.StaticMeshActor, ue(28.9851179, 41.036999, 79.3 + .48), unreal.Rotator(0, 0, 0))
 mo.set_actor_label("RepublicMonument")
-mo.static_mesh_component.set_static_mesh(mesh("republic_monument"))
+mo.static_mesh_component.set_static_mesh(mesh(MONUMENT))  # (U84: its north soldier to the north: x east, y north as ours)
 # (x, y) m east and north of the origin (the OSM footprint's centre), ground m, the axis's angle from east (degrees,
 # counter-clockwise), the model's origin moved along the axis (m: the courtyard's half depth behind the hall)
 PLACES = {"galata": (2030.4, -2709.3, 50.0, 0.0, 0.0), "kiz_kulesi": (4538.8, -3215.5, 0.0, 0.0, 0.0),
@@ -164,4 +168,4 @@ for name, (x, y, z, ang, shift) in PLACES.items():
         a.set_actor_scale3d(unreal.Vector(SCALE[name], SCALE[name], SCALE[name]))
     a.set_folder_path("Landmarks")
 unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).save_current_level()
-say("bridge yaw %.1f, length scale %.3f; monument placed; level saved" % (yaw, scale))
+say("bridge yaw %.1f, length scale %.3f; monument (%s) placed; level saved" % (yaw, scale, MONUMENT))
