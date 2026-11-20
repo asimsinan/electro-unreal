@@ -42,6 +42,12 @@ AREAS = {"besiktas": (28.998, 41.040, 29.012, 41.048), "taksim": (28.976, 41.031
          "haskoy": (28.9444, 41.0359, 28.9634, 41.0503),  # U55.10: Hasköy (U55_BOXES 14)
          "kasimpasa": (28.9556, 41.0278, 28.9746, 41.0422),  # U55.10: Kasımpaşa (U55_BOXES 15)
          "rumelihisari": (29.0470, 41.0810, 29.0660, 41.1223),  # U55.11: Rumelihisarı, Emirgan and İstinye (U55_BOXES 16)
+         "fenerbahce": (29.0300, 40.9600, 29.0534, 40.9800),  # U55.12: Fenerbahçe, Kalamış and Feneryolu (U55_BOXES 17)
+         "suadiye": (29.0724, 40.9505, 29.0990, 40.9700),  # U55.12: Suadiye and Bostancı (U55_BOXES 18)
+         "maslak": (29.0080, 41.0880, 29.0320, 41.1180),  # U55.13: Maslak and Büyükdere Caddesi north of Levent (U55_BOXES 19)
+         "sariyer": (29.0400, 41.1500, 29.0800, 41.1840),  # U55.14: Sarıyer's market, its shore and Rumeli Kavağı's south (U55_BOXES 20)
+         "heybeliada": (29.0800, 40.8680, 29.1050, 40.8860),  # U55.14: Heybeliada (U55_BOXES 21)
+         "buyukada": (29.1000, 40.8520, 29.1380, 40.8800),  # U55.14: Büyükada's north half to the grid's 40.85 (U55_BOXES 22)
          "kumkapi": (28.955, 41.000, 28.974, 41.011)}  # U55.2: Kumkapı again, in 8 x 8 tiles (MLY_TILES=8): 5,909 daylight
 # photos, yet only 75 buildings with a photo not read before; the rest are not seen from a street. MLY_SKIP_FIXED=1: the
 # buildings an earlier area already corrected, or whose photo it already read, are left out

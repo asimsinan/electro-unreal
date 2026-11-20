@@ -20,7 +20,11 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UE = "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 OUT = os.path.join(HERE, "Saved", "Shots")
-DEM_DIR = os.path.join(HERE, "..", "electro-web", "istanbul", "offline")
+# (U55.14: the game's own build's grid, 40.85-41.185 N, where it is; the web's stops at the old area and the islands and
+# Sarıyer fell outside it)
+DEM_DIR = os.path.join(HERE, "Saved", "runs", "web", "offline")
+if not os.path.exists(os.path.join(DEM_DIR, "dem.json")):
+    DEM_DIR = os.path.join(HERE, "..", "electro-web", "istanbul", "offline")
 LON0, LAT0 = 28.95, 41.05
 KY = 6371000 * math.pi / 180
 KX = KY * math.cos(math.radians(LAT0))
@@ -80,6 +84,15 @@ VIEWS = {
     "bakirkoy_kus": (28.873, 40.970, 180.0, -25, -90.0, "Bakırköy, güneyden 180 m (U55.7)"),
     "caddebostan_sokak": (29.06297, 40.9687, 1.7, 2, 13.8, "Caddebostan, Sarıgül Sokağı (U55.8)"),
     "caddebostan_kus": (29.0629, 40.955, 180.0, -25, -90.0, "Caddebostan, denizden 180 m, kuzeye (U55.8)"),
+    "fenerbahce_kus": (29.040, 40.962, 120.0, -20, -90.0, "Fenerbahçe ve Kalamış, denizden 160 m, kuzeye (U55.12)"),
+    "suadiye_kus": (29.085, 40.951, 160.0, -25, -90.0, "Suadiye ve Bostancı, denizden 160 m, kuzeye (U55.12)"),
+    "bagdat_cadde": (29.0805, 40.9611, 1.7, 2, -25.0, "Bağdat Caddesi, Suadiye, doğuya (U55.12)"),
+    "maslak_kus": (29.020, 41.088, 200.0, -20, -90.0, "Maslak, 200 m'den kuzeye (U55.13)"),
+    "sariyer_kus": (29.060, 41.158, 120.0, -20, -90.0, "Sarıyer çarşısı ve kıyısı, 120 m'den kuzeye (U55.14)"),
+    "heybeliada_kus": (29.095, 40.892, 120.0, -20, 90.0, "Heybeliada, denizden 120 m, iskeleye güneye (U55.14)"),
+    "buyukada_kus": (29.123, 40.890, 120.0, -20, 90.0, "Büyükada, denizden 120 m, iskeleye güneye (U55.14)"),
+    "buyukada_bati": (29.104, 40.874, 80.0, -15, 0.0, "Büyükada, batıdan, Heybeliada açığından 80 m (U55.14)"),
+    "buyukada_tepe": (29.122, 40.866, 60.0, -40, 180.0, "Büyükada, adanın üstünden 60 m, batıya (U55.14)"),
     "uskudar_cadde": (29.01548, 41.0259, 1.7, 2, 67.0, "Üsküdar, Hakimiyeti Milliye Caddesi (U55.9)"),
     "uskudar_kus": (29.005, 41.026, 180.0, -25, 0.0, "Üsküdar, Boğaz'dan 180 m, doğuya (U55.9)"),
     "beylerbeyi_sokak": (29.04495, 41.04297, 1.7, 2, 89.5, "Beylerbeyi, Şemsiefendi Sokağı (U55.9)"),

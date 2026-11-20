@@ -28,7 +28,11 @@ SHARE = float(os.environ.get("PARK_SHARE", ".5"))  # of each kerb's length
 LON0, LAT0 = 28.95, 41.05
 KY = 6371000 * math.pi / 180
 KX = KY * math.cos(math.radians(LAT0))
-DEM_DIR = os.path.join(HERE, "..", "electro-web", "istanbul", "offline")
+# (U55.14: the game's own build's grid, 40.85-41.185 N, where it is; the web's stops at the old area and the islands and
+# Sarıyer fell outside it)
+DEM_DIR = os.path.join(HERE, "Saved", "runs", "web", "offline")
+if not os.path.exists(os.path.join(DEM_DIR, "dem.json")):
+    DEM_DIR = os.path.join(HERE, "..", "electro-web", "istanbul", "offline")
 meta = json.load(open(os.path.join(DEM_DIR, "dem.json")))
 _a = np.asarray(Image.open(os.path.join(DEM_DIR, "dem.png")).convert("RGB"), dtype=np.float64)
 DEM = _a[..., 0] * 256 + _a[..., 1] + _a[..., 2] / 256 - 32768

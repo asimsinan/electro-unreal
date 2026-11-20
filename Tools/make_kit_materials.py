@@ -96,11 +96,11 @@ col = custom("""
 float fu = frac(UV.x), fv = frac(UV.y);
 float c = saturate(1.0 - abs(fu - 0.5) / 0.26); c = c * c * (3.0 - 2.0 * c);   // under a window's column
 float below = fv < 0.3 ? fv / 0.3 : 0.0;                                        // from the sill down to the floor
-float grime = c * below * (0.3 + 0.7 * Streak) * 0.42;
+float grime = c * below * (0.3 + 0.7 * Streak) * 0.42 * Wear;                     // U87.4: the colour's alpha, 1 but on İstiklal (0.25)
 float detail = lerp(0.93, 1.03, Grain);
 float patch = lerp(0.92, 1.05, Mott);
 return Tint * detail * patch * (1.0 - grime);
-""", [("Tint", vc, ""), ("Grain", grain, "R"), ("Mott", mott, "G"), ("UV", uv, ""), ("Streak", streak, "R")], -600, 0)
+""", [("Tint", vc, ""), ("Grain", grain, "R"), ("Mott", mott, "G"), ("UV", uv, ""), ("Streak", streak, "R"), ("Wear", vc, "A")], -600, 0)
 mel.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
 nrm = tex("/Game/City/Tex/plaster_normal", -1000, 800, uv)
 flat = node("LinearInterpolate", -600, 800)
