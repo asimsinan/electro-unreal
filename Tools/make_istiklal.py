@@ -270,6 +270,7 @@ def surf(x, y):
 RAIL = [("rail_head", .500, .555, .025), ("rail_groove", .462, .500, .010), ("rail_guard", .447, .462, .022)]
 rails = Mesh()
 total = 0.0
+_side_dz = []
 samples = []
 for wid, service, xy in tram:
     p = densify(chaikin(xy), 1.0)
@@ -277,17 +278,23 @@ for wid, service, xy in tram:
     total += float(np.sum(np.linalg.norm(np.diff(p, axis=0), axis=1)))
     n = normals2(p)
     z = np.array([surf(*q) for q in p])
+    e0 = np.array([elev(*q) for q in p])
     for side in (1, -1):
+        # U88.1: each rail on the ground at its own side (the measured surface is the track's middle; across the avenue the
+        # ground falls up to 20 %, and the uphill rail, 0.1 m higher there, lay under the granite: one rail seen)
+        zs = z + np.array([elev(*q) for q in p + n * side * .5]) - e0
+        _side_dz += list(np.abs(zs - z))
         for mat, i0, i1, dz in RAIL:
             a0, a1 = (i0, i1) if side > 0 else (-i1, -i0)  # left of the direction: from the outer edge in, on the right mirrored
-            rails.strip(mat, p + n * a1, p + n * a0, z + dz, z + dz)
+            rails.strip(mat, p + n * a1, p + n * a0, zs + dz, zs + dz)
 rails.write("rails")
 json.dump(samples, open(os.path.join(OUT, "rail_samples.json"), "w"))
 if _meas is not None:
     _dz = [surf(x / 100 - OX, -y / 100 - OY) - z / 100 for x, y, z in samples]
     print("rails on the measured surface: %d of %d samples measured; the surface over the old heights: median %.2f m, max %.2f m"
           % (len(_meas), len(samples), float(np.median(_dz)), max(_dz)))
-print("rails: %.0f m of track, %d ways" % (total, len(tram)))
+print("rails: %.0f m of track, %d ways; each rail off the middle's height: median %.3f m, max %.3f m"
+      % (total, len(tram), float(np.median(_side_dz)), max(_side_dz)))
 
 # ---- the main line, Tünel to Taksim: the tram's path and where the lamps and signs stand
 MAIN = [322208182, 322208183, 4471924]  # Tünel's switch -> Galatasaray's loop -> Taksim
