@@ -24,6 +24,7 @@ CONTENT = [
     ("Content/UI", False, "arayüz", "3 (içerik paketi)"),
     ("Content/CitySampleVehicles", False, "arabalar (Epic, City Sample Vehicles)", "4 (Fab)"),
     ("Content/Megascans", False, "bank, çöp kutusu, rögar, duvar yazısı (Megascans)", "4 (Fab)"),
+    ("Plugins/MetaHumanCrowdContent", False, "MetaHuman Crowd Sample eklentisi", "4 (Fab, bağlantı)"),
     ("Content/MetaHumans/Player", False, "oyuncunun MetaHuman bedeni", "4 (make_player_mh.py)"),
     ("Content/MetaHumans/Crowd", False, "kalabalığın MetaHuman'ları", "4 (make_crowd_mh.py)"),
     ("Content/Foliage/Trees2", False, "yapraklı ağaçlar", "4 (make_trees_ue.py)"),
