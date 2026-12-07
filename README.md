@@ -5,7 +5,7 @@ OpenStreetMap verisinden betiklerle üretilir: 1.051 kare (her biri 400 m), 39,7
 yapılar, trafik, yayalar, vapurlar, nostaljik tramvay, gece ve gündüz. Google ya da Cesium verisi kullanılmaz.
 
 > **Durum (2026-12-07):** Bu kılavuz taslaktır; temiz bir klonda baştan sona henüz denenmedi (plan görevi U89.4).
-> İçerik paketi de henüz yayımlanmadı (U89.3). Proje planı ve sonuç notları `electro-v2` deposundaki `PLAN.md` içinde.
+> Proje planı ve sonuç notları `electro-v2` deposundaki `PLAN.md` içinde.
 
 ## Depoda ne var, ne yok
 
@@ -48,7 +48,11 @@ yeniden çalıştırılabilir.
 ### 3. İçerik paketini indir
 
 Deponun [Releases](https://github.com/asimsinan/electro-unreal/releases) sayfasındaki `electro-icerik.tar.*`
-parçalarını indir ve deponun köküne aç:
+iki parçasını (toplam 3,1 GB) ve `SHA256SUMS` dosyasını indir, sağlamasını yap ve deponun köküne aç:
+
+```bash
+shasum -a 256 -c SHA256SUMS
+```
 
 ```bash
 cat electro-icerik.tar.* | tar -x -C .
@@ -56,7 +60,7 @@ cat electro-icerik.tar.* | tar -x -C .
 
 Paket, açık veriden üretilen ve dağıtılabilen içeriği getirir: şehir (`Content/City`), harita (`Content/Maps`), simge
 yapılar, İstiklal Caddesi, sokak eşyaları, ELECTRO kamyonetleri, yayalar, sesler, arayüz ve oyunun okuduğu veri
-dosyaları (`Content/Data`).
+dosyaları (`Content/Data`). Paketi `Tools/make_content_pack.sh` üretir; nelerin dışarıda bırakıldığı başında yazar.
 
 ### 4. Epic'in içeriklerini kendi hesabınla ekle
 
@@ -65,7 +69,8 @@ Bunlar ücretsizdir, ama Epic'in lisansı başkasının dağıtmasına izin verm
 | İçerik | Nereden | Sonra çalıştır | Yoksa ne eksik kalır |
 |---|---|---|---|
 | City Sample Vehicles | [Fab](https://www.fab.com), "Add to Project" → `Content/CitySampleVehicles` | `Tools/import_vehicles.py` | Park etmiş ve hareket eden arabalar |
-| Megascans: Wooden Bench, Trash Can, Decorative Metal Planter, Metal Bollard, Metal Manhole Cover (3 adet), Graffiti (2), Graffiti Tag (3) | Fab; Launcher ile kitaplığa indir | `Tools/prep_megascans.py`, `Tools/import_megascans.py` | Banklar, çöp kutuları, rögar kapakları, duvar yazıları |
+| Megascans, sokak eşyaları: Wooden Bench, Trash Can, Decorative Metal Planter, Metal Bollard, Metal Manhole Cover (3 adet), Graffiti (2), Graffiti Tag (3) | Fab; Launcher ile kitaplığa indir | `Tools/prep_megascans.py`, `Tools/import_megascans.py` | Banklar, çöp kutuları, rögar kapakları, duvar yazıları |
+| Megascans, yüzeyler: Stucco Wall, Worn Painted Wall, Fresh Wall Plaster, Flaked Paint Wall, Fine American Road, Worn Pavement | Fab; Launcher ile kitaplığa indir | `Tools/make_facade_tex.py`, `Tools/prep_surfaces.py`, sonra `Tools/import_megascans.py` | Üç cephe tipinin ve düz zemin katların dokusu; asfalt ve kaldırım taraması |
 | MetaHuman'lar (oyuncu ve yakındaki yayalar) | Editörde Epic hesabıyla bir kez oturum aç | `Tools/make_metahumans.py`, `Tools/make_player_mh.py`, `Tools/make_crowd_mh.py` | Oyuncunun bedeni ve gerçekçi kalabalık |
 | Ağaçların dalları (motorun Procedural Vegetation Editor içeriği) | Motorla gelir | `Tools/export_pve_twigs.py`, `Tools/make_trees_full.py`, `Tools/make_trees_ue.py` | Yapraklı ağaçlar |
 
