@@ -116,6 +116,9 @@ VIEWS = {
     "galata_kule_kus": (28.972424, 41.026714, 70.0, -12, 38.7, "Galata Kulesi, kuzeybatıdan 70 m yukarıdan (U80)"),
     "kiz": (29.003127, 41.020772, None, 4, -23, "Kız Kulesi, denizden batıdan, 4 m (U77)"),
     "kiz_kus": (29.003544, 41.021492, 45.0, -28, 42, "Kız Kulesi, kuzeybatıdan 45 m yukarıdan (U77)"),
+    "sultanahmet_kus": (28.9765, 40.9985, 220.0, -22, -90.0, "Sultanahmet ve Ayasofya, Marmara'dan 220 m, kuzeye (U89.6)"),
+    "kopru_kus": (29.0210, 41.0375, 120.0, -8, -38.0, "15 Temmuz Şehitler Köprüsü, Ortaköy açığından 120 m (U89.6)"),
+    "halic_kus": (28.9780, 41.0235, 200.0, -22, 145.0, "Haliç, Galata Köprüsü ve Süleymaniye, Karaköy üstünden 200 m (U89.6)"),
     "plaka": (29.0028077, 41.0424517, 1.1, -10, -147, "Akaretler, park eden bir arabanın arkası (plaka)"),
     "plaka2": (29.0027567, 41.0424364, 1.1, -10, -76, "Akaretler, park eden bir arabanın arkası (plaka, öbür yan)"),
 }

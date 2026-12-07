@@ -4,8 +4,11 @@ Gezilebilen, kendi kendine yeten bir İstanbul ve içinde ELECTRO elektrikli tes
 OpenStreetMap verisinden betiklerle üretilir: 1.051 kare (her biri 400 m), 39,77 milyon üçgen; cepheler, camiler, simge
 yapılar, trafik, yayalar, vapurlar, nostaljik tramvay, gece ve gündüz. Google ya da Cesium verisi kullanılmaz.
 
-> **Durum (2026-12-07):** Bu kılavuz taslaktır; temiz bir klonda baştan sona henüz denenmedi (plan görevi U89.4).
-> Proje planı ve sonuç notları `electro-v2` deposundaki `PLAN.md` içinde.
+> **Durum (2026-12-07):** Kılavuz temiz bir klonda denendi (aynı makinede, motor kuruluyken): klon, içerik paketi,
+> denetim, derleme (25 sn) ve oyunun ilk açılışı (12 dk) sorunsuz; 4. adımdaki Epic içerikleri olmadan şehir, simge
+> yapılar, tramvay rayı ve vitrinler görünür, arabalar ve insanlar görünmez. Başka bir makinede henüz denenmedi.
+> Proje planı ve sonuç notları `electro-v2` deposundaki `PLAN.md` içinde. Şehrin nasıl kurulduğu:
+> [`docs/istanbul-modeli.md`](docs/istanbul-modeli.md).
 
 ## Depoda ne var, ne yok
 
@@ -84,8 +87,8 @@ Her betiğin başında ne yaptığı ve nasıl çalıştırılacağı yazar. Edi
 ### 5. Projeyi aç
 
 `ElectroWorld.uproject` dosyasına çift tıkla. İlk açılışta Unreal modülü derlemeyi önerir ("Yes"); ardından şehrin
-gölgelendiricilerini ve Nanite verisini kendi önbelleğine kurar. **İlk açılış bir saat ya da daha uzun sürebilir**;
-sonrakiler dakikalar alır.
+gölgelendiricilerini ve Nanite verisini kendi önbelleğine kurar. **İlk açılış 10–20 dakika sürer** (denenen makinede 12 dk);
+sonrakiler bir iki dakika alır.
 
 ### 6. Oyna
 
