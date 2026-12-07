@@ -1,10 +1,133 @@
-# ELECTRO · Unreal Engine 5 pilotu (U29)
+# ELECTRO · İstanbul (Unreal Engine 5.8)
 
-Girdiler, `electro-v2` deposundaki betiklerle üretildi:
+Gezilebilen, kendi kendine yeten bir İstanbul ve içinde ELECTRO elektrikli teslimat filosunun simülasyonu. Şehir
+OpenStreetMap verisinden betiklerle üretilir: 1.051 kare (her biri 400 m), 39,77 milyon üçgen; cepheler, camiler, simge
+yapılar, trafik, yayalar, vapurlar, nostaljik tramvay, gece ve gündüz. Google ya da Cesium verisi kullanılmaz.
 
-- `fbx/` — web sahnesinin Blender modelleri (`docs/unreal/export_fbx.py`). 1 sahne birimi = 125 cm, +Z yukarı,
-  kamyonun önü +X. Malzeme adları rol adı (`hub_*`, `trk_*`, `bld_*` …); köşe renklerinde fırınlanmış AO.
-- `data/rc101_poses.json` — rc101 planının 16 kamyonu, t = −35 … 245 dk, 0,1 dk adımla konum (cm) ve yön (derece)
-  (`docs/unreal/export_plan.js`; doğrulanmış plandan, web sahnesiyle aynı yollar).
+> **Durum (2026-12-07):** Bu kılavuz taslaktır; temiz bir klonda baştan sona henüz denenmedi (plan görevi U89.4).
+> İçerik paketi de henüz yayımlanmadı (U89.3). Proje planı ve sonuç notları `electro-v2` deposundaki `PLAN.md` içinde.
 
-Unreal projesi kurulumdan sonra bu klasörde açılacak (`ElectroPilot/`).
+## Depoda ne var, ne yok
+
+| Depoda | Depoda değil |
+|---|---|
+| `Source/` oyunun C++ kodu (8.937 satır) | `Content/` oyunun içeriği (16 GB); 3. ve 4. adımla gelir |
+| `Tools/` içeriği üreten ve Unreal'e aktaran betikler | `Import/` betiklerin ara çıktıları (9,1 GB); yalnız şehri yeniden üretmek için gerekir |
+| `Config/` proje ayarları | Epic'in içerikleri (MetaHuman'lar, City Sample araçları, Megascans); lisansları gereği dağıtılamaz |
+| `data/` cephe düzeltmeleri, tabela ve video noktaları | Şehir kurucusu (`build_offline_city.py`); ileride eklenecek (U89.5) |
+
+## Gerekenler
+
+- Apple Silicon (M serisi) Mac. Proje yalnız şu makinede denendi: Apple M4 Pro, 48 GB bellek, macOS 27.2. Windows ve
+  Linux denenmedi.
+- Yaklaşık 120 GB boş disk: motor 60 GB, proje ve içerik 20 GB, Unreal'in önbelleği 30–40 GB.
+- [Epic Games Launcher](https://store.epicgames.com/download) ile **Unreal Engine 5.8**, varsayılan yerine
+  (`/Users/Shared/Epic Games/UE_5.8`). Betikler bu yolu varsayar.
+- **Xcode** (denenen sürüm 27.2); bir kez açılıp lisansı kabul edilmeli. C++ kodu ilk açılışta derlenir.
+- Betikler için [uv](https://docs.astral.sh/uv/); bazı hazırlık betikleri için [Blender](https://www.blender.org)
+  (denenen sürüm 5.2).
+- Ücretsiz bir Epic Games hesabı (4. adım için).
+
+## Kurulum
+
+### 1. Depoyu klonla
+
+```bash
+git clone https://github.com/asimsinan/electro-unreal.git
+```
+
+### 2. Kurulumu denetle
+
+```bash
+cd electro-unreal && python3 Tools/check_setup.py
+```
+
+Betik motoru, Xcode'u ve içerik klasörlerini arar; eksik olanı ve hangi adımla geleceğini söyler. Her adımdan sonra
+yeniden çalıştırılabilir.
+
+### 3. İçerik paketini indir
+
+Deponun [Releases](https://github.com/asimsinan/electro-unreal/releases) sayfasındaki `electro-icerik.tar.*`
+parçalarını indir ve deponun köküne aç:
+
+```bash
+cat electro-icerik.tar.* | tar -x -C .
+```
+
+Paket, açık veriden üretilen ve dağıtılabilen içeriği getirir: şehir (`Content/City`), harita (`Content/Maps`), simge
+yapılar, İstiklal Caddesi, sokak eşyaları, ELECTRO kamyonetleri, yayalar, sesler, arayüz ve oyunun okuduğu veri
+dosyaları (`Content/Data`).
+
+### 4. Epic'in içeriklerini kendi hesabınla ekle
+
+Bunlar ücretsizdir, ama Epic'in lisansı başkasının dağıtmasına izin vermez. Eksik kalan parça tabloda yazıyor.
+
+| İçerik | Nereden | Sonra çalıştır | Yoksa ne eksik kalır |
+|---|---|---|---|
+| City Sample Vehicles | [Fab](https://www.fab.com), "Add to Project" → `Content/CitySampleVehicles` | `Tools/import_vehicles.py` | Park etmiş ve hareket eden arabalar |
+| Megascans: Wooden Bench, Trash Can, Decorative Metal Planter, Metal Bollard, Metal Manhole Cover (3 adet), Graffiti (2), Graffiti Tag (3) | Fab; Launcher ile kitaplığa indir | `Tools/prep_megascans.py`, `Tools/import_megascans.py` | Banklar, çöp kutuları, rögar kapakları, duvar yazıları |
+| MetaHuman'lar (oyuncu ve yakındaki yayalar) | Editörde Epic hesabıyla bir kez oturum aç | `Tools/make_metahumans.py`, `Tools/make_player_mh.py`, `Tools/make_crowd_mh.py` | Oyuncunun bedeni ve gerçekçi kalabalık |
+| Ağaçların dalları (motorun Procedural Vegetation Editor içeriği) | Motorla gelir | `Tools/export_pve_twigs.py`, `Tools/make_trees_full.py`, `Tools/make_trees_ue.py` | Yapraklı ağaçlar |
+
+Her betiğin başında ne yaptığı ve nasıl çalıştırılacağı yazar. Editörde koşan betiklerin ortak biçimi:
+
+```bash
+"/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/ElectroWorld.uproject" -run=pythonscript -script="$PWD/Tools/import_vehicles.py" -unattended -nosplash
+```
+
+### 5. Projeyi aç
+
+`ElectroWorld.uproject` dosyasına çift tıkla. İlk açılışta Unreal modülü derlemeyi önerir ("Yes"); ardından şehrin
+gölgelendiricilerini ve Nanite verisini kendi önbelleğine kurar. **İlk açılış bir saat ya da daha uzun sürebilir**;
+sonrakiler dakikalar alır.
+
+### 6. Oyna
+
+Editörde Play düğmesi, ya da editörsüz:
+
+```bash
+"/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$PWD/ElectroWorld.uproject" /Game/Maps/Istanbul -game -windowed -ResX=1920 -ResY=1080
+```
+
+## Tuşlar
+
+Oyunda H tuşu güncel listeyi gösterir.
+
+| Tuş | Ne yapar |
+|---|---|
+| W A S D, fare | Hareket ve bakış |
+| F | Yürüme / uçma |
+| C | Bakış açısını değiştir |
+| Sol Shift | Hızlan |
+| Fare tekerleği, + / − | Hareket hızı |
+| [ / ] | Bakış hassasiyeti |
+| V | Kuşbakışı |
+| M | Harita (açıkken S: arama) |
+| T / G | Saati ileri / geri al |
+| P | Zamanı akıt |
+| N | Gündüz / gece |
+| Boşluk | Filo simülasyonunu başlat / durdur |
+| . / , | Simülasyon hızı |
+| R | Simülasyonu baştan başlat |
+| Tab | Sıradaki kamyoneti izle |
+| E | Kamyonete bin |
+| K | Sürüş (ok tuşları ya da W A S D) |
+| B | Önden görünüm |
+| Esc | Çık / geri |
+
+## Şehri yeniden üretmek
+
+Şehir üç aşamada kurulur:
+
+1. **Kurucu** OpenStreetMap verisinden karelerin geometrisini ve dokuları `Import/istanbul` altına yazar. Kurucu
+   (`build_offline_city.py`) henüz bu depoda değildir (U89.5).
+2. **Hazırlık betikleri** (`Tools/make_*.py`, `Tools/prep_*.py`) tabelaları, park etmiş arabaları, simge yapıları, rayları
+   ve benzerlerini `Import/` altına üretir.
+3. **Aktarma betikleri** (`Tools/import_*.py`) bunları editörde `Content/` altına ve haritaya yazar.
+
+`fbx/` ve `data/rc101_poses.json` ilk pilottan (U29) kalmıştır: web sahnesinin Blender modelleri ve rc101 planının
+16 kamyonunun konumları.
+
+## Lisans ve kaynaklar
+
+Kullanılan üçüncü taraf veri ve içerik `CREDITS.md` içinde. Şehrin geometrisi © OpenStreetMap katkıcıları (ODbL 1.0).
