@@ -8,12 +8,6 @@ mosques, landmarks, traffic, pedestrians, ferries, the nostalgic tram, day and n
 
 ![Looking at the Bosphorus from above Beşiktaş, 300 m](docs/img/kus.jpg)
 
-> **Status (2026-12-07):** The guide was tried in a clean clone (on the same machine, with the engine installed): the
-> clone, the content pack, the check, the build (25 s) and the game's first start (12 min) went through. Without the
-> Epic content of step 4 the city, the landmarks, the tram rails and the shop windows show; cars and people do not.
-> It has not been tried on another machine. The project plan and result notes are in `PLAN.md` of the `electro-v2`
-> repository (in Turkish). How the city is built is described below, under "How we modelled Istanbul".
-
 ## What is in the repository, and what is not
 
 | In the repository | Not in the repository |

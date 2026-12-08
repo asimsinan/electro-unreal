@@ -8,12 +8,6 @@ yapılar, trafik, yayalar, vapurlar, nostaljik tramvay, gece ve gündüz. Google
 
 ![Beşiktaş'ın üstünden Boğaz'a bakış, 300 m](docs/img/kus.jpg)
 
-> **Durum (2026-12-07):** Kılavuz temiz bir klonda denendi (aynı makinede, motor kuruluyken): klon, içerik paketi,
-> denetim, derleme (25 sn) ve oyunun ilk açılışı (12 dk) sorunsuz; 4. adımdaki Epic içerikleri olmadan şehir, simge
-> yapılar, tramvay rayı ve vitrinler görünür, arabalar ve insanlar görünmez. Başka bir makinede henüz denenmedi.
-> Proje planı ve sonuç notları `electro-v2` deposundaki `PLAN.md` içinde. Şehrin nasıl kurulduğu aşağıda,
-> "İstanbul'u nasıl modelledik" bölümünde.
-
 ## Depoda ne var, ne yok
 
 | Depoda | Depoda değil |
