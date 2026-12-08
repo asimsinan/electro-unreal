@@ -1,5 +1,7 @@
 # ELECTRO · İstanbul (Unreal Engine 5.8)
 
+**Türkçe** · [English](README.en.md)
+
 Gezilebilen, kendi kendine yeten bir İstanbul ve içinde ELECTRO elektrikli teslimat filosunun simülasyonu. Şehir
 OpenStreetMap verisinden betiklerle üretilir: 1.051 kare (her biri 400 m), 39,77 milyon üçgen; cepheler, camiler, simge
 yapılar, trafik, yayalar, vapurlar, nostaljik tramvay, gece ve gündüz. Google ya da Cesium verisi kullanılmaz.
