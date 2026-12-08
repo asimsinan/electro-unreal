@@ -675,7 +675,9 @@
 "bays": 2,
 "balcony": "none",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 6,
+"n_src": "sfm"
 },
 "1091859990": {
 "shop": false,
@@ -5971,7 +5973,9 @@
 "shop": true
 },
 "1536690842": {
-"shop": true
+"shop": true,
+"n": 7,
+"n_src": "sfm"
 },
 "1536690843": {
 "shop": true,
@@ -5980,13 +5984,17 @@
 "floor": 4.5,
 "ground": 7.5,
 "bays": 1,
-"arch": false
+"arch": false,
+"n": 4,
+"n_src": "sfm"
 },
 "1536690845": {
 "type": "lev",
 "shop": true,
 "colour": "#c8c0b2",
-"balcony": "stone"
+"balcony": "stone",
+"n": 5,
+"n_src": "sfm"
 },
 "1536690846": {
 "shop": true
@@ -6955,7 +6963,9 @@
 "224500819": {
 "type": "apt",
 "shop": false,
-"colour": "#a9b0b8"
+"colour": "#a9b0b8",
+"n": 4,
+"n_src": "sfm"
 },
 "224500824": {
 "n": 2,
@@ -7026,7 +7036,9 @@
 "shop": false
 },
 "224500865": {
-"shop": false
+"shop": false,
+"n": 8,
+"n_src": "sfm"
 },
 "224500866": {
 "type": "modern",
@@ -7106,7 +7118,9 @@
 "224685364": {
 "type": "lev",
 "shop": true,
-"colour": "#c9bca0"
+"colour": "#c9bca0",
+"n": 2,
+"n_src": "sfm"
 },
 "224685372": {
 "shop": true
@@ -7118,12 +7132,16 @@
 "floor": 3.6,
 "balcony": "iron",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 6,
+"n_src": "sfm"
 },
 "224685378": {
 "type": "lev",
 "shop": true,
-"colour": "#e4e0d8"
+"colour": "#e4e0d8",
+"n": 5,
+"n_src": "sfm"
 },
 "224685382": {
 "shop": true
@@ -7149,7 +7167,9 @@
 "bays": 3,
 "balcony": "stone",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 4,
+"n_src": "sfm"
 },
 "224685401": {
 "type": "lev",
@@ -7245,7 +7265,9 @@
 "ground": 5.0,
 "balcony": "none",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 3,
+"n_src": "sfm"
 },
 "224685438": {
 "n": 2,
@@ -9874,7 +9896,9 @@
 "colour": "#e6dcc4",
 "balcony": "none",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 8,
+"n_src": "sfm"
 },
 "247869241": {
 "type": "lev",
@@ -9888,7 +9912,9 @@
 "ground": 9.0,
 "balcony": "iron",
 "cumba": false,
-"arch": true
+"arch": true,
+"n": 4,
+"n_src": "sfm"
 },
 "247869244": {
 "type": "apt",
@@ -9919,7 +9945,9 @@
 "ground": 5.0,
 "balcony": "iron",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 5,
+"n_src": "sfm"
 },
 "247869258": {
 "type": "lev",
@@ -9962,7 +9990,9 @@
 "colour": "#d9d3c7",
 "balcony": "none",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 5,
+"n_src": "sfm"
 },
 "247869266": {
 "type": "lev",
@@ -10001,7 +10031,9 @@
 "floor": 4.2,
 "balcony": "iron",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 4,
+"n_src": "sfm"
 },
 "247869307": {
 "shop": true,
@@ -10012,7 +10044,9 @@
 "bays": 2,
 "balcony": "none",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 2,
+"n_src": "sfm"
 },
 "247869309": {
 "shop": true,
@@ -10034,7 +10068,9 @@
 "bays": 2,
 "balcony": "none",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 2,
+"n_src": "sfm"
 },
 "247869311": {
 "shop": true
@@ -10081,7 +10117,9 @@
 "248049516": {
 "type": "apt",
 "shop": true,
-"colour": "#8f8d87"
+"colour": "#8f8d87",
+"n": 3,
+"n_src": "sfm"
 },
 "248049517": {
 "type": "apt",
@@ -10103,14 +10141,18 @@
 "248049519": {
 "type": "apt",
 "shop": true,
-"colour": "#d8cfbd"
+"colour": "#d8cfbd",
+"n": 6,
+"n_src": "sfm"
 },
 "248049524": {
 "type": "lev",
 "shop": true,
 "colour": "#c8b99c",
 "floor": 3.5,
-"cumba": false
+"cumba": false,
+"n": 5,
+"n_src": "sfm"
 },
 "248049526": {
 "type": "lev",
@@ -10119,7 +10161,9 @@
 "bays": 2,
 "balcony": "none",
 "cumba": false,
-"arch": true
+"arch": true,
+"n": 5,
+"n_src": "sfm"
 },
 "248049528": {
 "type": "modern",
@@ -10153,7 +10197,9 @@
 },
 "248049534": {
 "type": "lev",
-"colour": "#e4e2dc"
+"colour": "#e4e2dc",
+"n": 5,
+"n_src": "sfm"
 },
 "248049542": {
 "shop": true
@@ -10207,7 +10253,9 @@
 "ground": 7.0,
 "bays": 2,
 "balcony": "none",
-"arch": false
+"arch": false,
+"n": 4,
+"n_src": "sfm"
 },
 "249032239": {
 "shop": false
@@ -10218,24 +10266,32 @@
 "249032255": {
 "type": "apt",
 "shop": true,
-"colour": "#c4c2ba"
+"colour": "#c4c2ba",
+"n": 4,
+"n_src": "sfm"
 },
 "249032257": {
 "type": "apt",
 "shop": true,
-"colour": "#bdb9b0"
+"colour": "#bdb9b0",
+"n": 4,
+"n_src": "sfm"
 },
 "249032258": {
 "type": "apt",
 "shop": true,
 "colour": "#b9b6ae",
 "floor": 3.7,
-"cumba": false
+"cumba": false,
+"n": 4,
+"n_src": "sfm"
 },
 "249032260": {
 "type": "lev",
 "shop": true,
-"colour": "#c9b99a"
+"colour": "#c9b99a",
+"n": 5,
+"n_src": "sfm"
 },
 "249032269": {
 "type": "apt",
@@ -12633,7 +12689,9 @@
 },
 "482699879": {
 "shop": false,
-"colour": "#e0b888"
+"colour": "#e0b888",
+"n": 2,
+"n_src": "sfm"
 },
 "482699880": {
 "type": "lev",
@@ -12856,7 +12914,9 @@
 "shop": true
 },
 "501687599": {
-"shop": true
+"shop": true,
+"n": 8,
+"n_src": "sfm"
 },
 "501687600": {
 "type": "modern",
@@ -12902,7 +12962,9 @@
 "bays": 2,
 "balcony": "stone",
 "cumba": false,
-"arch": true
+"arch": true,
+"n": 5,
+"n_src": "sfm"
 },
 "501687613": {
 "type": "lev",
@@ -13073,7 +13135,9 @@
 "shop": true
 },
 "501759243": {
-"shop": true
+"shop": true,
+"n": 7,
+"n_src": "sfm"
 },
 "501759245": {
 "type": "apt",
@@ -13083,7 +13147,9 @@
 "501759247": {
 "type": "apt",
 "shop": true,
-"colour": "#9a9a96"
+"colour": "#9a9a96",
+"n": 7,
+"n_src": "sfm"
 },
 "501759249": {
 "type": "lev",
@@ -13111,13 +13177,19 @@
 "type": "lev",
 "colour": "#e6dccb",
 "floor": 4.0,
-"ground": 8.0
+"ground": 8.0,
+"n": 3,
+"n_src": "sfm"
 },
 "501759307": {
-"shop": true
+"shop": true,
+"n": 5,
+"n_src": "sfm"
 },
 "501759309": {
-"shop": true
+"shop": true,
+"n": 7,
+"n_src": "sfm"
 },
 "501759310": {
 "shop": true
@@ -13217,7 +13289,9 @@
 "501769837": {
 "type": "lev",
 "shop": true,
-"colour": "#b9b5a8"
+"colour": "#b9b5a8",
+"n": 7,
+"n_src": "sfm"
 },
 "501769844": {
 "type": "lev",
@@ -13452,7 +13526,9 @@
 "ground": 6.5,
 "balcony": "none",
 "cumba": false,
-"arch": false
+"arch": false,
+"n": 2,
+"n_src": "sfm"
 },
 "502114567": {
 "type": "modern",
@@ -28057,7 +28133,9 @@
 "shop": true,
 "type": "apt",
 "colour": "#e6dcc0",
-"arch": false
+"arch": false,
+"n": 8,
+"n_src": "sfm"
 },
 "571689245": {
 "type": "lev",
@@ -28949,7 +29027,9 @@
 "ground": 8.5,
 "balcony": "stone",
 "cumba": false,
-"arch": true
+"arch": true,
+"n": 7,
+"n_src": "sfm"
 },
 "677967151": {
 "type": "apt",
@@ -41141,5 +41221,53 @@
 "type": "wood",
 "shop": false,
 "colour": "#e8e5da"
+},
+"482699890": {
+"n": 7,
+"n_src": "sfm"
+},
+"482699884": {
+"n": 7,
+"n_src": "sfm"
+},
+"357427424": {
+"n": 9,
+"n_src": "sfm"
+},
+"224685424": {
+"n": 7,
+"n_src": "sfm"
+},
+"1536690844": {
+"n": 4,
+"n_src": "sfm"
+},
+"247869289": {
+"n": 6,
+"n_src": "sfm"
+},
+"247869287": {
+"n": 5,
+"n_src": "sfm"
+},
+"248049531": {
+"n": 5,
+"n_src": "sfm"
+},
+"248049532": {
+"n": 5,
+"n_src": "sfm"
+},
+"248836831": {
+"n": 6,
+"n_src": "sfm"
+},
+"249032233": {
+"n": 5,
+"n_src": "sfm"
+},
+"249032266": {
+"n": 4,
+"n_src": "sfm"
 }
 }
