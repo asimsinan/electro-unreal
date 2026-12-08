@@ -22,7 +22,9 @@ UE = "/Users/Shared/Epic Games/UE_5.8/Engine/Binaries/Mac/UnrealEditor.app/Conte
 OUT = os.path.join(HERE, "Saved", "Shots")
 # (U55.14: the game's own build's grid, 40.85-41.185 N, where it is; the web's stops at the old area and the islands and
 # Sarıyer fell outside it)
-DEM_DIR = os.path.join(HERE, "Saved", "runs", "web", "offline")
+DEM_DIR = os.path.join(HERE, "Import", "in", "web", "offline")  # Tools/fetch_city_inputs.py
+if not os.path.exists(os.path.join(DEM_DIR, "dem.json")):
+    DEM_DIR = os.path.join(HERE, "Saved", "runs", "web", "offline")
 if not os.path.exists(os.path.join(DEM_DIR, "dem.json")):
     DEM_DIR = os.path.join(HERE, "..", "electro-web", "istanbul", "offline")
 LON0, LAT0 = 28.95, 41.05

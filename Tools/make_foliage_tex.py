@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter
 
 OUT = Path(__file__).resolve().parents[1] / "Import" / "foliage" / "tex"
 OUT.mkdir(parents=True, exist_ok=True)
-ACG = Path(__file__).resolve().parents[2] / "electro-web" / "src" / ".acg_cache"
+ACG = Path(__file__).resolve().parents[1] / "Import" / "in" / "acg"  # Tools/fetch_city_inputs.py fills it
 S = 1024
 rng = np.random.default_rng(7)
 

@@ -6,8 +6,7 @@
 # -> Import/floors/mahalle_floors.json: [{ilce, name, wkt, bins: [1-4, 5-9, 9-19]}]
 # The city builder (build_offline_city.py, MAHALLE_FLOORS=<this file>) gives each such building its storeys from its
 # mahalle's shares, the larger footprints the taller (rank by area, with some chance).
-# Run inside electro-v2:
-#   uv run --with osmium --with shapely python ../electro-unreal/Tools/make_floors.py data/istanbul/raw/Istanbul.osm.pbf
+# Run: uv run --with osmium --with shapely python Tools/make_floors.py Import/in/osm/Istanbul_adalar.osm.pbf
 import csv
 import difflib
 import io
